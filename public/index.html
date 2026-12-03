@@ -6,20 +6,15 @@
   <meta name="theme-color" content="#252238">
   <title>PartyLine — A little friendly competition.</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/characters.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/characters.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <div id="app"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <dialog id="confirm-dialog" class="confirm-dialog">
-    <form method="dialog">
-      <span class="eyebrow">A FRESH START</span>
-      <h2>Open a new lobby?</h2>
-      <p>This starts a new game and clears the current scores. Your completed games stay in Results.</p>
-      <div class="field" style="margin:20px 0 0"><label class="field-label" for="lobby-code">Lobby access code <span>Optional</span></label><input id="lobby-code" class="input" inputmode="numeric" pattern="[0-9]{0,8}" maxlength="8" autocomplete="off" placeholder="Leave blank for open access"><p class="help-text">Use up to 8 digits. Phone guests enter the code followed by #.</p></div>
-      <div class="dialog-actions"><button class="button secondary" value="cancel">Keep this game</button><button class="button primary" value="confirm">Open new lobby</button></div>
-    </form>
-  </dialog>
-  <noscript>PartyLine needs JavaScript to run the live game.</noscript>
+  <dialog id="confirm-dialog" class="confirm-dialog"></dialog>
+  <noscript><p lang="en" dir="ltr">PartyLine needs JavaScript to run the live game.</p><p lang="he" dir="rtl">יש להפעיל JavaScript כדי לשחק ב־PartyLine.</p></noscript>
 </body>
 </html>

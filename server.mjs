@@ -8,6 +8,8 @@ import { Game } from './lib/game.mjs';
 import { Telnyx } from './lib/telnyx.mjs';
 import { acquireDataLock } from './lib/ownership.mjs';
 import { Event } from './lib/event.mjs';
+import { WebPlayers, bearerToken } from './lib/web.mjs';
+import { qrSvg } from './scripts/qr.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
@@ -17,10 +19,21 @@ export function isLocalRequest(req) {
   if (Object.keys(req.headers).some(h => h === 'forwarded' || h.startsWith('x-forwarded-') || h === 'x-real-ip')) return false;
   return typeof req.headers.host === 'string' && /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(req.headers.host);
 }
+function publicOrigin(req, store) {
+  if (isLocalRequest(req)) return `http://${req.headers.host}`;
+  const configured = store.data.settings.publicUrl;
+  requireThat(configured && typeof req.headers.host === 'string' && req.headers.host.toLowerCase() === new URL(configured).host, 'This public join address is not configured.', 403);
+  return configured;
+}
+function publicMutation(req, origin) {
+  requireThat(req.headers.origin === origin, 'Origin is not allowed.', 403);
+  requireThat(!req.headers['sec-fetch-site'] || ['same-origin', 'none'].includes(req.headers['sec-fetch-site']), 'Cross-site requests are not allowed.', 403);
+}
 function json(res, status, body, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...headers }); res.end(JSON.stringify(body));
 }
 async function body(req, limit) {
+  if (Number(req.headers['content-length']) > limit) { req.resume(); throw new AppError('Request is too large.', 413); }
   const chunks = []; let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
@@ -67,6 +80,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
   catch (error) { releaseLock(); throw error; }
   const demoEnabled = env.DEMO_MODE !== 'false';
   const phoneNumber = env.TELNYX_PHONE_NUMBER ?? '';
+  const web = new WebPlayers(store, game, { now });
   let fatal = null;
   const event = new Event(store, { env, fetchImpl, now, timeoutMs: commandTimeoutMs, onDisable: id => { telnyx.endManagedCalls(id); background(); } });
   const telnyx = new Telnyx(store, game, { apiKey: env.TELNYX_API_KEY ?? '', publicKey: env.TELNYX_PUBLIC_KEY ?? '', phoneNumber, fetchImpl, now, timeoutMs: commandTimeoutMs, event });
@@ -87,6 +101,30 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
         const result = telnyx.receive(raw, req.headers);
         advance(); json(res, 200, result); background(); return;
       }
+      const playerFiles = ['/join', '/join/', '/player.js', '/player.css', '/characters.js', '/characters.css'];
+      const publicRoute = [...playerFiles, '/api/web/join', '/api/web/state', '/api/web/answer'].includes(url.pathname) || url.pathname.startsWith('/play-image/');
+      if (publicRoute) {
+        requireThat(!fatal, fatal, 503);
+        const origin = publicOrigin(req, store);
+        requireThat(!url.searchParams.has('token') && !url.searchParams.has('resumeToken'), 'Player tokens belong only in the authorization header.', 400);
+        web.limit('public', 60000);
+        if (req.method === 'POST') publicMutation(req, origin);
+        advance();
+        if (req.method === 'GET' && playerFiles.includes(url.pathname)) {
+          serveFile(res, publicDir, url.pathname.startsWith('/join') ? 'player.html' : url.pathname.slice(1));
+        } else if (req.method === 'POST' && url.pathname === '/api/web/join') {
+          json(res, 201, web.join(await readJson(req, 4096)));
+        } else if (req.method === 'GET' && url.pathname === '/api/web/state') {
+          json(res, 200, web.state(bearerToken(req.headers.authorization)));
+        } else if (req.method === 'POST' && url.pathname === '/api/web/answer') {
+          const token = bearerToken(req.headers.authorization), input = await readJson(req, 4096);
+          web.answer(token, input); json(res, 200, { ok: true });
+        } else if (req.method === 'GET' && url.pathname.startsWith('/play-image/')) {
+          const filename = web.currentImage(url.pathname.slice('/play-image/'.length), url.searchParams.get('game'), url.searchParams.get('q'));
+          serveFile(res, path.join(dataDir, 'uploads'), filename);
+        } else throw new AppError('Route not found.', 404);
+        background(); return;
+      }
       requireThat(isLocalRequest(req), 'This page is available only on the host computer.', 403);
       requireThat(!fatal, fatal, 503);
       if (!['GET', 'HEAD'].includes(req.method)) {
@@ -94,10 +132,15 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
         requireThat(!req.headers.origin || req.headers.origin === `http://${req.headers.host}`, 'Origin is not allowed.', 403);
       }
       advance();
-      if (req.method === 'GET' && url.pathname === '/api/state') json(res, 200, game.state({ phoneNumber }, telnyx.status(demoEnabled)));
+      if (req.method === 'GET' && url.pathname === '/api/state') json(res, 200, { ...game.state({ phoneNumber }, telnyx.status(demoEnabled)), share: web.share() });
       else if (req.method === 'GET' && url.pathname === '/api/export') json(res, 200, store.data, { 'Content-Disposition': 'attachment; filename="partyline-backup.json"' });
       else if (req.method === 'PUT' && url.pathname === '/api/quiz') json(res, 200, { quiz: game.saveQuiz(await readJson(req)) });
       else if (req.method === 'POST' && url.pathname === '/api/upload') json(res, 201, upload(store, await readJson(req, 12 * 1024 * 1024)));
+      else if (req.method === 'POST' && url.pathname === '/api/share') json(res, 200, { share: web.setShare((await readJson(req, 4096)).publicUrl) });
+      else if (req.method === 'GET' && url.pathname === '/api/share/qr') {
+        const share = web.share(); requireThat(share.configured, 'Set the public join URL before creating a QR code.', 409);
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' }); res.end(qrSvg(share.url));
+      }
       else if (req.method === 'POST' && url.pathname === '/api/event') {
         const input = await readJson(req);
         requireThat(['activate', 'restore'].includes(input.action), 'Unknown event action.');
@@ -148,7 +191,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
     }
   })();
   server.on('error', () => { void close().catch(() => {}); });
-  return { server, store, game, telnyx, event, ready: event.ready, close };
+  return { server, store, game, telnyx, event, web, ready: event.ready, close };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

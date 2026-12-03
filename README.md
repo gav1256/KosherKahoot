@@ -1,6 +1,6 @@
 # PartyLine
 
-A phone-in party quiz that runs on your laptop. Put the board on a projector; guests call your Telnyx number and press **1, 2, 3, or 4** to answer. Guests do not need a smartphone, app, or website.
+A bilingual party quiz that runs on your laptop. Put the board on a projector; guests join through a link or QR code, or call your Telnyx number and press **1, 2, 3, or 4**. Web and phone players share the questions, scores, streaks and final podium.
 
 An independent quiz game inspired by familiar live trivia mechanics. Not affiliated with Kahoot.
 
@@ -26,6 +26,23 @@ Use the built-in demo keypad to test the whole game before connecting Telnyx:
 
 The board uses the same laptop as the host. It is not intended to be reached from other devices over your LAN.
 
+## Hebrew and English
+
+Choose English or Hebrew for the interface. Enter both translations in the quiz workshop: each question and all four answers appear in **both languages together**, regardless of interface language. The correct choice uses the same number in each language. Existing custom quizzes keep their English content; fill in any missing Hebrew before saving.
+
+## Smartphone link and QR code
+
+For a local laptop preview, open `/join` in another browser tab. For guests on their own devices:
+
+1. Start the game and open a lobby.
+2. Double-click **Start-Guest-Link.bat**, keeping its window open. It uses the same dedicated public listener as the phone tunnel.
+3. Copy its generated public HTTPS origin into **Share & join** in the setup screen and save it.
+4. Share the join link or show the QR code on the board. Guests enter a name and the optional lobby code.
+
+The guest link works independently of Telnyx activation. A localhost address works only on the host laptop and is never offered as a guest QR code. Keep the host and tunnel running during play. A changed tunnel address needs to be saved again and reshared. Web guests can reconnect using their saved browser identity during the same game; a new lobby starts fresh identities.
+
+The public listener serves only participant pages, restricted participant APIs, the current question image and signed Telnyx events. It does not expose host controls, the editor, exports, future questions or unrevealed correct answers. Guest bearer tokens stay out of links and QR codes. QR generation runs locally using the MIT-licensed generator credited in `vendor/README.md`.
+
 ## Connect your Telnyx number
 
 The host page stays on localhost. Telnyx needs a **public HTTPS webhook** to send call and keypad events to your laptop. An Internet connection and a running tunnel are required for real phone participation. Local editing and the demo work without a phone service.
@@ -35,7 +52,7 @@ The host page stays on localhost. Telnyx needs a **public HTTPS webhook** to sen
 1. Copy `.env.example` to `.env` in the app folder.
 2. Set `TELNYX_API_KEY` to your Telnyx API key, `TELNYX_PUBLIC_KEY` to your account's Ed25519 webhook verification public key, and `TELNYX_PHONE_NUMBER` to the number you bought in international format. Do not paste these into public issues or commit `.env`.
 3. Restart the app after editing `.env`.
-4. Install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/) using Cloudflare's instructions, or place the official Windows executable at `.tools/cloudflared.exe`. Double-click **Start-Phone-Tunnel.bat** (or run `npm run tunnel`). This starts a dedicated webhook-only listener, normally on port 3001, and tunnels that listener. Keep its window open.
+4. Install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/) using Cloudflare's instructions, or place the official Windows executable at `.tools/cloudflared.exe`. Double-click **Start-Phone-Tunnel.bat** (or run `npm run tunnel`). This starts a dedicated participant/webhook listener, normally on port 3001, and tunnels that listener. Keep its window open.
 
 5. Copy the generated HTTPS address, for example `https://your-random-host.trycloudflare.com`.
 6. In Telnyx Mission Control, create or select a **Voice API / Call Control application**, set its webhook API version to **v2**, and set the webhook URL to:
@@ -49,7 +66,7 @@ The host page stays on localhost. Telnyx needs a **public HTTPS webhook** to sen
 
 Quick Tunnel addresses change whenever you restart the tunnel; update the Telnyx webhook then. Cloudflare documents Quick Tunnels as testing/development tools with no uptime guarantee. For an event where reliability matters, configure a named tunnel with a stable hostname and test that exact setup beforehand. Do not put an interactive login challenge in front of the webhook.
 
-The dedicated public listener accepts only signature-verified `POST /api/telnyx`; all other routes return 404. It cannot serve the editor, host controls, exports or photos. The main host server also restricts those routes to direct localhost requests. Point the tunnel at the dedicated listener, never at the host port.
+The dedicated public listener accepts signature-verified `POST /api/telnyx` and the restricted guest routes described above. It cannot serve the editor, host controls, exports or arbitrary uploaded photos. The main host server also restricts those routes to direct localhost requests. Point the tunnel at the dedicated listener, never at the host port.
 
 Telnyx calling charges and account channel limits still apply. This app does not make outbound calls. Callers should remain connected throughout the game; use the projected board to read the questions and answers.
 
@@ -80,17 +97,19 @@ The running server also attempts restoration at the cutoff and on normal shutdow
 
 ## Joining, answers and scoring
 
+- Web guests join by link/QR; phone guests call the configured number. Both use the same leaderboard.
 - No party code is required by default. Anyone calling during the open game can join. An optional lobby code can require callers to enter digits followed by `#`.
 - The same caller number reconnects to the same player during a game. Anonymous callers cannot reliably recover identity after redialing.
 - The host can replace masked caller labels with guests' names.
 - Answers map directly to **1–4** on the projected board. Only the first valid answer in each question counts.
 - Correct answers earn **500–1,000 base points**, based on how early the server receives the answer, plus **100 points per previous consecutive correct answer**, capped at a 500-point streak bonus.
 - Wrong or missing answers reset the streak. A question closes at its deadline or when the host reveals it early; scores are applied once.
+- The final podium celebrates first, second and third place with their original cartoon animal mascots and gold, silver and bronze medals. Characters also react to fast correct answers and broken streaks, with animated fire for active streaks. Reduced-motion settings are respected.
 - Phone networks add variable delay, so speed scoring is approximate. Longer question timers are more forgiving.
 
 ## Photo questions
 
-Upload a JPG, PNG, WebP or GIF in the quiz editor. Set the initial zoom and focal position to hide most of the picture. During the question, players see the cropped view; revealing the answer animates out to show the whole image. Choose four answers and a correct answer as with any other question. Use your own photos or images you have permission to display.
+Upload a JPG, PNG, WebP or GIF in the quiz editor. Set the initial zoom and focal position to hide most of the picture. The editor shows the starting crop and full image side by side, with live zoom/focus adjustments. During the question, the image gradually zooms out; revealing the answer shows the whole image. Choose four answers and a correct answer as with any other question. Use your own photos or images you have permission to display.
 
 ## Your saved files
 
@@ -125,4 +144,4 @@ npm run check
 
 Node's built-in test runner checks persistence, scoring, game lifecycle, signed webhook handling, mocked provider commands and HTTP access restrictions. Tests use fake players and local fixtures, not paid calls. A real two-phone rehearsal is still required after configuring your own account and tunnel.
 
-Delivery validation: 63 automated tests passed, covering game persistence, event activation/restoration, cutoff/recovery, connection isolation and the dedicated webhook listener. Frontend syntax, the original 24 simulated UI checks, and 24 additional event/uncertain-request checks passed. An isolated two-player HTTP game retained saved quiz, image, answers and scores across an actual process restart. Browser visual QA and real phone calls were not completed. Existing Telnyx account routing was not changed.
+Automated checks cover bilingual migration, shared web/phone scoring, reconnects, private-route restrictions, event recovery and QR generation. Local integration checks use simulated signed phone events; real provider calls and a public guest-device rehearsal remain separate setup checks.

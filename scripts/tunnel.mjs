@@ -20,8 +20,8 @@ const proxy=createWebhookProxy({targetPort:port});
 proxy.on('error',()=>{console.error('The webhook port is already in use or unavailable.');process.exitCode=1;});
 await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(webhookPort,'127.0.0.1',resolve);}).catch(()=>process.exit(1));
 console.log('Keep this window open while phone guests are playing.');
-console.log(`Only the signed call webhook is exposed (local webhook port ${webhookPort}).`);
-console.log('Use the HTTPS address printed below, followed by /api/telnyx, in your Telnyx Voice API application.');
+console.log(`Player joining and the signed call webhook use public port ${webhookPort}. Host/editor routes stay private.`);
+console.log('Use the HTTPS origin printed below in Share & join settings. Phone setup later uses /api/telnyx.');
 console.log('The address changes each time you restart this tunnel.\n');
 const child = spawn(executable, ['tunnel', '--url', `http://127.0.0.1:${webhookPort}`], {
   stdio: 'inherit',

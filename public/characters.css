@@ -1,0 +1,30 @@
+.party-character{display:inline-block;width:100%;height:100%;line-height:0;vertical-align:middle}
+.party-character>svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:none}
+.character-body{transform-origin:80px 178px;animation:character-idle 4s ease-in-out infinite}
+.character-head{transform-origin:80px 104px}
+.character-arm-left{transform-origin:55px 115px}
+.character-arm-right{transform-origin:105px 115px}
+.character-mouth-happy,.character-mouth-sad,.character-excitement{opacity:0}
+.reaction-fast .character-body,.reaction-happy .character-body{animation:character-joy .8s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.reaction-fast .character-arm-left,.reaction-happy .character-arm-left{animation:character-wave-left .8s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.reaction-fast .character-arm-right,.reaction-happy .character-arm-right{animation:character-wave-right .8s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.reaction-fast .character-mouth-happy,.reaction-happy .character-mouth-happy{animation:character-expression 1.6s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
+.reaction-fast .character-mouth-neutral,.reaction-happy .character-mouth-neutral{animation:character-hide-neutral 1.6s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
+.reaction-fast .character-excitement{animation:character-expression 1.6s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
+.reaction-sad .character-body{animation:character-sigh 1.4s ease-in-out 1;animation-delay:var(--character-delay,0s)}
+.reaction-sad .character-head{animation:character-head-tilt 1.4s ease-in-out 1;animation-delay:var(--character-delay,0s)}
+.reaction-sad .character-mouth-sad{animation:character-expression 1.4s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
+.reaction-sad .character-mouth-neutral{animation:character-hide-neutral 1.4s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
+.character-flame{transform-origin:17px 40px;animation:character-fire 1.05s ease-in-out infinite alternate}
+.party-fire{display:inline-flex;width:15px;height:20px;vertical-align:middle;flex-shrink:0}
+.party-fire>svg{display:block;width:100%;height:100%;stroke:none;fill:none;overflow:visible;animation:character-fire 1.05s ease-in-out infinite alternate;transform-origin:center bottom}
+@keyframes character-idle{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@keyframes character-joy{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-8px) rotate(-3deg)}70%{transform:translateY(-2px) rotate(3deg)}}
+@keyframes character-wave-left{0%,100%{transform:rotate(0)}30%{transform:rotate(76deg)}60%{transform:rotate(57deg)}80%{transform:rotate(78deg)}}
+@keyframes character-wave-right{0%,100%{transform:rotate(0)}30%{transform:rotate(-76deg)}60%{transform:rotate(-57deg)}80%{transform:rotate(-78deg)}}
+@keyframes character-sigh{0%,100%{transform:translateY(0)}35%,65%{transform:translateY(4px)}}
+@keyframes character-head-tilt{0%,100%{transform:rotate(0)}35%,65%{transform:rotate(-7deg)}}
+@keyframes character-expression{0%,99.9%{opacity:1}100%{opacity:0}}
+@keyframes character-hide-neutral{0%,99.9%{opacity:0}100%{opacity:1}}
+@keyframes character-fire{from{transform:rotate(-3deg) scale(.96,1)}to{transform:rotate(3deg) scale(1.03,.96)}}
+@media(prefers-reduced-motion:reduce){.party-character *,.party-fire>svg{animation:none!important;transition:none!important;transform:none!important}.party-character .character-mouth-neutral{opacity:1}.party-character .character-mouth-happy,.party-character .character-mouth-sad,.party-character .character-excitement{opacity:0}}
