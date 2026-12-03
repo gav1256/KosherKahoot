@@ -100,7 +100,7 @@ The running server also attempts restoration at the cutoff and on normal shutdow
 - Web guests join by link/QR; phone guests call the configured number. Both use the same leaderboard.
 - No party code is required by default. Anyone calling during the open game can join. An optional lobby code can require callers to enter digits followed by `#`.
 - The same caller number reconnects to the same player during a game. Anonymous callers cannot reliably recover identity after redialing.
-- The host can replace masked caller labels with guests' names.
+- The host sees an unnamed caller's number and can replace it with a nickname. The projector and guest screens show only the last four digits until the host renames them. The full caller number stays in memory for the current run. After a restart, it returns when the caller redials.
 - Answers map directly to **1–4** on the projected board. Only the first valid answer in each question counts.
 - Correct answers earn **500–1,000 base points**, based on how early the server receives the answer, plus **100 points per previous consecutive correct answer**, capped at a 500-point streak bonus.
 - Reaching **8 correct answers in a row** earns an additional **800-point Chanukah bonus** and a full-menorah celebration. It is awarded once per continuous streak; another bonus requires a reset followed by a new run of eight.

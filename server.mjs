@@ -135,7 +135,13 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
         requireThat(!req.headers.origin || req.headers.origin === `http://${req.headers.host}`, 'Origin is not allowed.', 403);
       }
       advance();
-      if (req.method === 'GET' && url.pathname === '/api/state') json(res, 200, { ...game.state({ phoneNumber }, telnyx.status(demoEnabled)), share: web.share() });
+      if (req.method === 'GET' && url.pathname === '/api/state') {
+        const state = { ...game.state({ phoneNumber }, telnyx.status(demoEnabled)), share: web.share() };
+        if (url.searchParams.get('view') === 'host') for (const player of state.game.players) {
+          const hostName = telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
+        }
+        json(res, 200, state);
+      }
       else if (req.method === 'GET' && url.pathname === '/api/export') json(res, 200, store.data, { 'Content-Disposition': 'attachment; filename="partyline-backup.json"' });
       else if (req.method === 'PUT' && url.pathname === '/api/quiz') json(res, 200, { quiz: game.saveQuiz(await readJson(req)) });
       else if (req.method === 'POST' && url.pathname === '/api/upload') json(res, 201, upload(store, await readJson(req, 12 * 1024 * 1024)));

@@ -407,7 +407,7 @@
     const roster=$('#player-list');
     if(!roster.contains(document.activeElement)&&roster.dataset.playersKey!==rosterKey){
       roster.dataset.playersKey=rosterKey;
-      roster.innerHTML=players.length?players.map(player=>`<div class="player-row" data-player="${e(player.id)}"><span class="player-portrait">${playerCharacter(player)}</span><div style="min-width:0"><span class="player-name">${isolate(player.name)}</span>${animalStatusHTML(player)}<div class="player-detail">${h(player.answered&&state.game.phase==='question'?'Answer locked in':player.connected?'On the line':'Disconnected')}${player.score?` - ${h('{score} pts',{score:number(player.score)})}`:''} ${streakBadge(player.streak,player)}</div>${reactionFor(player)!=='idle'?`<span class="reaction-caption reaction-caption-${reactionFor(player)}">${e(reactionText(reactionFor(player)))}</span>`:''}${festivalBonusHTML(player)}</div><button class="icon-button" data-rename="${e(player.id)}" title="${h('Rename {name}',{name:player.name})}" aria-label="${h('Rename {name}',{name:player.name})}">${icon('edit')}</button></div>`).join(''):`<div class="empty"><div class="empty-icon">${icon('users')}</div><h3>${h('Saving a spot for everyone')}</h3><p>${h('Call in or join a demo below. Players will appear right here.')}</p></div>`;
+      roster.innerHTML=players.length?players.map(player=>`<div class="player-row" data-player="${e(player.id)}"><span class="player-portrait">${playerCharacter(player)}</span><div style="min-width:0"><span class="player-name">${isolate(player.hostName || player.name)}</span>${animalStatusHTML(player)}<div class="player-detail">${h(player.answered&&state.game.phase==='question'?'Answer locked in':player.connected?'On the line':'Disconnected')}${player.score?` - ${h('{score} pts',{score:number(player.score)})}`:''} ${streakBadge(player.streak,player)}</div>${reactionFor(player)!=='idle'?`<span class="reaction-caption reaction-caption-${reactionFor(player)}">${e(reactionText(reactionFor(player)))}</span>`:''}${festivalBonusHTML(player)}</div><button class="icon-button" data-rename="${e(player.id)}" title="${h('Rename {name}',{name:player.hostName || player.name})}" aria-label="${h('Rename {name}',{name:player.hostName || player.name})}">${icon('edit')}</button></div>`).join(''):`<div class="empty"><div class="empty-icon">${icon('users')}</div><h3>${h('Saving a spot for everyone')}</h3><p>${h('Call in or join a demo below. Players will appear right here.')}</p></div>`;
     }
 
     setHTML($('#join-card'), `<div class="join-label">${icon('phone')} ${h('JOIN THE FUN')}</div><div class="phone-number">${state.settings.phoneNumber ? isolate(state.settings.phoneNumber,'ltr') : h('A phone call away.')}</div><p>${state.settings.phoneNumber ? h('Call this number and stay on the line. Answer with keys 1-4.') : h('Connect a phone number to let your guests dial in.')} ${state.settings.joinCode ? h('Enter {code}# to join.',{code:state.settings.joinCode}) : ''}</p>${!state.settings.phoneNumber ? `<a href="#setup" data-nav="setup">${h('Set up phone play')} &#8599;</a>` : ''}` + shareJoinHTML(false,!['idle','lobby'].includes(state.game.phase)));
@@ -517,7 +517,7 @@
     pollBusy = true;
     const eventVersion = eventMutationVersion;
     try {
-      const response = await fetch('/api/state', {cache:'no-store',signal:AbortSignal.timeout(8000)});
+      const response = await fetch(isBoard ? '/api/state' : '/api/state?view=host', {cache:'no-store',signal:AbortSignal.timeout(8000)});
       if (!response.ok) throw new Error(`Server returned ${response.status}.`);
       const next = await response.json();
       const first = !state;
@@ -662,10 +662,10 @@
     if (!player || !row) return;
     const name = $('.player-name',row);
     const input = document.createElement('input');
-    input.className = 'rename-input'; input.value = player.name; input.maxLength = 40; input.dir='auto'; input.setAttribute('aria-label',t('Player name; press Enter to save, Escape to cancel'));
+    input.className = 'rename-input'; input.value = player.hostName ? '' : player.name; input.placeholder = player.name; input.maxLength = 40; input.dir='auto'; input.setAttribute('aria-label',t('Rename {name}',{name:player.hostName || player.name})+'. '+t('Player name; press Enter to save, Escape to cancel'));
     name.replaceWith(input); input.focus(); input.select();
     let done = false;
-    const finish = async save => { if (done) return; done = true; const value = input.value.trim(); input.disabled = true; if (save && value && value !== player.name) { try { await api('/api/player',{id,name:value}); await refresh(); } catch(error) { toastError(error); } } input.blur(); updateStudio(); };
+    const finish = async save => { if (done) return; done = true; const value = input.value.trim(); input.disabled = true; if (save && value && value !== player.name) { try { await api('/api/player',{id,name:value}); await refresh(); } catch(error) { toastError(error); } } input.blur(); delete $('#player-list').dataset.playersKey; updateStudio(); };
     input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); finish(true); } if (event.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
   }
