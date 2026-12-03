@@ -41,3 +41,47 @@
 @keyframes channukah-eight-glow{0%,100%{filter:drop-shadow(0 0 1px #315b9b12)}50%{filter:drop-shadow(0 0 4px #315b9b35)}}
 @keyframes channukah-bonus-arrive{from{transform:translateY(4px)}to{transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.party-menorah,.party-menorah *,.party-character.has-festival-streak,.character-menorah *,.festival-bonus{animation:none!important;transition:none!important;filter:none!important}.menorah-flame,.festival-bonus{transform:none!important}}
+
+/* Stable round/player variants add variety without changing or replaying on polls. */
+.motion-variant-0{--party-lean-a:3deg;--party-lean-b:-3deg;--party-hop:-8px;--party-step:3px;--party-step-back:-3px}
+.motion-variant-1{--party-lean-a:-3deg;--party-lean-b:3deg;--party-hop:-6px;--party-step:-3px;--party-step-back:3px}
+.motion-variant-2{--party-lean-a:4deg;--party-lean-b:-2deg;--party-hop:-10px;--party-step:4px;--party-step-back:-4px}
+.party-character[data-animal="rabbit"].reaction-fast .character-body,.party-character[data-animal="rabbit"].reaction-happy .character-body{animation:party-rabbit-hop .8s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="penguin"].reaction-fast .character-body,.party-character[data-animal="penguin"].reaction-happy .character-body{animation:party-penguin-waddle .9s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="bear"].reaction-fast .character-body,.party-character[data-animal="bear"].reaction-happy .character-body{animation:party-bear-sway .85s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="fox"].reaction-fast .character-body,.party-character[data-animal="fox"].reaction-happy .character-body{animation:party-fox-twist .85s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="cat"].reaction-fast .character-body,.party-character[data-animal="cat"].reaction-happy .character-body{animation:party-cat-prance .85s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="sheep"].reaction-fast .character-body,.party-character[data-animal="sheep"].reaction-happy .character-body{animation:party-sheep-bob .9s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.party-character.reaction-wrong .character-body{animation:party-wrong-wobble 1.1s ease-in-out 1;animation-delay:var(--character-delay,0s)}
+.party-character.reaction-wrong .character-mouth-sad{animation:character-expression 1.1s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
+.party-character.reaction-wrong .character-mouth-neutral{animation:character-hide-neutral 1.1s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="rabbit"].reaction-sad .character-body{animation:party-rabbit-sigh 1.4s ease-in-out 1;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="penguin"].reaction-sad .character-body{animation:party-penguin-sigh 1.4s ease-in-out 1;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="bear"].reaction-sad .character-body,.party-character[data-animal="sheep"].reaction-sad .character-body{animation:party-soft-sigh 1.4s ease-in-out 1;animation-delay:var(--character-delay,0s)}
+.party-character[data-animal="cat"].reaction-sad .character-body,.party-character[data-animal="fox"].reaction-sad .character-body{animation:party-shy-sigh 1.4s ease-in-out 1;animation-delay:var(--character-delay,0s)}
+.festival-first-light .party-character{animation:first-candle-glow 1.4s ease-out 1;animation-delay:var(--festival-delay,0s)}
+.festival-eight-hop .party-character.reaction-fast .character-body,.festival-eight-hop .party-character.reaction-happy .character-body{animation:menorah-silly-hop .8s ease-in-out 3;animation-delay:var(--festival-delay,0s)}
+.moment-first .is-lit>.menorah-flame{animation:milestone-flame-swell 1.3s ease-out 1;animation-delay:var(--festival-delay,0s)}
+.moment-eight .is-lit>.menorah-flame{animation:milestone-flame-swell 2.1s ease-in-out 1;animation-delay:var(--festival-delay,0s)}
+.festival-first-message{display:inline-flex;font-size:10px;line-height:1.7;font-weight:750;color:#164bcc;background:#edf7ff;border:1px solid #bfdbff;border-radius:12px;padding:4px 8px;margin-top:6px}
+.festival-bonus.moment-eight{padding:5px 9px 5px 4px;border-radius:15px 18px 13px 17px;animation:channukah-bonus-arrive 1.8s ease-out 1;animation-delay:var(--festival-delay,0s)}
+.festival-oil-scene{display:block;position:relative;width:53px;height:48px;flex-shrink:0;direction:ltr;margin-inline-end:3px}
+.festival-oil-jug{display:block;position:absolute;left:5px;top:0;width:46px;height:46px;stroke:none;fill:none;transform-origin:75% 65%;animation:festival-oil-pour 2.1s ease-in-out 1;animation-delay:var(--festival-delay,0s)}
+.festival-oil-stream{display:block;position:absolute;left:6px;top:30px;width:3px;height:17px;border-radius:4px;background:#d9b35e;transform-origin:center top;transform:scaleY(0);animation:festival-oil-stream 2.1s ease-in-out 1;animation-delay:var(--festival-delay,0s)}
+@keyframes party-rabbit-hop{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(var(--party-hop,-8px)) scale(1.02,.98)}75%{transform:translateY(-1px) scale(.99,1.01)}}
+@keyframes party-penguin-waddle{0%,100%{transform:translateX(0) rotate(0)}30%{transform:translateX(var(--party-step,3px)) rotate(var(--party-lean-a,3deg))}70%{transform:translateX(var(--party-step-back,-3px)) rotate(var(--party-lean-b,-3deg))}}
+@keyframes party-bear-sway{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-4px) rotate(var(--party-lean-a,3deg))}72%{transform:translateY(-1px) rotate(var(--party-lean-b,-3deg))}}
+@keyframes party-fox-twist{0%,100%{transform:rotate(0) scale(1)}35%{transform:rotate(var(--party-lean-a,4deg)) scale(1.02,.98)}72%{transform:rotate(var(--party-lean-b,-3deg)) scale(.99,1.01)}}
+@keyframes party-cat-prance{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-5px) rotate(var(--party-lean-b,-3deg))}70%{transform:translateY(-2px) rotate(var(--party-lean-a,3deg))}}
+@keyframes party-sheep-bob{0%,100%{transform:translateY(0) scale(1)}25%{transform:scale(1.04,.97)}55%{transform:translateY(-6px) scale(.99,1.02)}80%{transform:scale(1.02,.99)}}
+@keyframes party-wrong-wobble{0%,100%{transform:rotate(0)}30%{transform:rotate(var(--party-lean-b,-3deg))}65%{transform:rotate(var(--party-lean-a,3deg))}}
+@keyframes party-rabbit-sigh{0%,100%{transform:translateY(0) scale(1)}45%{transform:translateY(3px) scale(1.02,.98)}}
+@keyframes party-penguin-sigh{0%,100%{transform:rotate(0)}45%{transform:rotate(var(--party-lean-b,-3deg)) translateY(2px)}}
+@keyframes party-soft-sigh{0%,100%{transform:translateY(0)}45%{transform:translateY(4px)}}
+@keyframes party-shy-sigh{0%,100%{transform:rotate(0)}45%{transform:rotate(var(--party-lean-a,3deg)) translateY(2px)}}
+@keyframes first-candle-glow{0%,100%{filter:none}45%{filter:drop-shadow(0 0 4px #70a6ed55)}}
+@keyframes menorah-silly-hop{0%,100%{transform:translateY(0) rotate(0)}25%{transform:scale(1.04,.97)}48%{transform:translateY(-11px) rotate(-4deg)}72%{transform:translateY(-4px) rotate(4deg)}}
+@keyframes milestone-flame-swell{0%,100%{transform:scale(1)}45%{transform:scale(1.18,1.28)}70%{transform:scale(.99,1.06)}}
+@keyframes festival-oil-pour{0%,100%{transform:rotate(0)}32%,65%{transform:rotate(-25deg)}}
+@keyframes festival-oil-stream{0%,20%,100%{transform:scaleY(0)}38%,65%{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.festival-first-light .party-character,.festival-eight-hop .party-character *,.moment-first .menorah-flame,.moment-eight .menorah-flame,.festival-oil-jug,.festival-oil-stream,.festival-bonus.moment-eight{animation:none!important;filter:none!important}.festival-oil-jug{transform:none!important}.festival-oil-stream{display:none}.party-character.reaction-wrong .character-mouth-sad{opacity:0}.party-character.reaction-wrong .character-mouth-neutral{opacity:1}}

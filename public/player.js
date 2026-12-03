@@ -15,16 +15,20 @@
   const root = document.getElementById('player');
   const languageButton = document.getElementById('language');
   const characterLabels = {
-    en: { self: 'Your game character', player: 'Player character', fast: 'Lightning quick!', happy: 'Nicely done!', sad: 'A fresh start. You’ve got this!' },
-    he: { self: 'הדמות שלך במשחק', player: 'דמות המשתתף', fast: 'תשובה במהירות הבזק!', happy: 'כל הכבוד!', sad: 'מתחילים מחדש. בשאלה הבאה נצליח!' }
+    en: { self: 'Your game character', player: 'Player character', fast: 'Lightning quick!', happy: 'Nicely done!', sad: 'A fresh start. You’ve got this!', wrong: 'A little wobble. On to the next one!' },
+    he: { self: 'הדמות שלך במשחק', player: 'דמות המשתתף', fast: 'תשובה במהירות הבזק!', happy: 'כל הכבוד!', sad: 'מתחילים מחדש. בשאלה הבאה נצליח!', wrong: 'טלטלה קטנה, וממשיכים לשאלה הבאה!' }
   };
   const animalText = {
     en: { title: 'Choose your party animal', intro: 'Pick a free animal before the timer ends. It will be yours for this game.', automatic: 'When time runs out, we’ll save you an available animal automatically.', time: 'Time to choose', assigning: 'Saving your animal…', pending: 'Choosing an animal', more: 'Show more animals', available: 'available', choose: 'Choose', taken: 'That animal was just chosen, or your time ended. Pick another available animal if there’s still time.', checking: 'Checking your choice… keep this page open.', retry: 'Your animal hasn’t been saved yet. Pick an available animal to try again.', empty: 'Refreshing the available animals…', questionTime: 'Question time remaining', podium: 'A place on the podium. Brilliant playing!', thanks: 'Thanks for being part of the party!' },
     he: { title: 'בוחרים את חיית המסיבה שלך', intro: 'בוחרים חיה פנויה לפני שהזמן נגמר. היא תלווה אותך במשחק הזה.', automatic: 'כשהזמן ייגמר, נשמור לך חיה פנויה באופן אוטומטי.', time: 'זמן לבחירה', assigning: 'שומרים לך חיה…', pending: 'בוחרים חיה', more: 'להציג חיות נוספות', available: 'פנויות', choose: 'לבחור', taken: 'החיה כבר נבחרה, או שזמן הבחירה נגמר. אם נשאר זמן, אפשר לבחור חיה פנויה אחרת.', checking: 'בודקים את הבחירה… כדאי להשאיר את העמוד פתוח.', retry: 'החיה שלך עדיין לא נשמרה. אפשר לבחור חיה פנויה ולנסות שוב.', empty: 'מרעננים את רשימת החיות הפנויות…', questionTime: 'הזמן שנותר לשאלה', podium: 'מקום על דוכן המנצחים. כל הכבוד!', thanks: 'תודה שהצטרפת לחגיגה!' }
   };
   const festivalText = {
-    en: { candles: 'candles lit', title: 'Eight bright answers!', bonus: '+800 Channukah bonus', explain: 'Each correct answer lights a candle. Reach eight in a row for an extra 800 points, once per streak. After a miss, a new run of eight can earn it again.', incorrect: 'Incorrect answer' },
-    he: { candles: 'נרות דולקים', title: 'שמונה תשובות מאירות!', bonus: 'בונוס חנוכה: 800+ נקודות', explain: 'כל תשובה נכונה מדליקה נר. שמונה תשובות ברצף מזכות ב־800 נקודות נוספות, פעם אחת בכל רצף. אחרי טעות, אפשר לזכות שוב ברצף חדש של שמונה.', incorrect: 'תשובה שגויה' }
+    en: { candles: 'candles lit', title: 'Eight bright answers!', bonus: 'Menorah Bonus +800', explain: 'Each correct answer lights a candle. Reach eight in a row for an extra 800 points, once per streak. After a miss, a new run of eight can earn it again.', incorrect: 'Incorrect answer' },
+    he: { candles: 'נרות דולקים', title: 'שמונה תשובות מאירות!', bonus: 'בונוס חנוכייה: 800+ נקודות', explain: 'כל תשובה נכונה מדליקה נר. שמונה תשובות ברצף מזכות ב־800 נקודות נוספות, פעם אחת בכל רצף. אחרי טעות, אפשר לזכות שוב ברצף חדש של שמונה.', incorrect: 'תשובה שגויה' }
+  };
+  const costumeText = {
+    en: { greek: 'Greek Soldiers', chashmonai: 'Hashmonayim', hint: 'Pick either team. Tap a team again to see both.' },
+    he: { greek: 'חיילים יוונים', chashmonai: 'חשמונאים', hint: 'אפשר לבחור משני המחנות. לחיצה נוספת על המחנה מציגה שוב את שניהם.' }
   };
   const characterCache = new Map();
   const storage = {
@@ -40,7 +44,8 @@
   let code = '', state = null, connected = false, joining = false, polling = false;
   let errorKey = '', serverDetail = '', clockOffset = 0, lastSuccess = 0, locked = null, epoch = 0;
   let renderKey = '', answerPending = false;
-  let animalClaim = null, animalError = '', animalLimit = 12, animalDeadlinePolled = '';
+  let animalClaim = null, animalError = '', animalLimit = 12, animalGroup = null, animalDeadlinePolled = '';
+  let renderedPicker = null;
   const t = key => ui[language][key] || key;
   const number = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString(language === 'he' ? 'he-IL' : 'en-US') : '0';
   const roundKey = value => value?.question ? `${value.gameId}:${value.question.id}:${value.questionIndex}` : '';
@@ -92,7 +97,7 @@
     token = ''; state = null; locked = null; epoch++; connected = false; answerPending = false;
     characterCache.clear();
     festivalCache = null;
-    animalClaim = null; animalError = ''; animalLimit = 12; animalDeadlinePolled = '';
+    animalClaim = null; animalError = ''; animalLimit = 12; animalGroup = null; animalDeadlinePolled = '';
     storage.remove(SESSION_KEY); errorKey = 'expired'; serverDetail = ''; render(true);
   }
   async function request(path, options = {}, auth = token) {
@@ -133,7 +138,8 @@
       if (!next.self || !next.gameId || typeof next.phase !== 'string') throw new Error();
       if (Number.isFinite(Number(next.serverNow))) clockOffset = Number(next.serverNow) - (started + Date.now()) / 2;
       const nextKey = roundKey(next);
-      if (state && state.gameId !== next.gameId) { animalClaim = null; animalError = ''; animalLimit = 12; animalDeadlinePolled = ''; characterCache.clear(); festivalCache = null; }
+      if (state && state.gameId !== next.gameId) { animalClaim = null; animalError = ''; animalLimit = 12; animalGroup = null; animalDeadlinePolled = ''; characterCache.clear(); festivalCache = null; }
+      if (state?.phase !== 'lobby' && next.phase === 'lobby') { animalGroup = null; animalLimit = 12; }
       if (!animalPending(next)) { animalClaim = null; animalError = ''; }
       else if (animalClaim?.status === 'checking' && started >= animalClaim.checkAt) { animalClaim = null; if (animalError === 'checking') animalError = 'retry'; }
       if (locked && locked.key !== nextKey) { locked = null; answerPending = false; }
@@ -190,8 +196,7 @@
   }
   function joinScreen() {
     const card = element('section', 'card join-card');
-    const art = element('div', 'hero-art'); art.setAttribute('aria-hidden', 'true');
-    art.append(element('span', 'hero-square', '?'), element('span', 'hero-circle', '!'), element('span', 'hero-star holiday-dreidel', 'נ'));
+    const art = partyArt();
     card.append(art, element('p', 'eyebrow', t('welcome')), element('h1', '', t('joinTitle')), element('p', 'intro', t('joinIntro')));
     const form = element('form', 'join-form'); form.addEventListener('submit', join);
     const nameField = element('label', 'field', t('name')); nameField.htmlFor = 'player-name';
@@ -208,6 +213,12 @@
     node.append(element('span', 'connection-dot'), element('span', '', t(connected ? 'online' : 'offline'))); return node;
   }
   function scoreStrip() {
+    if (animalPending(state)) {
+      const pending = element('div', 'pending-player');
+      const copy = element('div', 'pending-copy');
+      copy.append(element('bdi', 'pending-name', state.self.name), element('span', '', a('pending')));
+      pending.append(character(state.self, 'self-score', 'self-character pending-character'), copy); return pending;
+    }
     const strip = element('div', 'score-strip');
     const identity = element('div', 'identity-group');
     const copy = element('div', 'identity-copy');
@@ -231,7 +242,7 @@
     const candles = litCandles(streak);
     let cached = characterCache.get(slot);
     if (!cached) { cached = { node: element('span'), signature: '' }; characterCache.set(slot, cached); }
-    cached.node.className = className;
+    cached.node.className = `${className}${slot === 'self-menorah' && ownMoment(state.self) === 'first' ? ' player-first-light' : ''}`;
     cached.node.setAttribute('role', 'img'); cached.node.setAttribute('aria-label', `${number(candles)}/8 ${festivalText[language].candles}`);
     if (cached.signature !== String(candles)) {
       cached.startedAt = Date.now();
@@ -252,15 +263,41 @@
     if (!festivalCache || festivalCache.key !== key) festivalCache = { key, node: element('section', 'festival-banner'), startedAt: Date.now(), language: '' };
     const banner = festivalCache.node; banner.setAttribute('role', 'status');
     banner.style.setProperty('--character-delay', `${-Math.min(20, (Date.now() - festivalCache.startedAt) / 1000)}s`);
-    if (festivalCache.language !== language) {
+    if (festivalCache.language !== language || festivalCache.phase !== state.phase) {
       banner.replaceChildren(menorahIndicator(8, 'festival-menorah', 'festival-menorah'), bilingual(festivalText.en.title, festivalText.he.title, 'festival-title'), bilingual(festivalText.en.bonus, festivalText.he.bonus, 'festival-bonus'));
+      if (state.phase === 'reveal') banner.append(festivalScene());
       festivalCache.language = language;
+      festivalCache.phase = state.phase;
     }
     return banner;
   }
+  function festivalScene() {
+    if (festivalCache.scene) { festivalCache.actor.style.setProperty('--character-delay', `${-Math.min(20, (Date.now() - festivalCache.startedAt) / 1000)}s`); return festivalCache.scene; }
+    const scene = element('div', `player-oil-scene motion-variant-${motionVariant(state.self.avatar)}`); scene.setAttribute('aria-hidden', 'true');
+    scene.dir = 'ltr';
+    const jug = element('span', 'player-oil-jug');
+    jug.innerHTML = '<svg viewBox="0 0 80 90" focusable="false"><path d="M29 12h23v18l9 13q9 16 1 31-18 13-40 0-8-17 1-31l6-13Z" fill="#fff" stroke="#164bcc" stroke-width="4" stroke-linejoin="round"/><path d="M52 29q27-8 22 15-2 12-13 14" fill="none" stroke="#164bcc" stroke-width="6"/><path d="M25 13h32M24 49q20 9 39 0" fill="none" stroke="#164bcc" stroke-width="4" stroke-linecap="round"/><path d="M30 62q10-13 20-2-8 11-20 2Z" fill="#bed8f3" stroke="#164bcc" stroke-width="2"/><path d="m34 65 13-8" stroke="#164bcc" stroke-width="2"/></svg>';
+    const stream = element('span', 'player-oil-stream'); stream.innerHTML = '<svg viewBox="0 0 240 130" focusable="false"><path d="M62 17q42-4 44 49" fill="none" stroke="#e7c46e" stroke-width="3" stroke-linecap="round"/></svg>';
+    const lights = element('span', 'player-oil-menorah'); lights.innerHTML = window.PartyCharacters?.menorah?.(8) || '';
+    const actor = character(state.self, `self-oil-${festivalCache.key}`, 'player-eight-actor');
+    scene.append(jug, stream, lights, actor); festivalCache.scene = scene; festivalCache.actor = actor; return scene;
+  }
+  function ownMoment(person) {
+    if (person !== state?.self || state.phase !== 'reveal' || !revealed() || !person.answered || !Number.isInteger(person.answer)) return '';
+    if (person.answer !== state.correctIndex) return person.streak === 0 && person.reaction === 'idle' ? 'wrong' : '';
+    if (person.streak === 1) return 'first';
+    if (person.streak === 3) return 'three';
+    if (person.streak === 5) return 'five';
+    return earnedFestivalBonus(person) ? 'eight' : '';
+  }
+  function motionVariant(avatar) {
+    const seed = `${state?.gameId}:${state?.questionIndex}:${validAvatar(avatar)}`;
+    let value = 0; for (const letter of seed) value = (value * 31 + letter.charCodeAt(0)) >>> 0;
+    return value % 3;
+  }
   function characterMood(person) {
     if (state?.phase === 'finished') return finalWinner(person) ? 'happy' : 'idle';
-    return revealed() && ['fast', 'happy', 'sad'].includes(person?.reaction) ? person.reaction : 'idle';
+    return revealed() && ['fast', 'happy', 'sad', 'wrong'].includes(person?.reaction) ? person.reaction : 'idle';
   }
   function finalWinner(person) {
     const avatar = validAvatar(person?.avatar);
@@ -274,18 +311,19 @@
   function character(person, slot, className) {
     const avatar = person?.animalPending ? null : validAvatar(person?.avatar);
     const reaction = characterMood(person);
+    const moment = ownMoment(person);
     const streak = Number.isInteger(person?.streak) ? Math.max(0, Math.min(999, person.streak)) : 0;
     const signature = `${avatar}:${reaction}:${streak}`;
-    const eventKey = `${state.gameId}:${state.questionIndex}:${signature}`;
+    const eventKey = `${state.gameId}:${state.questionIndex}:${signature}:${moment}`;
     let cached = characterCache.get(slot);
     if (!cached) { cached = { node: element('span', 'player-character'), signature: '' }; characterCache.set(slot, cached); }
     if (cached.eventKey !== eventKey) { cached.eventKey = eventKey; cached.startedAt = Date.now(); }
     const node = cached.node;
-    node.className = `player-character ${className}`;
+    node.className = `player-character ${className} motion-variant-${motionVariant(avatar)}${moment ? ` player-moment-${moment}` : ''}`;
     node.setAttribute('role', 'img');
     node.setAttribute('aria-label', `${characterLabels[language][slot.startsWith('self-') ? 'self' : 'player']}: ${animalDescription(avatar).label}`);
     // A later locale/reconnect render resumes this finite reaction's elapsed time.
-    node.style.setProperty('--character-delay', `${reaction === 'idle' ? 0 : -Math.min(20, (Date.now() - cached.startedAt) / 1000)}s`);
+    node.style.setProperty('--character-delay', `${reaction === 'idle' && !moment ? 0 : -Math.min(20, (Date.now() - cached.startedAt) / 1000)}s`);
     if (signature !== cached.signature) {
       // Only this trusted local renderer creates markup. Names and quiz text never enter it.
       if (typeof window.PartyCharacters?.html === 'function') node.innerHTML = window.PartyCharacters.html(avatar, reaction, streak);
@@ -305,10 +343,24 @@
     const status = element('p', 'animal-status'); status.id = 'animal-status'; status.setAttribute('role', 'status'); card.append(status);
     if (animalError) { const error = element('p', 'notice', a(animalError)); error.setAttribute('role', 'alert'); card.append(error); }
     const available = availableAnimals();
-    const grid = element('div', 'animal-grid'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', a('title'));
-    available.slice(0, animalLimit).forEach(id => {
+    const groups = { greek: [], chashmonai: [] };
+    available.forEach(id => { const group = animalDescription(id).costume; if (groups[group]) groups[group].push(id); });
+    const filters = element('div', 'costume-filters'); filters.setAttribute('role', 'group');
+    for (const group of ['greek', 'chashmonai']) {
+      const filter = button('', `costume-filter ${animalGroup === group ? 'active' : ''}`, () => { animalGroup = animalGroup === group ? null : group; animalLimit = 12; render(true); });
+      filter.id = `animal-group-${group}`; filter.dataset.costume = group; filter.setAttribute('aria-pressed', String(animalGroup === group));
+      filter.append(bilingual(costumeText.en[group], costumeText.he[group]), element('strong', 'costume-count', number(groups[group].length))); filters.append(filter);
+    }
+    card.append(filters, element('p', 'costume-hint', costumeText[language].hint));
+    let shown = animalGroup ? groups[animalGroup].slice(0, animalLimit) : groups.greek.slice(0, Math.min(6, animalLimit / 2)).concat(groups.chashmonai.slice(0, Math.min(6, animalLimit / 2)));
+    if (!animalGroup) { const target = Math.min(animalLimit, available.length); shown = shown.concat(available.filter(id => !shown.includes(id)).slice(0, target - shown.length)).sort((left, right) => left - right); }
+    const grid = element('div', 'animal-grid'); grid.id = 'animal-grid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', a('title'));
+    let previousGroup = '';
+    shown.forEach(id => {
+      const group = animalDescription(id).costume;
+      if (group && group !== previousGroup) { grid.append(bilingual(costumeText.en[group], costumeText.he[group], 'animal-group-title')); previousGroup = group; }
       const gameId = state.gameId;
-      const tile = button('', 'animal-option', () => claimAnimal(id, gameId)); tile.dataset.animal = String(id); tile.disabled = !canClaimAnimal(id);
+      const tile = button('', 'animal-option', () => claimAnimal(id, gameId)); tile.id = `animal-${id}`; tile.dataset.animal = String(id); tile.disabled = !canClaimAnimal(id);
       tile.setAttribute('aria-label', `${a('choose')} ${animalDescription(id).label}`);
       const preview = element('span', 'animal-preview'); preview.setAttribute('aria-hidden', 'true');
       if (typeof window.PartyCharacters?.html === 'function') preview.innerHTML = window.PartyCharacters.html(id, 'idle', 0);
@@ -318,15 +370,24 @@
       if (english.costumeLabel && hebrew.costumeLabel) tile.append(bilingual(english.costumeLabel, hebrew.costumeLabel, 'animal-costume'));
       grid.append(tile);
     });
-    if (!available.length) grid.append(element('p', 'empty', a('empty')));
+    if (!shown.length) grid.append(element('p', 'empty', a('empty')));
     card.append(grid);
-    if (available.length > animalLimit) card.append(button(`${a('more')} · ${number(available.length)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 24; render(true); }));
+    const groupCount = animalGroup ? groups[animalGroup].length : available.length;
+    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 24; render(true); }));
     root.append(card);
+  }
+  function partyArt(finished = false) {
+    const art = element('div', `hero-art party-art ${finished ? 'celebration' : ''}`); art.setAttribute('aria-hidden', 'true');
+    for (const [index, avatar] of [3, 13].entries()) {
+      const mascot = element('span', `party-mascot party-mascot-${index + 1}`);
+      if (typeof window.PartyCharacters?.html === 'function') mascot.innerHTML = window.PartyCharacters.html(avatar, finished ? 'happy' : 'idle', 0);
+      art.append(mascot);
+    }
+    art.append(element('span', 'hero-star holiday-dreidel', 'נ')); return art;
   }
   function waitingScreen(finished = false, leaderboard = false) {
     const card = element('section', 'card waiting');
-    const art = element('div', `hero-art ${finished ? 'celebration' : ''}`); art.setAttribute('aria-hidden', 'true');
-    art.append(element('span', 'hero-square', finished ? 'ᴗ' : '?'), element('span', 'hero-circle', finished ? 'ᴗ' : '!'), element('span', 'hero-star holiday-dreidel', 'נ'));
+    const art = partyArt(finished);
     card.append(art, element('p', 'eyebrow', t(finished ? 'ready' : leaderboard ? 'scoresTitle' : 'preview')), element('h1', '', t(finished ? 'finished' : leaderboard ? 'scoresTitle' : 'waitingTitle')), element('p', 'intro', t(finished ? 'finishedIntro' : leaderboard ? 'next' : 'waitingIntro')));
     if (state.quiz) card.append(bilingual(state.quiz.title, state.quiz.titleHe));
     if (!finished && !leaderboard) card.append(element('p', 'pill', `${number(state.playerCount)} ${t('people')}`));
@@ -404,8 +465,13 @@
     // Ignore clock and aggregate answer-count changes: neither changes this view, and
     // keeping its DOM intact lets a revealed character finish its short reaction.
     const displayState = state && { gameId: state.gameId, phase: state.phase, questionIndex: state.questionIndex, questionNumber: state.questionNumber, questionCount: state.questionCount, startedAt: state.startedAt, endsAt: state.endsAt, quiz: state.quiz, question: state.question, self: state.self, animalChoices: animalPending(state) ? state.animalChoices : undefined, leaderboard: ['leaderboard', 'finished'].includes(state.phase) ? state.leaderboard : undefined, playerCount: state.phase === 'lobby' ? state.playerCount : undefined, correctIndex: revealed() ? state.correctIndex : undefined };
-    const fingerprint = JSON.stringify([language, token ? true : false, joining, connected, errorKey, serverDetail, locked, answerPending, animalClaim, animalError, animalLimit, displayState]);
+    const fingerprint = JSON.stringify([language, token ? true : false, joining, connected, errorKey, serverDetail, locked, answerPending, animalClaim, animalError, animalLimit, animalGroup, displayState]);
     if (!force && fingerprint === renderKey) { tick(); return; }
+    const samePicker = animalPending(state) && renderedPicker?.gameId === state.gameId;
+    const pickerScroll = samePicker && renderedPicker.group === animalGroup ? document.getElementById('animal-grid')?.scrollTop || 0 : 0;
+    const active = document.activeElement;
+    const pickerFocus = samePicker && active?.dataset && (active.dataset.animal !== undefined || active.dataset.costume !== undefined) ? active.id : '';
+    renderedPicker = animalPending(state) ? { gameId: state.gameId, group: animalGroup } : null;
     renderKey = fingerprint; root.replaceChildren(); root.setAttribute('aria-busy', String(joining || Boolean(token && !state)));
     document.documentElement.lang = language; document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr';
     document.title = language === 'he' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
@@ -422,6 +488,15 @@
     else if (['question', 'reveal'].includes(state.phase) && state.question) questionScreen();
     else waitingScreen();
     root.append(element('p', 'session-note', t('session'))); tick();
+    const grid = document.getElementById('animal-grid');
+    if (grid) {
+      grid.scrollTop = pickerScroll;
+      if (pickerFocus) {
+        const stable = document.getElementById(pickerFocus);
+        const target = stable && !stable.disabled ? stable : Array.from(grid.querySelectorAll('[data-animal]')).find(node => !node.disabled) || document.getElementById('animal-group-greek');
+        target?.focus({ preventScroll: true });
+      }
+    }
   }
   function tick() {
     if (!state) return;

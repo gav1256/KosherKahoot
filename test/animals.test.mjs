@@ -75,6 +75,7 @@ test('Animals M3 phone uses separate join-code and 24# selection buffers/client 
   f.event('call.dtmf.received', { digit: '2', client_state: codeState }); assert.equal(f.store.data.calls['call-one'].animalDigits, '');
   await f.bridge.drain(); const command = f.requests.find(r => r.body.client_state === choiceState);
   assert.ok(command.url.endsWith('/gather_using_speak')); assert.equal(command.body.maximum_digits, 128); assert.equal(command.body.terminating_digit, ''); assert.match(command.body.payload, /30 seconds remaining/);
+  assert.match(command.body.payload, /Greek soldiers are 1 to 12/); assert.match(command.body.payload, /Hashmonayim are 13 to 24/); assert.match(command.body.payload, /then press pound/);
   f.choose('24'); assert.equal(f.store.data.game.players[0].avatar, 23); assert.equal(f.store.data.game.players[0].animalChoiceEndsAt, f.now() + 30000);
   await f.bridge.drain(); assert.ok(f.requests.some(r => /Your animal is number 24/.test(r.body.payload ?? '')));
 });

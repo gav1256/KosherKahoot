@@ -44,8 +44,9 @@ test('Characters M2 reactions stay hidden until reveal and respect the first-qua
 });
 test('Characters M2 wrong and missing answers become sad only when breaking a prior correct streak', t => {
   const f = fixture(t); f.game.action('lobby'); const wrong = f.game.demoJoin('Wrong'), missing = f.game.demoJoin('Missing'), idle = f.game.demoJoin('Idle');
-  f.game.action('start'); f.game.answer(wrong, 0); f.game.answer(missing, 0); f.game.answer(idle, 1); f.game.action('reveal');
-  assert.equal(f.players().find(p => p.id === idle).reaction, 'idle');
+  f.game.action('start'); f.game.answer(wrong, 0); f.game.answer(missing, 0); f.game.answer(idle, 1);
+  assert.ok(f.players().every(p => p.reaction === 'idle')); f.game.action('reveal');
+  assert.equal(f.players().find(p => p.id === idle).reaction, 'wrong');
   f.game.action('leaderboard'); f.game.action('next'); f.game.answer(wrong, 0);
   assert.ok(f.players().every(p => p.reaction === 'idle')); f.game.action('reveal');
   assert.equal(f.players().find(p => p.id === wrong).reaction, 'sad'); assert.equal(f.players().find(p => p.id === missing).reaction, 'sad');
@@ -61,6 +62,7 @@ test('Characters M1/M2 web self and leaderboard add metadata without exposing ot
   const a = web.join({ name: 'Same nickname' }), b = web.join({ name: 'Same nickname' }); assert.notEqual(a.playerId, b.playerId);
   f.game.action('start'); const g = f.store.data.game;
   web.answer(a.token, { gameId: g.id, questionId: g.quiz.questions[0].id, answer: 0 });
+  web.answer(b.token, { gameId: g.id, questionId: g.quiz.questions[0].id, answer: 1 });
   let state = web.state(b.token);
   assert.ok(state.leaderboard.every(p => p.reaction === 'idle')); assert.ok(!JSON.stringify(state).includes(a.playerId)); assert.equal(state.self.id, b.playerId);
   assert.deepEqual(Object.keys(state.leaderboard[0]).sort(), ['avatar', 'festivalBonus', 'name', 'reaction', 'score', 'streak']);
@@ -68,4 +70,5 @@ test('Characters M1/M2 web self and leaderboard add metadata without exposing ot
   assert.equal(state.self.avatar, f.store.data.game.players.find(p => p.id === a.playerId).avatar); assert.equal(state.self.reaction, 'fast');
   assert.equal(state.leaderboard.find(p => p.score > 0).avatar, state.self.avatar);
   assert.ok(!JSON.stringify(state).includes(b.playerId));
+  assert.equal(web.state(b.token).self.reaction, 'wrong'); assert.equal(web.state(b.token).leaderboard.find(p => p.score === 0).reaction, 'wrong');
 });

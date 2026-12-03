@@ -106,7 +106,7 @@ test('Chanukah M2 menorah has exactly8 bounded streak slots plus center shamash 
   }
 });
 test('Chanukah M1/M2 renderer preserves reaction hooks across every costume/streak combination and rejects injection', () => {
-  for (let id = 0; id < 24; id++) for (const reaction of ['idle', 'fast', 'happy', 'sad']) for (const streak of [0, 1, 8, 16]) {
+  for (let id = 0; id < 24; id++) for (const reaction of ['idle', 'fast', 'happy', 'sad', 'wrong']) for (const streak of [0, 1, 8, 16]) {
     const svg = art.html(id, reaction, streak); assert.match(svg, new RegExp(`reaction-${reaction}`)); assert.equal(svg.includes(' has-streak'), streak > 0); assert.equal(svg.includes(' has-festival-streak'), streak >= 8); assert.equal(svg.includes('character-menorah'), streak > 0); assert.doesNotMatch(svg, /character-flame/); balanced(svg);
   }
   for (const id of [-1, 24, 1.5, null, '1', '<script>']) { const svg = art.html(id, 'happy', 8); assert.match(svg, /character-pending/); assert.doesNotMatch(svg, /has-festival-streak|<script/); }

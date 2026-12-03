@@ -44,7 +44,7 @@
     };
   }
 
-  const knownReactions = new Set(['idle','fast','happy','sad']);
+  const knownReactions = new Set(['idle','fast','happy','sad','wrong']);
 
   function animalArt(kind,fur,alternate) {
     const cream = '#fff3dc';
