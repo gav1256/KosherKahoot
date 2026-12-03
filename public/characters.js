@@ -5,8 +5,45 @@
 (() => {
   const species = ['bear','rabbit','cat','fox','penguin','sheep'];
   const coats = ['#c99467','#f1dfc8','#e8b36b','#e89761','#526d91','#eee5d7','#b4a1db','#adc9da','#96b4c5','#d78e8b','#518c8d','#ddd3eb'];
-  const scarves = ['#e7858e','#8c9ed7','#76b9a3','#9d8dca','#e8b956','#8eb7ce','#8ebca7','#e5a173','#d88f9f','#8cb9cd','#c7a0cf','#d3b76d'];
-  const caps = ['#476c95','#8a658f','#638373','#6c719d','#6b507f','#587d87'];
+  const costumes = {en:['Greek soldier','Chashmonaim'],he:['חייל יווני','חשמונאים']};
+  const speciesLabels = {en:['Bear','Rabbit','Cat','Fox','Penguin','Sheep'],he:['\u05d3\u05d5\u05d1','\u05d0\u05e8\u05e0\u05d1','\u05d7\u05ea\u05d5\u05dc','\u05e9\u05d5\u05e2\u05dc','\u05e4\u05d9\u05e0\u05d2\u05d5\u05d5\u05d9\u05df','\u05db\u05d1\u05e9\u05d4']};
+  const validId = id => Number.isInteger(id) && id >= 0 && id < 24;
+  function describe(id,language='en') {
+    const lang=language==='he'?'he':'en';
+    if(!validId(id))return {id:null,code:null,species:null,label:lang==='he'?'\u05d1\u05d7\u05d9\u05e8\u05ea \u05d7\u05d9\u05d4':'Choose your animal'};
+    const name=speciesLabels[lang][id%6],variant=Math.floor(id/12),costumeLabel=costumes[lang][variant];
+    return {id,code:id+1,species:name,costume:variant===0?'greek':'chashmonai',costumeLabel,label:name+' - '+costumeLabel+' - '+(id+1)};
+  }
+  function pendingHTML() {
+    return '<span class="party-character character-pending reaction-idle" data-avatar="" data-animal="pending" aria-hidden="true"><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true"><g class="character-body"><circle cx="80" cy="99" r="49" fill="#f0edf4" stroke="#c9bfd7" stroke-width="3" stroke-dasharray="5 7"/><g fill="#d7cfdf"><ellipse cx="80" cy="117" rx="20" ry="16"/><ellipse cx="57" cy="96" rx="8" ry="10" transform="rotate(-20 57 96)"/><ellipse cx="73" cy="87" rx="8" ry="10"/><ellipse cx="91" cy="87" rx="8" ry="10"/><ellipse cx="106" cy="97" rx="8" ry="10" transform="rotate(20 106 97)"/></g><path d="M74 110q0-11 9-11 10 0 10 8 0 6-8 10v5" fill="none" stroke="#9885ac" stroke-width="4" stroke-linecap="round"/><circle cx="85" cy="132" r="2.5" fill="#9885ac"/></g></svg></span>';
+  }
+  function candleCount(value) { return typeof value==='number'&&Number.isFinite(value)?Math.min(8,Math.max(0,Math.trunc(value))):0; }
+  function menorahArt(count) {
+    const candle=(x,shamash,index)=>{
+      const lit=shamash?count>0:index<count,y=shamash?24:42;
+      return `<g class="${shamash?'menorah-shamash':'menorah-candle'}${lit?' is-lit':''}"><rect x="${x-4}" y="${y}" width="8" height="24" rx="2" fill="${lit?'#fffef3':'#e2ebf8'}" stroke="#527ab2" stroke-width="1.5"/><g class="menorah-flame" opacity="${lit?1:0}"><path d="M${x} ${y-19}q-9 11-5 16 5 6 10 0 4-5-5-16Z" fill="#e7ad32"/><path d="M${x} ${y-11}q-4 5-2 8 2 3 4 0 2-3-2-8Z" fill="#fff1a0"/></g></g>`;
+    };
+    const positions=[20,38,56,74,106,124,142,160];
+    return `<g class="menorah-frame" fill="none" stroke="#376ba7" stroke-width="4" stroke-linecap="round">${positions.map(x=>`<path d="M90 87Q${x} 87 ${x} 66"/>`).join('')}<path d="M90 49v48M62 98h56"/></g>${positions.map((x,index)=>candle(x,false,index)).join('')}${candle(90,true,0)}`;
+  }
+  function menorah(streak=0) {
+    const count=candleCount(streak);
+    return `<svg class="party-menorah${count===8?' has-festival-streak':''}" viewBox="0 0 180 104" focusable="false" aria-hidden="true">${menorahArt(count)}</svg>`;
+  }
+  function costumeArt(variant) {
+    const tunic='<path d="M57 108q23 9 46 0l9 49q-32 15-64 0Z" fill="#fbfdff" stroke="#5c84b8" stroke-width="2.5"/><path d="m64 112 5 45m27-45-5 45" fill="none" stroke="#d9e9fa" stroke-width="7"/><path d="M52 137q28 8 56 0v9q-28 9-56 0Z" fill="#3e6eac"/>';
+    if(variant===0)return {
+      tunic:`<g class="costume-tunic">${tunic}<circle cx="80" cy="143" r="5" fill="#cba56d"/></g>`,
+      head:'<g class="costume-helmet"><path d="M51 44q0-23 29-23t29 23v7q-29-11-58 0Z" fill="#c6d5e2" stroke="#8c7866" stroke-width="2.4"/><path d="M56 43q24-8 48 0" fill="none" stroke="#c4a16b" stroke-width="7" stroke-linecap="round"/><path d="M72 24q-3-18 8-19 11 1 8 19" fill="#4c76ac" stroke="#365f96" stroke-width="2"/><path d="M77 9v13m6-12v12" fill="none" stroke="#9fc0e1" stroke-width="2"/><path d="m51 47-3 13m61-13 3 13" stroke="#c4a16b" stroke-width="7" stroke-linecap="round"/></g>',
+      shield:'<g class="costume-shield"><circle cx="119" cy="139" r="18" fill="#d7e3ec" stroke="#b68e55" stroke-width="4"/><circle cx="119" cy="139" r="11" fill="#537fb4"/><path d="m115 133 8 6-8 6" fill="none" stroke="#fff2cf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>'
+    };
+    return {
+      tunic:`<g class="costume-tunic">${tunic}<path d="m76 139 4 4 4-4m-8 8 4-4 4 4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></g>`,
+      head:'<g class="costume-headband"><path d="M43 47q37-14 74 0v10q-37-13-74 0Z" fill="#f7fbff" stroke="#5c84b8" stroke-width="2"/><path d="M45 50q35-11 70 0" fill="none" stroke="#3e70ae" stroke-width="3"/><path d="m113 52 13 6-4 15-10-14Z" fill="#e4effb" stroke="#5c84b8" stroke-width="2"/><path d="m117 56 12-1 5 13-13-4Z" fill="#3e70ae"/></g>',
+      shield:'<g class="costume-shield"><path d="M105 121q14-6 28 0v19q0 16-14 21-14-5-14-21Z" fill="#fbfdff" stroke="#4b77b1" stroke-width="3"/><path d="M119 129v22m-9-17q0 11 9 11 9 0 9-11m-14-4q0 8 5 8 5 0 5-8" fill="none" stroke="#4b77b1" stroke-width="2.5" stroke-linecap="round"/></g>'
+    };
+  }
+
   const knownReactions = new Set(['idle','fast','happy','sad']);
 
   function animalArt(kind,fur,alternate) {
@@ -58,15 +95,15 @@
   }
 
   function html(avatarInteger,reaction='idle',streak=0) {
-    const avatar = Number.isInteger(avatarInteger) && avatarInteger >= 0 && avatarInteger < 12 ? avatarInteger : 0;
+    if(!validId(avatarInteger))return pendingHTML();
+    const avatar=avatarInteger;const base=avatar%12;const variant=Math.floor(avatar/12);
     const mood = knownReactions.has(reaction) ? reaction : 'idle';
-    const hot = typeof streak === 'number' && Number.isFinite(streak) && streak > 0;
-    const kind = species[avatar % species.length];
-    const fur = coats[avatar];
-    const art = animalArt(kind,fur,avatar >= 6);
-    const scarf = scarves[avatar];
-    const cap = caps[avatar % caps.length];
-    return `<span class="party-character reaction-${mood}${hot ? ' has-streak' : ''}" data-avatar="${avatar}" data-animal="${kind}" aria-hidden="true"><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true"><g class="character-body">${art.tail}<g class="character-feet" fill="${art.paws}"><ellipse cx="59" cy="171" rx="17" ry="9"/><ellipse cx="101" cy="171" rx="17" ry="9"/></g>${art.body}<g class="character-arm character-arm-left">${art.armLeft}</g><g class="character-arm character-arm-right">${art.armRight}</g><g class="character-head">${art.ears}<ellipse cx="80" cy="73" rx="43" ry="38" fill="${fur}"/>${art.mask}${art.muzzle}<ellipse cx="63" cy="72" rx="4" ry="5" fill="#433a49"/><ellipse cx="97" cy="72" rx="4" ry="5" fill="#433a49"/><circle cx="64" cy="70.7" r="1.3" fill="#fffdf6"/><circle cx="98" cy="70.7" r="1.3" fill="#fffdf6"/><ellipse cx="49" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/><ellipse cx="111" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/>${art.whiskers}<path class="character-mouth-neutral" d="M70 93q5 5 10 0 5 5 10 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/><path class="character-mouth-happy" d="M69 92q11 12 22 0" fill="none" stroke="#856473" stroke-width="2.8" stroke-linecap="round"/><path class="character-mouth-sad" d="M71 99q9-7 18 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/><path d="M65 39q15-16 30 0l-3 7q-12-6-24 0Z" fill="${cap}"/><path d="M73 36q7-3 14 0" fill="none" stroke="#f7e1a9" stroke-width="1.7" stroke-linecap="round"/></g><path d="M52 106q28 13 56 0l1 10q-29 14-58 0Z" fill="${scarf}"/><path d="m99 115 10 1 2 21-14-5Z" fill="${scarf}"/><path d="m100 126 10 3" fill="none" stroke="#fff5df" stroke-width="2" stroke-linecap="round" opacity=".65"/></g><g class="character-excitement" fill="#efbe51"><path d="m130 48 3-8 3 8 8 3-8 3-3 8-3-8-8-3ZM23 29l2-6 3 6 6 2-6 3-3 6-2-6-6-3Z"/><path d="M127 75h10M132 70v10" fill="none" stroke="#df936b" stroke-width="3" stroke-linecap="round"/></g>${hot ? '<g transform="translate(119 3)"><g class="character-flame"><path d="M15 0q8 10 5 16 6-3 7-8 11 17 3 28Q17 48 5 36q-9-11 2-25-1 10 4 12Q4 11 15 0Z" fill="#f38b42"/><path d="M17 19q-4 7-1 10 4-2 5-6 8 12-1 16-11 4-10-7 0-5 7-13Z" fill="#ffe174"/></g></g>' : ''}</svg></span>`;
+    const count=candleCount(streak),hot=count>0;
+    const kind = species[base % species.length];
+    const fur = coats[base];
+    const art = animalArt(kind,fur,base >= 6);
+    const costume=costumeArt(variant),costumeName=variant===0?'greek':'chashmonai';
+    return `<span class="party-character costume-${costumeName} reaction-${mood}${hot?' has-streak':''}${count===8?' has-festival-streak':''}" data-avatar="${avatar}" data-animal="${kind}" data-costume="${costumeName}" aria-hidden="true"><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true"><g class="character-body">${art.tail}<g class="character-feet" fill="${art.paws}"><ellipse cx="59" cy="171" rx="17" ry="9"/><ellipse cx="101" cy="171" rx="17" ry="9"/></g>${art.body}${costume.tunic}<g class="character-arm character-arm-left">${art.armLeft}</g><g class="character-arm character-arm-right">${art.armRight}${costume.shield}</g><g class="character-head">${art.ears}<ellipse cx="80" cy="73" rx="43" ry="38" fill="${fur}"/>${art.mask}${art.muzzle}<ellipse cx="63" cy="72" rx="4" ry="5" fill="#433a49"/><ellipse cx="97" cy="72" rx="4" ry="5" fill="#433a49"/><circle cx="64" cy="70.7" r="1.3" fill="#fffdf6"/><circle cx="98" cy="70.7" r="1.3" fill="#fffdf6"/><ellipse cx="49" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/><ellipse cx="111" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/>${art.whiskers}<path class="character-mouth-neutral" d="M70 93q5 5 10 0 5 5 10 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/><path class="character-mouth-happy" d="M69 92q11 12 22 0" fill="none" stroke="#856473" stroke-width="2.8" stroke-linecap="round"/><path class="character-mouth-sad" d="M71 99q9-7 18 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/>${costume.head}</g></g><g class="character-excitement" fill="#e7b74b"><path d="m130 48 3-8 3 8 8 3-8 3-3 8-3-8-8-3ZM23 29l2-6 3 6 6 2-6 3-3 6-2-6-6-3Z"/><path d="M127 75h10M132 70v10" fill="none" stroke="#698cbc" stroke-width="3" stroke-linecap="round"/></g>${hot?`<g class="character-menorah" transform="translate(106 3) scale(.29)">${menorahArt(count)}</g>`:''}</svg></span>`;
   }
-  globalThis.PartyCharacters = Object.freeze({html});
+  globalThis.PartyCharacters = Object.freeze({html,describe,menorah});
 })();

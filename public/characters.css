@@ -16,6 +16,7 @@
 .reaction-sad .character-mouth-sad{animation:character-expression 1.4s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
 .reaction-sad .character-mouth-neutral{animation:character-hide-neutral 1.4s steps(1,end) 1;animation-delay:var(--character-delay,0s)}
 .character-flame{transform-origin:17px 40px;animation:character-fire 1.05s ease-in-out infinite alternate}
+.character-pending .character-body{animation:character-idle 4s ease-in-out infinite}
 .party-fire{display:inline-flex;width:15px;height:20px;vertical-align:middle;flex-shrink:0}
 .party-fire>svg{display:block;width:100%;height:100%;stroke:none;fill:none;overflow:visible;animation:character-fire 1.05s ease-in-out infinite alternate;transform-origin:center bottom}
 @keyframes character-idle{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
@@ -27,4 +28,16 @@
 @keyframes character-expression{0%,99.9%{opacity:1}100%{opacity:0}}
 @keyframes character-hide-neutral{0%,99.9%{opacity:0}100%{opacity:1}}
 @keyframes character-fire{from{transform:rotate(-3deg) scale(.96,1)}to{transform:rotate(3deg) scale(1.03,.96)}}
-@media(prefers-reduced-motion:reduce){.party-character *,.party-fire>svg{animation:none!important;transition:none!important;transform:none!important}.party-character .character-mouth-neutral{opacity:1}.party-character .character-mouth-happy,.party-character .character-mouth-sad,.party-character .character-excitement{opacity:0}}
+@media(prefers-reduced-motion:reduce){.party-character *,.party-fire>svg{animation:none!important;transition:none!important}.character-body,.character-head,.character-arm-left,.character-arm-right,.party-fire>svg{transform:none!important}.party-character .character-mouth-neutral{opacity:1}.party-character .character-mouth-happy,.party-character .character-mouth-sad,.party-character .character-excitement{opacity:0}}
+
+/* Candle states come from the renderer; animation never lights an unearned candle. */
+.party-menorah{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:none}
+.menorah-flame{transform-box:fill-box;transform-origin:50% 100%}
+.is-lit>.menorah-flame{animation:channukah-candle 1.9s ease-in-out infinite alternate;animation-delay:var(--character-delay,0s)}
+.menorah-candle:nth-child(2n)>.menorah-flame{animation-delay:calc(var(--character-delay,0s) - .7s)}
+.party-menorah.has-festival-streak,.party-character.has-festival-streak{animation:channukah-eight-glow 3.6s ease-in-out 2;animation-delay:var(--character-delay,0s)}
+.festival-bonus{display:inline-flex;align-items:center;max-width:100%;font-size:10px;line-height:1.65;font-weight:750;color:#315b9b;background:#edf4fd;border:1px solid #bdd2ee;border-radius:7px;padding:5px 8px;margin-top:6px;animation:channukah-bonus-arrive 1.8s ease-out 1}
+@keyframes channukah-candle{from{transform:rotate(-2deg) scale(.97,1)}to{transform:rotate(2deg) scale(1.04,.97)}}
+@keyframes channukah-eight-glow{0%,100%{filter:drop-shadow(0 0 1px #315b9b12)}50%{filter:drop-shadow(0 0 4px #315b9b35)}}
+@keyframes channukah-bonus-arrive{from{transform:translateY(4px)}to{transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.party-menorah,.party-menorah *,.party-character.has-festival-streak,.character-menorah *,.festival-bonus{animation:none!important;transition:none!important;filter:none!important}.menorah-flame,.festival-bonus{transform:none!important}}

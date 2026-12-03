@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../lib/store.mjs';
-import { Game, playerAvatar, playerCharacter } from '../lib/game.mjs';
+import { Game, playerCharacter } from '../lib/game.mjs';
+import { ANIMAL_COUNT } from '../lib/animals.mjs';
 import { WebPlayers } from '../lib/web.mjs';
 
 function fixture(t) {
@@ -14,18 +15,19 @@ function fixture(t) {
   const store = new Store(dir), game = new Game(store, { now });
   return { dir, store, game, now, add: ms => { time += ms; }, players: () => game.state({}, {}).game.players };
 }
-test('Characters M1 stable unsigned hash assigns one of twelve avatars from UUID rather than nickname', () => {
-  const ids = ['00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000001', 'ffffffff-ffff-ffff-ffff-ffffffffffff'];
-  assert.equal(playerAvatar(ids[0]), 0); assert.equal(playerAvatar(ids[1]), 1); assert.equal(playerAvatar(ids[2]), 8);
-  for (const id of ids) { const avatar = playerAvatar(id); assert.ok(Number.isInteger(avatar) && avatar >= 0 && avatar <= 11); assert.equal(playerAvatar(id), avatar); }
+test('Characters M1 metadata uses selected durable avatar rather than nickname or UUID hash', () => {
+  assert.equal(ANIMAL_COUNT, 24);
+  assert.equal(playerCharacter({ id: 'same-id', name: 'Same', avatar: null }, null).avatar, null);
+  assert.equal(playerCharacter({ id: 'same-id', name: 'Same', avatar: 23 }, null).avatar, 23);
 });
-test('Characters M1 avatar survives restart and rename with no durable metadata migration', t => {
+test('Characters M1 selected avatar survives restart and rename while reaction remains derived', t => {
   const f = fixture(t); f.game.action('lobby'); const id = f.game.demoJoin('Same nickname');
+  f.game.chooseAnimal(id, 17, f.store.data.game.id);
   const initial = f.players()[0]; f.game.rename(id, 'Renamed');
   const loaded = new Store(f.dir), recovered = new Game(loaded, { now: f.now });
   assert.equal(recovered.state({}, {}).game.players[0].avatar, initial.avatar);
   assert.equal(recovered.state({}, {}).game.players[0].reaction, 'idle');
-  assert.ok(!fs.readFileSync(loaded.file, 'utf8').includes('"avatar"')); assert.ok(!fs.readFileSync(loaded.file, 'utf8').includes('"reaction"'));
+  assert.equal(loaded.data.game.players[0].avatar, 17); assert.ok(!fs.readFileSync(loaded.file, 'utf8').includes('"reaction"'));
 });
 test('Characters M2 reactions stay hidden until reveal and respect the first-quarter boundary', t => {
   const f = fixture(t); f.game.action('lobby'); const fast = f.game.demoJoin('Fast'), happy = f.game.demoJoin('Happy');
@@ -61,9 +63,9 @@ test('Characters M1/M2 web self and leaderboard add metadata without exposing ot
   web.answer(a.token, { gameId: g.id, questionId: g.quiz.questions[0].id, answer: 0 });
   let state = web.state(b.token);
   assert.ok(state.leaderboard.every(p => p.reaction === 'idle')); assert.ok(!JSON.stringify(state).includes(a.playerId)); assert.equal(state.self.id, b.playerId);
-  assert.deepEqual(Object.keys(state.leaderboard[0]).sort(), ['avatar', 'name', 'reaction', 'score', 'streak']);
+  assert.deepEqual(Object.keys(state.leaderboard[0]).sort(), ['avatar', 'festivalBonus', 'name', 'reaction', 'score', 'streak']);
   f.game.action('reveal'); state = web.state(a.token);
-  assert.equal(state.self.avatar, playerAvatar(a.playerId)); assert.equal(state.self.reaction, 'fast');
+  assert.equal(state.self.avatar, f.store.data.game.players.find(p => p.id === a.playerId).avatar); assert.equal(state.self.reaction, 'fast');
   assert.equal(state.leaderboard.find(p => p.score > 0).avatar, state.self.avatar);
   assert.ok(!JSON.stringify(state).includes(b.playerId));
 });

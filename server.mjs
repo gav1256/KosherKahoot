@@ -102,7 +102,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
         advance(); json(res, 200, result); background(); return;
       }
       const playerFiles = ['/join', '/join/', '/player.js', '/player.css', '/characters.js', '/characters.css'];
-      const publicRoute = [...playerFiles, '/api/web/join', '/api/web/state', '/api/web/answer'].includes(url.pathname) || url.pathname.startsWith('/play-image/');
+      const publicRoute = [...playerFiles, '/api/web/join', '/api/web/state', '/api/web/answer', '/api/web/animal'].includes(url.pathname) || url.pathname.startsWith('/play-image/');
       if (publicRoute) {
         requireThat(!fatal, fatal, 503);
         const origin = publicOrigin(req, store);
@@ -119,6 +119,9 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
         } else if (req.method === 'POST' && url.pathname === '/api/web/answer') {
           const token = bearerToken(req.headers.authorization), input = await readJson(req, 4096);
           web.answer(token, input); json(res, 200, { ok: true });
+        } else if (req.method === 'POST' && url.pathname === '/api/web/animal') {
+          const token = bearerToken(req.headers.authorization), input = await readJson(req, 4096);
+          web.animal(token, input); json(res, 200, { ok: true });
         } else if (req.method === 'GET' && url.pathname.startsWith('/play-image/')) {
           const filename = web.currentImage(url.pathname.slice('/play-image/'.length), url.searchParams.get('game'), url.searchParams.get('q'));
           serveFile(res, path.join(dataDir, 'uploads'), filename);
@@ -137,6 +140,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       else if (req.method === 'PUT' && url.pathname === '/api/quiz') json(res, 200, { quiz: game.saveQuiz(await readJson(req)) });
       else if (req.method === 'POST' && url.pathname === '/api/upload') json(res, 201, upload(store, await readJson(req, 12 * 1024 * 1024)));
       else if (req.method === 'POST' && url.pathname === '/api/share') json(res, 200, { share: web.setShare((await readJson(req, 4096)).publicUrl) });
+      else if (req.method === 'POST' && url.pathname === '/api/settings') json(res, 200, { settings: game.configureAnimalSeconds((await readJson(req, 4096)).animalChoiceSeconds) });
       else if (req.method === 'GET' && url.pathname === '/api/share/qr') {
         const share = web.share(); requireThat(share.configured, 'Set the public join URL before creating a QR code.', 409);
         res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' }); res.end(qrSvg(share.url));
@@ -149,11 +153,14 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       }
       else if (req.method === 'POST' && url.pathname === '/api/game') { const input = await readJson(req); game.action(input.action, input.joinCode); advance(); json(res, 200, { ok: true }); }
       else if (req.method === 'POST' && url.pathname === '/api/player') { const input = await readJson(req); game.rename(input.id, input.name); json(res, 200, { ok: true }); }
-      else if (req.method === 'POST' && ['/api/demo/join', '/api/demo/answer', '/api/demo/disconnect'].includes(url.pathname)) {
+      else if (req.method === 'POST' && ['/api/demo/join', '/api/demo/answer', '/api/demo/disconnect', '/api/demo/animal'].includes(url.pathname)) {
         requireThat(demoEnabled, 'Demo players are disabled.', 403);
         const input = await readJson(req);
         if (url.pathname.endsWith('/join')) json(res, 201, { playerId: game.demoJoin(input.name) });
-        else if (url.pathname.endsWith('/answer')) {
+        else if (url.pathname.endsWith('/animal')) {
+          requireThat(store.data.game.players.some(p => p.id === input.playerId && p.identity.startsWith('demo:')), 'Demo player not found.', 404);
+          game.chooseAnimal(input.playerId, input.avatar, input.gameId); json(res, 200, { ok: true });
+        } else if (url.pathname.endsWith('/answer')) {
           requireThat(store.data.game.players.some(p => p.id === input.playerId && p.identity.startsWith('demo:')), 'Demo player not found.', 404);
           game.answer(input.playerId, input.answer); json(res, 200, { ok: true });
         } else { game.disconnect(input.playerId); json(res, 200, { ok: true }); }

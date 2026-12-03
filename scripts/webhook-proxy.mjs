@@ -6,7 +6,7 @@ function publicPath(req) {
   if(!req.url?.startsWith('/')||req.url.startsWith('//')||req.url.length>2048)return null;
   const u=new URL(req.url,'http://localhost');
   if(req.method==='GET'&&!u.search&&(playerFiles.has(u.pathname)||u.pathname==='/api/web/state'))return u.pathname;
-  if(req.method==='POST'&&!u.search&&['/api/web/join','/api/web/answer'].includes(u.pathname))return u.pathname;
+  if(req.method==='POST'&&!u.search&&['/api/web/join','/api/web/answer','/api/web/animal'].includes(u.pathname))return u.pathname;
   if(req.method==='GET'&&/^\/play-image\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(u.pathname)&&u.searchParams.getAll('game').length===1&&u.searchParams.getAll('q').length===1&&[...u.searchParams.keys()].length===2)return req.url;
   return null;
 }

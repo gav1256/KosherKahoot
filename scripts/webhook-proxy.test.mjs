@@ -44,6 +44,7 @@ test('public player whitelist preserves origin/auth while host APIs remain unrea
  try{
   for(const path of ['/join','/join/','/player.js','/player.css','/characters.js','/characters.css','/api/web/state','/play-image/abc-123.png?game=game-id&q=question-id'])assert.equal((await request(port,path,{headers:{Host:'quiz.example.com',Authorization:'Bearer fake-player-token'}})).status,200);
   assert.equal((await request(port,'/api/web/join',{method:'POST',raw:'{"name":"Example"}',headers:{Host:'quiz.example.com',Origin:'https://quiz.example.com','Content-Type':'application/json'}})).status,200);
+  assert.equal((await request(port,'/api/web/animal',{method:'POST',raw:'{"avatar":23,"gameId":"example"}',headers:{Host:'quiz.example.com',Origin:'https://quiz.example.com','Content-Type':'application/json',Authorization:'Bearer fake-player-token'}})).status,200);
   assert.equal(received.at(-1).host,'quiz.example.com');assert.equal(received.at(-1).origin,'https://quiz.example.com');
   assert.equal(received.find(request=>request.path==='/api/web/state').token,'Bearer fake-player-token');
   const count=received.length;

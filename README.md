@@ -1,6 +1,6 @@
-# PartyLine
+# Rosenthal Channukah
 
-A bilingual party quiz that runs on your laptop. Put the board on a projector; guests join through a link or QR code, or call your Telnyx number and press **1, 2, 3, or 4**. Web and phone players share the questions, scores, streaks and final podium.
+A white-and-blue Chanukah party quiz that runs on your laptop. Put the board on a projector; guests join through a link or QR code, or call your Telnyx number and press **1, 2, 3, or 4**. Web and phone players share the questions, scores, streaks and final podium.
 
 An independent quiz game inspired by familiar live trivia mechanics. Not affiliated with Kahoot.
 
@@ -103,9 +103,21 @@ The running server also attempts restoration at the cutoff and on normal shutdow
 - The host can replace masked caller labels with guests' names.
 - Answers map directly to **1–4** on the projected board. Only the first valid answer in each question counts.
 - Correct answers earn **500–1,000 base points**, based on how early the server receives the answer, plus **100 points per previous consecutive correct answer**, capped at a 500-point streak bonus.
+- Reaching **8 correct answers in a row** earns an additional **800-point Chanukah bonus** and a full-menorah celebration. It is awarded once per continuous streak; another bonus requires a reset followed by a new run of eight.
 - Wrong or missing answers reset the streak. A question closes at its deadline or when the host reveals it early; scores are applied once.
 - The final podium celebrates first, second and third place with their original cartoon animal mascots and gold, silver and bronze medals. Characters also react to fast correct answers and broken streaks, with animated fire for active streaks. Reduced-motion settings are respected.
 - Phone networks add variable delay, so speed scoring is approximate. Longer question timers are more forgiving.
+
+## Choosing an animal
+
+The shared animal pool has **24 distinct mascots**, enough for a party of up to 20 with spares. Phone and web guests claim from the same pool; a claimed mascot stays reserved for that player throughout the game, including reconnects.
+
+- Phone guests enter the animal number shown on the board, then press **#**. A taken or invalid choice asks them to try again.
+- Web guests choose an available animal on their player screen.
+- In game settings, set the choice window from **20 to 60 seconds** (default 30). When it expires, the server assigns an available animal automatically. Retrying or reconnecting does not restart the clock.
+- Starting gameplay assigns any remaining animals immediately. Quiz answers then use the usual **1-4** keys, without `#`.
+
+The original animal mascots wear playful Greek-soldier or Chashmonaim costumes. They react to fast correct answers and broken streaks, light menorah candles for their streaks, and celebrate on the medal podium. Reduced-motion preferences are respected.
 
 ## Photo questions
 

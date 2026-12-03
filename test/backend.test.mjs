@@ -250,7 +250,7 @@ test('M3 in-flight gathers stop before reveal speech, and obsolete queued gather
     if (url.endsWith('/gather_using_speak')) await new Promise(resolve => { releaseGather = resolve; });
     return { ok: true };
   } });
-  f.game.action('lobby'); f.connect(); await f.telnyx.drain();
+  f.game.action('lobby'); f.connect(); f.game.chooseAnimal(f.store.data.game.players[0].id, 0, f.store.data.game.id); f.telnyx.announce(); await f.telnyx.drain();
   f.game.action('start'); f.telnyx.announce(); const drain = f.telnyx.drain();
   assert.equal(typeof releaseGather, 'function');
   f.game.action('reveal'); f.telnyx.announce(); releaseGather(); await drain;
@@ -350,7 +350,7 @@ test('M5 state contract, sample quiz, board and complete HTTP gameplay', async t
   assert.equal((await f.request('/board')).status, 200);
   const state = (await f.request('/api/state')).value;
   assert.equal(state.quiz.questions.length, 5); assert.equal(state.game.phase, 'idle'); assert.deepEqual(state.game.answerCounts, [0, 0, 0, 0]);
-  assert.deepEqual(state.settings, { phoneNumber: '', joinCode: '' }); assert.equal(state.status.telnyxConfigured, false); assert.equal(state.serverNow, f.now());
+  assert.deepEqual(state.settings, { phoneNumber: '', joinCode: '', animalChoiceSeconds: 30 }); assert.equal(state.status.telnyxConfigured, false); assert.equal(state.serverNow, f.now());
   await f.request('/api/game', { method: 'POST', data: { action: 'lobby' } });
   const playerId = (await f.request('/api/demo/join', { method: 'POST', data: { name: '<script>Example</script>' } })).value.playerId;
   await f.request('/api/game', { method: 'POST', data: { action: 'start' } });
