@@ -1,0 +1,148 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { Store, AppError, requireThat } from './lib/store.mjs';
+import { Game } from './lib/game.mjs';
+import { Telnyx } from './lib/telnyx.mjs';
+import { acquireDataLock } from './lib/ownership.mjs';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
+export function isLocalRequest(req) {
+  const address = req.socket.remoteAddress;
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address)) return false;
+  if (Object.keys(req.headers).some(h => h === 'forwarded' || h.startsWith('x-forwarded-') || h === 'x-real-ip')) return false;
+  return typeof req.headers.host === 'string' && /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(req.headers.host);
+}
+function json(res, status, body, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...headers }); res.end(JSON.stringify(body));
+}
+async function body(req, limit) {
+  const chunks = []; let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new AppError('Request is too large.', 413);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+async function readJson(req, limit = 1024 * 1024) {
+  requireThat(req.headers['content-type']?.split(';')[0].trim() === 'application/json', 'Use application/json.', 415);
+  const raw = await body(req, limit);
+  let value;
+  try { value = JSON.parse(raw.toString('utf8')); } catch { throw new AppError('Invalid JSON.'); }
+  requireThat(value && typeof value === 'object' && !Array.isArray(value), 'A JSON object is required.'); return value;
+}
+function serveFile(res, base, filename) {
+  let resolved;
+  try { resolved = fs.realpathSync(path.join(base, filename)); } catch { throw new AppError('File not found.', 404); }
+  const canonicalBase = fs.realpathSync(base);
+  requireThat(resolved.startsWith(`${canonicalBase}${path.sep}`) && fs.statSync(resolved).isFile(), 'File not found.', 404);
+  const bytes = fs.readFileSync(resolved);
+  res.writeHead(200, { 'Content-Type': mime[path.extname(resolved)] ?? 'application/octet-stream', 'Content-Length': bytes.length }); res.end(bytes);
+}
+function upload(store, input) {
+  requireThat(['idle', 'finished'].includes(store.data.game.phase), 'Finish the current game before adding images.', 409);
+  const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+  const ext = Object.hasOwn(extensions, input.type) ? extensions[input.type] : null;
+  requireThat(ext && typeof input.data === 'string' && input.data.length > 0 && input.data.length <= Math.ceil(8 * 1024 * 1024 / 3) * 4 && input.data.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(input.data), 'Choose a PNG, JPEG, WebP or GIF image up to 8 MB.');
+  const bytes = Buffer.from(input.data, 'base64');
+  requireThat(bytes.length > 0 && bytes.length <= 8 * 1024 * 1024, 'Image is too large.', 413);
+  const matches = ext === 'png' ? bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) : ext === 'jpg' ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 : ext === 'webp' ? bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' : /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6));
+  requireThat(matches, 'Image contents do not match the selected type.');
+  const filename = `${randomUUID()}.${ext}`, target = path.join(store.directory, 'uploads', filename);
+  let fd;
+  try { fd = fs.openSync(target, 'wx', 0o600); fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); }
+  catch { try { fs.unlinkSync(target); } catch {} throw new AppError('Could not save the image.', 500); }
+  finally { if (fd !== undefined) fs.closeSync(fd); }
+  return { url: `/uploads/${filename}` };
+}
+export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.join(root, 'public'), env = process.env, now = Date.now, fetchImpl = globalThis.fetch, timer = true, commandTimeoutMs } = {}) {
+  const releaseLock = acquireDataLock(dataDir);
+  let store, game;
+  try { store = new Store(dataDir); game = new Game(store, { now }); }
+  catch (error) { releaseLock(); throw error; }
+  const demoEnabled = env.DEMO_MODE !== 'false';
+  const phoneNumber = env.TELNYX_PHONE_NUMBER ?? '';
+  const telnyx = new Telnyx(store, game, { apiKey: env.TELNYX_API_KEY ?? '', publicKey: env.TELNYX_PUBLIC_KEY ?? '', phoneNumber, fetchImpl, now, timeoutMs: commandTimeoutMs });
+  let fatal = null;
+  const advance = () => { game.tick(); telnyx.announce(); };
+  const background = () => { void telnyx.drain().catch(() => { fatal = 'Phone command state could not be saved. Restart after checking disk space.'; }); };
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    try {
+      requireThat(req.url?.startsWith('/') && !req.url.startsWith('//'), 'Invalid request URL.');
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname === '/api/telnyx' && req.method === 'POST') {
+        requireThat(!fatal, fatal, 503);
+        const raw = await body(req, 256 * 1024);
+        const result = telnyx.receive(raw, req.headers);
+        advance(); json(res, 200, result); background(); return;
+      }
+      requireThat(isLocalRequest(req), 'This page is available only on the host computer.', 403);
+      requireThat(!fatal, fatal, 503);
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        requireThat(!req.headers['sec-fetch-site'] || ['same-origin', 'none'].includes(req.headers['sec-fetch-site']), 'Cross-site requests are not allowed.', 403);
+        requireThat(!req.headers.origin || req.headers.origin === `http://${req.headers.host}`, 'Origin is not allowed.', 403);
+      }
+      advance();
+      if (req.method === 'GET' && url.pathname === '/api/state') json(res, 200, game.state({ phoneNumber }, telnyx.status(demoEnabled)));
+      else if (req.method === 'GET' && url.pathname === '/api/export') json(res, 200, store.data, { 'Content-Disposition': 'attachment; filename="partyline-backup.json"' });
+      else if (req.method === 'PUT' && url.pathname === '/api/quiz') json(res, 200, { quiz: game.saveQuiz(await readJson(req)) });
+      else if (req.method === 'POST' && url.pathname === '/api/upload') json(res, 201, upload(store, await readJson(req, 12 * 1024 * 1024)));
+      else if (req.method === 'POST' && url.pathname === '/api/game') { const input = await readJson(req); game.action(input.action, input.joinCode); advance(); json(res, 200, { ok: true }); }
+      else if (req.method === 'POST' && url.pathname === '/api/player') { const input = await readJson(req); game.rename(input.id, input.name); json(res, 200, { ok: true }); }
+      else if (req.method === 'POST' && ['/api/demo/join', '/api/demo/answer', '/api/demo/disconnect'].includes(url.pathname)) {
+        requireThat(demoEnabled, 'Demo players are disabled.', 403);
+        const input = await readJson(req);
+        if (url.pathname.endsWith('/join')) json(res, 201, { playerId: game.demoJoin(input.name) });
+        else if (url.pathname.endsWith('/answer')) {
+          requireThat(store.data.game.players.some(p => p.id === input.playerId && p.identity.startsWith('demo:')), 'Demo player not found.', 404);
+          game.answer(input.playerId, input.answer); json(res, 200, { ok: true });
+        } else { game.disconnect(input.playerId); json(res, 200, { ok: true }); }
+      } else if (req.method === 'GET' && url.pathname.startsWith('/uploads/')) {
+        const filename = url.pathname.slice('/uploads/'.length);
+        requireThat(/^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(filename), 'File not found.', 404);
+        serveFile(res, path.join(dataDir, 'uploads'), filename);
+      } else if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
+        const filename = ['/', '/board', '/board/'].includes(url.pathname) ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
+        requireThat(filename && !filename.includes('..') && !filename.includes('\\') && !filename.includes('\0'), 'File not found.', 404);
+        serveFile(res, publicDir, filename);
+      } else throw new AppError('Route not found.', 404);
+      background();
+    } catch (error) {
+      if (!res.headersSent) json(res, error instanceof AppError ? error.status : 500, { error: error instanceof AppError ? error.message : 'The server could not complete this request.' });
+      else res.end();
+    }
+  });
+  server.requestTimeout = 15000; server.headersTimeout = 10000;
+  const interval = timer ? setInterval(() => { try { advance(); background(); } catch { fatal = 'Game data could not be saved. Check disk space and restart.'; } }, 100) : null;
+  interval?.unref();
+  let closing;
+  const close = () => closing ??= (async () => {
+    if (interval) clearInterval(interval);
+    try { await telnyx.close(); }
+    finally {
+      try { if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+      finally { releaseLock(); }
+    }
+  })();
+  server.on('error', () => { void close().catch(() => {}); });
+  return { server, store, game, telnyx, close };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    const port = Number(process.env.PORT ?? 3000);
+    requireThat(Number.isInteger(port) && port >= 1 && port <= 65535, 'PORT must be 1–65535.');
+    const app = createApp();
+    app.server.on('error', () => { console.error('PartyLine could not listen. Check whether PORT is already in use.'); process.exitCode = 1; });
+    app.server.listen(port, '127.0.0.1', () => console.log(`PartyLine is ready at http://127.0.0.1:${port}`));
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close().then(() => { process.exitCode = 0; }).catch(() => { process.exitCode = 1; }); });
+  } catch (error) { console.error(error instanceof AppError ? error.message : 'PartyLine could not start. Check the data folder.'); process.exitCode = 1; }
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#252238">
+  <title>PartyLine — A little friendly competition.</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="confirm-dialog" class="confirm-dialog">
+    <form method="dialog">
+      <span class="eyebrow">A FRESH START</span>
+      <h2>Open a new lobby?</h2>
+      <p>This starts a new game and clears the current scores. Your completed games stay in Results.</p>
+      <div class="field" style="margin:20px 0 0"><label class="field-label" for="lobby-code">Lobby access code <span>Optional</span></label><input id="lobby-code" class="input" inputmode="numeric" pattern="[0-9]{0,8}" maxlength="8" autocomplete="off" placeholder="Leave blank for open access"><p class="help-text">Use up to 8 digits. Phone guests enter the code followed by #.</p></div>
+      <div class="dialog-actions"><button class="button secondary" value="cancel">Keep this game</button><button class="button primary" value="confirm">Open new lobby</button></div>
+    </form>
+  </dialog>
+  <noscript>PartyLine needs JavaScript to run the live game.</noscript>
+</body>
+</html>

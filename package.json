@@ -1,0 +1,14 @@
+{
+  "name": "partyline-quiz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local party quiz with Telnyx phone calls and touch-tone answers",
+  "type": "module",
+  "engines": { "node": ">=22.9.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "tunnel": "node --env-file-if-exists=.env scripts/tunnel.mjs",
+    "check": "node --check server.mjs && node --check public/app.js"
+  }
+}
