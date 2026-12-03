@@ -1065,3 +1065,89 @@ h1[lang=en],h1 [lang=en],h2[lang=en],h2 [lang=en],h3[lang=en],h3 [lang=en],h4[la
 @media(max-width:1100px){.answer-candle-popup{padding:7px;gap:6px}.answer-popup-avatar{width:27px;height:33px}.answer-popup-menorah{width:65px;height:38px}.answer-popup-name{font-size:10px}.answer-popup-status{font-size:8px}}
 @media(max-width:760px){.answer-candle-popups{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.answer-candle-popup{min-height:80px;border-radius:15px 18px 14px 17px}.answer-popup-menorah{width:66px;height:39px}.answer-popup-avatar{width:25px;height:31px}.answer-popup-name{max-width:100px;font-size:10px}}
 @media(prefers-reduced-motion:reduce){.answer-candle-popup,.answer-new-candle>.menorah-flame,.answer-new-candle>rect,.answer-candle-puff{animation:none!important;transform:none!important}.answer-candle-correct .answer-new-candle>.menorah-flame{opacity:1}.answer-candle-puff{opacity:.35}}
+
+/* Blue-night Channukah party: bright game pieces on a rich, room-filling stage. */
+:root{--party-deep:#18318b;--party-blue:#284ac7;--party-coral:#ff967e;--party-teal:#63d9cb;--party-gold:#ffd36b;--party-periwinkle:#bdadff}
+body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),linear-gradient(145deg,var(--party-blue),var(--party-deep));background-attachment:fixed}
+.main{background:transparent}
+.content{background:transparent}
+.sidebar{background:linear-gradient(170deg,#172b78,#10235f);border-inline-end:1px solid #ffffff20}
+.sidebar-note{background:#2445a1;border-color:#718add}
+.topbar{background:#18318be6;border-color:#ffffff24}
+.breadcrumb,.breadcrumb strong,.connection,.topbar .icon-button{color:#f0f4ff}
+.page-heading h1,.page-heading p,.page-footer{color:#fff}
+.page-heading p,.page-footer{color:#e0e9ff}
+.page-heading .unsaved{color:#ffe39e}
+.page-heading>.heading-actions>.button.secondary{background:#fff9e9;border-color:#fff3ce}
+.page-heading>.heading-actions>.button.primary{background:var(--party-gold);color:#172c4d;border-color:#ffe3a0;box-shadow:0 4px 0 #bd8b32}
+.card{background:#fffdf5;border-color:#ffffffc7;box-shadow:0 6px 0 #10246f66,0 12px 30px #0e225826}
+.card-head{background:#fff4d8;border-bottom-color:#f0dfb7}
+.button.lime{background:var(--party-teal);border-color:#40b7ac;box-shadow:0 4px 0 #31998e}
+.button.orange{background:var(--party-coral);border-color:#ee8066;box-shadow:0 4px 0 #ce654f}
+.preview-wrap{background:#fffdf5}
+.preview{background:radial-gradient(ellipse at 100% 0%,#4669db,transparent 65%),#233fa4;color:white;border-color:#718be0}
+.preview-top,.preview-bottom,.preview-lobby-context .lang-he{color:#e0e9ff}
+.preview-top .mini-brand,.preview-bottom strong,.preview-countdown,.preview-question,.preview-question .lang-he,.preview-lobby-context,.preview-character-selection h3,.preview-costume-group>strong{color:white}
+.preview-bottom{border-color:#ffffff35}
+.preview .muted{color:#e0e9ff}
+.answer-color-0{background:var(--party-coral);color:#172c4d}
+.answer-color-1{background:var(--party-teal);color:#172c4d}
+.answer-color-2{background:var(--party-gold);color:#172c4d}
+.answer-color-3{background:var(--party-periwinkle);color:#172c4d}
+.preview-answer.correct{background:#d1f9cb;color:#173d25;box-shadow:inset 0 0 0 3px #326d40}
+.preview-answer.incorrect{background:#dce3f4;color:#405475}
+.board-mode{background:var(--party-deep);color:white}
+.board-shell{color:white;background:radial-gradient(circle at 12% 22%,#ffd36b 0 2px,transparent 3px),radial-gradient(circle at 87% 35%,#63d9cb 0 3px,transparent 4px),radial-gradient(circle at 75% 8%,#ffb19e 0 2px,transparent 3px),radial-gradient(ellipse at 75% -10%,#4969dd 0,transparent 53%),radial-gradient(ellipse at -10% 65%,#344bc1 0,transparent 45%),linear-gradient(145deg,#284ac7,#18318b);background-size:173px 211px,263px 283px,337px 277px,auto,auto,auto}
+.board-shell:before{opacity:.12}
+.board-shell:after{background:var(--party-gold);opacity:.8;box-shadow:none}
+.board-top{background:#18318bb3;border-color:#ffffff26}
+.board-top .brand,.board-top .brand-text,.board-top-right{color:white}
+.board-status .status-dot{background:var(--party-teal)}
+.board-main{color:white}
+.board-question,.board-question .lang-he,.board-cover h1,.board-cover h1 .lang-he,.board-leader-heading h1,.lobby-context h1,.lobby-roster-heading h2,.podium-name{color:white;text-shadow:0 3px 0 #10266f55}
+.board-question{font-size:clamp(30px,3.6vw,53px)}
+.board-cover p,.board-cover .eyebrow,.board-q-meta,.board-q-meta span,.board-question-footer,.board-summary,.board-leader-heading .eyebrow,.board-leader-heading p,.board-leader-heading .scoring-note,.board-finished-title,.podium-score,.lobby-context h1 .lang-he,.lobby-roster-heading p,.lobby-empty,.board-empty,.board-empty h2{color:#e4ecff}
+.board-reveal-label{color:#c8fff4}
+.board-timer{background:#fff7de;color:#18318b;border-color:var(--party-gold);box-shadow:0 4px 0 #10266f66}
+.board-timer.urgent{background:#ffd7cc;color:#672716;border-color:var(--party-coral)}
+.board-progress{background:#ffffff25}
+.board-progress>div{background:var(--party-teal)}
+.board-answer{border-color:#ffffff55;box-shadow:0 5px 0 #10246f88;color:#172c4d}
+.board-answer .answer-digit{background:#172c4d;color:white;box-shadow:0 3px 0 #172c4d35}
+.board-answer.right-answer{background:#d1f9cb;color:#173d25;border-color:#fff7c9;box-shadow:0 0 0 3px #fff7c9,0 6px 0 #10246f88}
+.board-answer.right-answer .answer-text,.board-answer.right-answer .answer-tally{color:#173d25}
+.board-answer.right-answer .answer-digit{background:#245831;color:white}
+.board-answer.wrong-answer{background:#dce3f4;border-color:#abbce5;color:#405475;box-shadow:0 4px 0 #10246f66}
+.board-answer.wrong-answer .answer-text,.board-answer.wrong-answer .answer-tally{color:#405475}
+.board-image-frame{background:#fffdf5;box-shadow:0 0 0 3px #ffffff7a,0 7px 0 #10246f66}
+.lobby-status{background:#fff2c7;border-color:#ffe2a0;color:#18318b;box-shadow:0 3px 0 #10246f66}
+.lobby-join-card{border-color:#ffffffab;box-shadow:0 6px 0 #10246f77}
+.lobby-phone-panel{background:#fff0c5;border-color:#f3d893;color:#172c4d}
+.lobby-web-panel{background:#fffdf5;color:#172c4d}
+.lobby-join-qr{background:#fff;border-color:#fff;box-shadow:0 0 0 2px #d9e3f5,0 4px 0 #e0e8f7}
+.board-lobby .board-animal-availability{background:#19358e99;border-color:#8da7f5;box-shadow:0 5px 0 #10246f77}
+.board-animal-availability .animal-choice-heading h3,.board-animal-availability .animal-choice-heading p,.board-animal-availability .animal-choice-instructions,.board-animal-availability .help-text{color:#f4f7ff}
+.animal-costume-group{padding:12px;border-radius:20px;background:#fff1e9;border:1px solid #f4c4b5}
+.animal-costume-group.costume-group-hashmonayim{background:#e3faf4;border-color:#a4dfd3}
+.board-animal-availability .animal-costume-group{padding:10px;background:#ffab9130;border-color:#ffc6b9}
+.board-animal-availability .costume-group-hashmonayim{background:#63d9cb26;border-color:#8ce6d9}
+.board-animal-availability .animal-costume-heading h4,.board-animal-availability .animal-costume-heading h4 .lang-he,.board-animal-availability .animal-costume-heading>span{color:white}
+.board-animal-availability .costume-group-greek .animal-choice-tile{background:#ffdfce;border-color:#ffba9e;box-shadow:0 3px 0 #bf746f55}
+.board-animal-availability .costume-group-hashmonayim .animal-choice-tile{background:#cef5e9;border-color:#85d8c5;box-shadow:0 3px 0 #3a9c9c55}
+.board-animal-availability .animal-choice-art{max-width:100%}
+.board-lobby-roster .board-player-chip{background:#e3e5ff;border-color:#c1c8ff;box-shadow:0 3px 0 #10246f77}
+.board-lobby-roster .board-player-chip:nth-child(3n){background:#ffe5b0;border-color:#ffd36b}
+.board-leader{background:#fffdf5;border-color:#e2e7ff;box-shadow:0 4px 0 #10246f77}
+.board-leader:first-child{background:#fff0bb;border-color:#ffd36b}
+.board-leader:nth-child(2){background:#def8f1;border-color:#8bdcca}
+.board-leader:nth-child(3){background:#eee7ff;border-color:#c5b7f2}
+.podium-block{background:#c9bcff;color:#172c4d;border:2px solid #e9e0ff;box-shadow:inset 0 5px 0 #ffffff75,0 7px 0 #10246f88}
+.podium-item.first .podium-block{background:var(--party-gold);color:#172c4d;border-color:#ffe8a9}
+.podium-item.third .podium-block{background:var(--party-coral);color:#172c4d;border-color:#ffd0c3}
+.podium-item .reaction-caption,.podium-item .reaction-caption-fast,.podium-item .reaction-caption-sad{color:#e4ecff}
+.board-leader-heading .leaderboard-rivalry>p{color:#164bcc}
+.board-join{background:#162e80;border-color:#ffffff2b;color:white}
+.board-join .eyebrow,.board-join p,.board-web-join p,.board-web-join small{color:#e0e9ff}
+.board-join p strong,.board-web-join .join-link,.board-web-join .join-label,.board-web-join a:not(.join-link){color:white}
+.board-phone-join{border-color:#ffffff30}
+@media(max-width:760px){.board-question{font-size:29px}.animal-costume-group{padding:10px}.board-animal-availability .animal-costume-group{padding:9px}}
