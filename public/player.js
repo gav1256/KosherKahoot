@@ -30,6 +30,10 @@
     en: { greek: 'Greek Soldiers', chashmonai: 'Hashmonayim', hint: 'Pick either team. Tap a team again to see both.' },
     he: { greek: 'חיילים יוונים', chashmonai: 'חשמונאים', hint: 'אפשר לבחור משני המחנות. לחיצה נוספת על המחנה מציגה שוב את שניהם.' }
   };
+  const resultText = {
+    en: { correct: 'Yes! Light it up!', wrong: 'Oops! A fresh start.', growing: 'Another right answer. Another bright candle.', full: 'All eight lights are glowing. Keep it going!', restart: 'Zero lights. Your next right answer starts a fresh streak.' },
+    he: { correct: 'יש! מדליקים עוד נר!', wrong: 'אופס! מתחילים מחדש.', growing: 'עוד תשובה נכונה, עוד נר מאיר.', full: 'כל שמונת הנרות דולקים. ממשיכים להאיר!', restart: 'אפס נרות דולקים. התשובה הנכונה הבאה פותחת רצף חדש.' }
+  };
   const characterCache = new Map();
   const storage = {
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -46,6 +50,7 @@
   let renderKey = '', answerPending = false;
   let animalClaim = null, animalError = '', animalLimit = 12, animalGroup = null, animalDeadlinePolled = '';
   let renderedPicker = null;
+  let resultPopCache = null;
   const t = key => ui[language][key] || key;
   const number = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString(language === 'he' ? 'he-IL' : 'en-US') : '0';
   const roundKey = value => value?.question ? `${value.gameId}:${value.question.id}:${value.questionIndex}` : '';
@@ -97,6 +102,7 @@
     token = ''; state = null; locked = null; epoch++; connected = false; answerPending = false;
     characterCache.clear();
     festivalCache = null;
+    resultPopCache = null;
     animalClaim = null; animalError = ''; animalLimit = 12; animalGroup = null; animalDeadlinePolled = '';
     storage.remove(SESSION_KEY); errorKey = 'expired'; serverDetail = ''; render(true);
   }
@@ -138,7 +144,7 @@
       if (!next.self || !next.gameId || typeof next.phase !== 'string') throw new Error();
       if (Number.isFinite(Number(next.serverNow))) clockOffset = Number(next.serverNow) - (started + Date.now()) / 2;
       const nextKey = roundKey(next);
-      if (state && state.gameId !== next.gameId) { animalClaim = null; animalError = ''; animalLimit = 12; animalGroup = null; animalDeadlinePolled = ''; characterCache.clear(); festivalCache = null; }
+      if (state && state.gameId !== next.gameId) { animalClaim = null; animalError = ''; animalLimit = 12; animalGroup = null; animalDeadlinePolled = ''; characterCache.clear(); festivalCache = null; resultPopCache = null; }
       if (state?.phase !== 'lobby' && next.phase === 'lobby') { animalGroup = null; animalLimit = 12; }
       if (!animalPending(next)) { animalClaim = null; animalError = ''; }
       else if (animalClaim?.status === 'checking' && started >= animalClaim.checkAt) { animalClaim = null; if (animalError === 'checking') animalError = 'retry'; }
@@ -230,6 +236,7 @@
       const box = element('div'); box.append(element('strong', '', number(value)), element('span', '', t(key))); scores.append(box);
     }
     strip.append(scores);
+    if (confirmedResult() || earnedFestivalBonus(state.self)) return strip;
     const lights = element('div', 'streak-lights');
     lights.append(menorahIndicator(state.self.streak, 'self-menorah', 'streak-menorah'));
     const caption = element('div', 'streak-light-copy');
@@ -261,15 +268,57 @@
     if (!earnedFestivalBonus(state.self)) return null;
     const key = `${state.gameId}:${state.questionIndex}:${state.self.id}`;
     if (!festivalCache || festivalCache.key !== key) festivalCache = { key, node: element('section', 'festival-banner'), startedAt: Date.now(), language: '' };
-    const banner = festivalCache.node; banner.setAttribute('role', 'status');
+    const banner = festivalCache.node; banner.className = `festival-banner${state.phase === 'reveal' ? ' result-bonus' : ''}`; banner.setAttribute('role', state.phase === 'reveal' ? 'group' : 'status');
     banner.style.setProperty('--character-delay', `${-Math.min(20, (Date.now() - festivalCache.startedAt) / 1000)}s`);
     if (festivalCache.language !== language || festivalCache.phase !== state.phase) {
-      banner.replaceChildren(menorahIndicator(8, 'festival-menorah', 'festival-menorah'), bilingual(festivalText.en.title, festivalText.he.title, 'festival-title'), bilingual(festivalText.en.bonus, festivalText.he.bonus, 'festival-bonus'));
+      banner.replaceChildren(bilingual(festivalText.en.title, festivalText.he.title, 'festival-title'), bilingual(festivalText.en.bonus, festivalText.he.bonus, 'festival-bonus'));
+      if (state.phase !== 'reveal') banner.append(menorahIndicator(8, 'festival-menorah', 'festival-menorah'));
       if (state.phase === 'reveal') banner.append(festivalScene());
       festivalCache.language = language;
       festivalCache.phase = state.phase;
     }
+    if (state.phase === 'reveal' && festivalCache.scene) festivalScene();
     return banner;
+  }
+  function confirmedResult() {
+    return state?.phase === 'reveal' && revealed() && state.self.answered && Number.isInteger(state.self.answer) && state.self.answer >= 0 && state.self.answer < 4;
+  }
+  function resultPop() {
+    if (!confirmedResult()) return null;
+    const correct = state.self.answer === state.correctIndex;
+    const count = correct ? litCandles(state.self.streak) : 0;
+    const key = `${state.gameId}:${state.questionIndex}:${state.self.id}:${state.self.answer}:${state.correctIndex}:${state.self.streak}:${state.self.festivalBonus}`;
+    if (!resultPopCache || resultPopCache.key !== key) resultPopCache = { key, node: element('section'), startedAt: Date.now(), language: '' };
+    const cached = resultPopCache, pop = cached.node;
+    const elapsed = `${-Math.min(20, (Date.now() - cached.startedAt) / 1000)}s`;
+    pop.className = `result-pop ${correct ? 'pop-correct' : 'pop-wrong'}${correct && state.self.streak > 8 ? ' pop-full' : ''}`;
+    pop.dataset.lights = String(count); pop.setAttribute('role', 'status'); pop.setAttribute('aria-live', 'polite');
+    pop.style.setProperty('--character-delay', elapsed);
+    const bonus = earnedFestivalBonus(state.self) ? festivalBanner() : null;
+    if (cached.language !== language) {
+      const title = correct ? 'correct' : 'wrong';
+      pop.replaceChildren(bilingual(resultText.en[title], resultText.he[title], 'result-pop-title'));
+      if (bonus) pop.append(bonus);
+      else {
+        const visual = element('div', 'result-pop-visual'); visual.dir = 'ltr';
+        const lights = menorahIndicator(count, `result-pop-${key}`, 'result-pop-menorah');
+        const actor = character(state.self, 'self-result', 'result-character result-pop-character');
+        visual.append(lights, actor); cached.menorah = lights; cached.actor = actor;
+        if (!correct) {
+          const smoke = element('span', 'result-smoke'); smoke.setAttribute('aria-hidden', 'true');
+          smoke.innerHTML = '<svg viewBox="0 0 110 80" focusable="false"><path d="M29 72q-19-13 1-29t1-30M55 72q20-13 0-29t1-30M81 72q-18-13 0-29t0-30" fill="none" stroke="#8da9cc" stroke-width="4" stroke-linecap="round"/></svg>';
+          visual.append(smoke);
+        }
+        pop.append(visual);
+      }
+      const message = correct ? state.self.streak >= 8 ? 'full' : 'growing' : 'restart';
+      pop.append(element('p', 'result-pop-count', `${number(count)}/8 ${festivalText[language].candles}`), element('p', 'result-pop-copy', resultText[language][message]));
+      cached.language = language;
+    }
+    if (cached.actor && !bonus) cached.actor = character(state.self, 'self-result', 'result-character result-pop-character');
+    cached.menorah?.style.setProperty('--character-delay', elapsed);
+    cached.actor?.style.setProperty('--character-delay', elapsed);
+    return pop;
   }
   function festivalScene() {
     if (festivalCache.scene) { festivalCache.actor.style.setProperty('--character-delay', `${-Math.min(20, (Date.now() - festivalCache.startedAt) / 1000)}s`); return festivalCache.scene; }
@@ -427,12 +476,16 @@
     } else head.append(element('span', 'live-pill', t('correctAnswer')));
     card.append(head);
     if (state.phase !== 'question') {
+      const pop = resultPop();
+      if (pop) card.append(pop);
+      else {
       const result = element('div', 'result'); result.setAttribute('role', 'status');
       const outcome = !revealed() ? 'resultPending' : !state.self.answered ? 'noAnswer' : state.self.answer === state.correctIndex ? 'correct' : 'incorrect';
       const copy = element('div'); copy.append(element('strong', '', t(outcome)), element('p', '', t('next')));
       const caption = reactionCaption(state.self);
       if (caption) copy.append(element('p', 'character-caption', caption));
       result.append(character(state.self, 'self-result', 'result-character'), copy); card.append(result);
+      }
     }
     card.append(bilingual(question.text, question.textHe, 'question-copy'));
     const imagePath = safeImage(question);
@@ -481,7 +534,7 @@
     if (!token) { joinScreen(); return; }
     if (!state) { root.append(element('p', 'loading', t('connecting'))); return; }
     root.append(connection(), scoreStrip());
-    const bonus = festivalBanner(); if (bonus) root.append(bonus);
+    const bonus = state.phase === 'reveal' ? null : festivalBanner(); if (bonus) root.append(bonus);
     if (animalPending(state)) animalPicker();
     else if (state.phase === 'finished') waitingScreen(true);
     else if (state.phase === 'leaderboard') waitingScreen(false, true);

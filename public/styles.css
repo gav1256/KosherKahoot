@@ -1039,3 +1039,29 @@ button.animal-choice-tile:not(:disabled):hover{transform:translateY(-3px);border
 html[dir=rtl] h1,html[dir=rtl] h2,html[dir=rtl] h3,html[dir=rtl] h4,html[dir=rtl] .button{font-family:Arial,"Segoe UI",sans-serif}
 h1[lang=he],h1 [lang=he],h2[lang=he],h2 [lang=he],h3[lang=he],h3 [lang=he],h4[lang=he],h4 [lang=he],.board-answer [lang=he],.preview-answer [lang=he],.animal-choice-name[lang=he]{font-family:Arial,"Segoe UI",sans-serif}
 h1[lang=en],h1 [lang=en],h2[lang=en],h2 [lang=en],h3[lang=en],h3 [lang=en],h4[lang=en],h4 [lang=en]{font-family:"Arial Rounded MT Bold","Trebuchet MS","Segoe UI",sans-serif}
+
+/* Reveal-only candle pops stay in flow so they never cover the photo or answers. */
+.answer-candle-popups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:15px}
+.answer-candle-popup{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:83px;border:1.5px solid #bad7f9;border-radius:17px 20px 16px 19px;background:#edf7ff;padding:8px 10px;box-shadow:0 3px 0 #dcecff;animation:answer-candle-arrive .55s ease-out 1;animation-delay:var(--answer-pop-delay,0s)}
+.answer-popup-person{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.answer-popup-person>div{min-width:0}
+.answer-popup-avatar{display:block;width:32px;height:38px;flex-shrink:0}
+.answer-popup-name{display:block;max-width:123px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:800;line-height:1.5;color:#164bcc}
+.answer-popup-status{display:block;font-size:9px;line-height:1.55;color:#45658b;margin-top:3px}
+.answer-popup-menorah{display:block;position:relative;direction:ltr;width:78px;height:46px;flex-shrink:0}
+.answer-candle-correct .answer-new-candle>.menorah-flame{animation:answer-candle-ignite 1.5s ease-out 1;animation-delay:var(--answer-pop-delay,0s);transform-box:fill-box;transform-origin:center bottom}
+.answer-candle-correct .answer-new-candle>rect{animation:answer-candle-wax 1.5s ease-out 1;animation-delay:var(--answer-pop-delay,0s)}
+.answer-candle-wrong{background:#f4f7fc;border-color:#d0ddec;box-shadow:0 3px 0 #e2ebf6}
+.answer-candle-wrong .answer-popup-name{color:#506e95}
+.answer-candle-wrong .menorah-flame{animation:none!important;opacity:0!important}
+.answer-candle-puff{display:block;position:absolute;left:28px;top:1px;width:27px;height:19px;opacity:0;animation:answer-candle-puff 1.6s ease-out 1;animation-delay:var(--answer-pop-delay,0s)}
+.answer-candle-puff>i{display:block;position:absolute;background:#c8d6e8;border-radius:50%;width:13px;height:11px;top:7px;left:0}
+.answer-candle-puff>i:nth-child(2){width:15px;height:15px;left:7px;top:0}
+.answer-candle-puff>i:nth-child(3){width:12px;height:12px;left:17px;top:6px}
+@keyframes answer-candle-arrive{from{transform:translateY(4px) scale(.98)}to{transform:translateY(0) scale(1)}}
+@keyframes answer-candle-ignite{0%{opacity:0;transform:scale(.35)}40%{opacity:1;transform:scale(1.12,1.22)}75%{transform:scale(.99,1.04)}100%{opacity:1;transform:scale(1)}}
+@keyframes answer-candle-wax{from{fill:#e2ebf8}to{fill:#fffef3}}
+@keyframes answer-candle-puff{0%{opacity:0;transform:translateY(2px) scale(.75)}25%{opacity:.65}100%{opacity:0;transform:translateY(-13px) scale(1.25)}}
+@media(max-width:1100px){.answer-candle-popup{padding:7px;gap:6px}.answer-popup-avatar{width:27px;height:33px}.answer-popup-menorah{width:65px;height:38px}.answer-popup-name{font-size:10px}.answer-popup-status{font-size:8px}}
+@media(max-width:760px){.answer-candle-popups{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.answer-candle-popup{min-height:80px;border-radius:15px 18px 14px 17px}.answer-popup-menorah{width:66px;height:39px}.answer-popup-avatar{width:25px;height:31px}.answer-popup-name{max-width:100px;font-size:10px}}
+@media(prefers-reduced-motion:reduce){.answer-candle-popup,.answer-new-candle>.menorah-flame,.answer-new-candle>rect,.answer-candle-puff{animation:none!important;transform:none!important}.answer-candle-correct .answer-new-candle>.menorah-flame{opacity:1}.answer-candle-puff{opacity:.35}}

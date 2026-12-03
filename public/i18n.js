@@ -18,6 +18,8 @@
     '+{points} Channukah bonus!':'בונוס חנוכה של +{points} נקודות!',
     '+{points} Menorah Bonus!':'בונוס חנוכייה של +{points} נקודות!',
     'First candle lit!':'הנר הראשון נדלק!', 'Not this time - next one!':'לא הפעם — ממשיכים לשאלה הבאה!',
+    'Answer candles':'נרות התשובות', 'Correct! {count} in a row.':'נכון! {count} תשובות ברצף.',
+    'Streak reset. Next candle coming!':'הרצף התאפס. הנר הבא עוד יגיע!',
     'A friendly shield bump!':'מפגש מגנים ידידותי!', 'So close! Shield bump!':'צמוד! מפגש מגנים!',
     'Correct answers earn 500-1000 speed points, up to 500 streak points, plus an 800-point Menorah Bonus on the eighth consecutive correct answer.':'תשובה נכונה מזכה ב־500–1,000 נקודות לפי המהירות, עד 500 נקודות על רצף, ובבונוס חנוכייה של 800 נקודות בתשובה הנכונה השמינית ברציפות.',
     'Correct answers earn 500-1000 speed points, up to 500 streak points, plus 800 on the eighth consecutive correct answer.':'תשובה נכונה מזכה ב־500–1,000 נקודות לפי המהירות, עד 500 נקודות על רצף, ובתוספת 800 נקודות בתשובה הנכונה השמינית ברציפות.',
