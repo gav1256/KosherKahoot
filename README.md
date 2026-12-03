@@ -30,16 +30,12 @@ The board uses the same laptop as the host. It is not intended to be reached fro
 
 The host page stays on localhost. Telnyx needs a **public HTTPS webhook** to send call and keypad events to your laptop. An Internet connection and a running tunnel are required for real phone participation. Local editing and the demo work without a phone service.
 
-**Existing shared number:** do not reassign a number that serves another project. Assigning it to PartyLine redirects its incoming calls. Sharing it requires compatible routing in the existing application's call handler, such as a menu that sends game callers here while preserving other callers. That integration must be reviewed against the existing project and is not configured by this repository. The direct setup below is for a number dedicated to this game.
+**Temporarily using an existing number:** PartyLine can switch a number to its own independent Voice API application for an event, then restore its previous connection. During that event, incoming calls go to the game. The previous application's settings and code stay untouched. See “Temporary event controls” below. Use a separate number if both services must receive calls simultaneously.
 
 1. Copy `.env.example` to `.env` in the app folder.
 2. Set `TELNYX_API_KEY` to your Telnyx API key, `TELNYX_PUBLIC_KEY` to your account's Ed25519 webhook verification public key, and `TELNYX_PHONE_NUMBER` to the number you bought in international format. Do not paste these into public issues or commit `.env`.
 3. Restart the app after editing `.env`.
-4. Install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/) using Cloudflare's instructions. Double-click **Start-Phone-Tunnel.bat** (or run `npm run tunnel`). Alternatively, in a second terminal run:
-
-   ```cmd
-   cloudflared tunnel --url http://localhost:3000
-   ```
+4. Install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/) using Cloudflare's instructions, or place the official Windows executable at `.tools/cloudflared.exe`. Double-click **Start-Phone-Tunnel.bat** (or run `npm run tunnel`). This starts a dedicated webhook-only listener, normally on port 3001, and tunnels that listener. Keep its window open.
 
 5. Copy the generated HTTPS address, for example `https://your-random-host.trycloudflare.com`.
 6. In Telnyx Mission Control, create or select a **Voice API / Call Control application**, set its webhook API version to **v2**, and set the webhook URL to:
@@ -48,16 +44,39 @@ The host page stays on localhost. Telnyx needs a **public HTTPS webhook** to sen
    https://your-random-host.trycloudflare.com/api/telnyx
    ```
 
-7. Assign a number dedicated to this game to that Voice API application. Preserve any number assignments used by other projects. Use the recommended **RFC 2833** DTMF mode. Allow enough inbound channels for your expected simultaneous players. Disable this game's application's automatic hang-up on inactivity, or set it long enough for your event's pauses.
+7. For a permanently dedicated number, assign it to this Voice API application. For temporary use, leave its existing assignment alone and configure the event controls below. Use **RFC 2833** DTMF mode. Allow enough inbound channels for your expected simultaneous players. Disable this game's application's automatic hang-up on inactivity, or set it long enough for your event's pauses.
 8. Open a lobby on the host. Call your number with two real phones, check that both join, and test answers, a reveal, and the next question before your guests arrive.
 
 Quick Tunnel addresses change whenever you restart the tunnel; update the Telnyx webhook then. Cloudflare documents Quick Tunnels as testing/development tools with no uptime guarantee. For an event where reliability matters, configure a named tunnel with a stable hostname and test that exact setup beforehand. Do not put an interactive login challenge in front of the webhook.
 
-The public tunnel accepts signed Telnyx webhook requests only. The editor, game controls, saved quizzes, exports and uploaded photos are restricted to direct localhost requests. Do not rewrite the tunnel's Host header to localhost or remove its forwarding headers. The application rejects forwarded requests to host routes as an additional check.
+The dedicated public listener accepts only signature-verified `POST /api/telnyx`; all other routes return 404. It cannot serve the editor, host controls, exports or photos. The main host server also restricts those routes to direct localhost requests. Point the tunnel at the dedicated listener, never at the host port.
 
 Telnyx calling charges and account channel limits still apply. This app does not make outbound calls. Callers should remain connected throughout the game; use the projected board to read the questions and answers.
 
 Provider references: [Call Control setup](https://support.telnyx.com/en/articles/4374050-configuring-call-control-texml-applications-voice-api), [answering calls](https://developers.telnyx.com/api-reference/call-commands/answer-call), [gathering keypad input](https://developers.telnyx.com/api-reference/call-commands/gather-using-speak), [signed webhooks](https://developers.telnyx.com/docs/development/api-fundamentals/webhooks/receiving-webhooks), [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+## Temporary event controls
+
+Configure these private `.env` values in addition to the API key, verification key and phone number:
+
+```dotenv
+TELNYX_PHONE_NUMBER_ID=
+TELNYX_GAME_CONNECTION_ID=
+TELNYX_RESTORE_CONNECTION_ID=
+TELNYX_EVENT_END_AT=
+```
+
+The phone-number ID is the number's Telnyx resource ID. The game connection ID is the dedicated Voice API application's ID. The restore connection ID is the number's original connection/application ID. The two connection IDs must be different. Set the end time as an ISO timestamp including its timezone. Keep these real identifiers in `.env`, not in public source files.
+
+1. Start PartyLine and its tunnel. Opening either does **not** claim the number.
+2. In **Phone setup**, enter the tunnel's HTTPS origin and confirm the cutoff time.
+3. Click **Activate phone line** when you are ready to use the number for the party. The app checks the current assignment, updates only the game application's webhook, then switches and verifies the number assignment. Wait for confirmed active status before inviting callers.
+4. Play one or more quizzes. **End game** finishes only the current quiz.
+5. Click **End event & restore number** to disable game joining, close game calls, and restore the previous number assignment. Wait for confirmed restoration before testing the other project.
+
+The running server also attempts restoration at the cutoff and on normal shutdown. A hard crash, sleeping/offline laptop or unavailable provider can prevent an immediate account-side change. On restart the app reconciles its saved event ownership; it never claims a number on ordinary startup. A changed assignment belonging to another project is left untouched, and an uncertain write is not blindly repeated. If status says attention, inspect the number assignment in Telnyx before proceeding.
+
+**Restore-Phone-Number.bat** is an additional recovery control: it asks an already-running host to restore, or safely loads the event's saved ownership after acquiring the data lock. The scheduled helper `node --env-file-if-exists=.env scripts/restore-event.mjs` respects the configured cutoff; the BAT file intentionally requests immediate restoration. These controls never activate an event.
 
 ## Joining, answers and scoring
 
@@ -89,9 +108,9 @@ Caller identity and call metadata may be stored locally to support reconnection.
 ## Troubleshooting
 
 - **Cannot start:** use Node 22.9+ and keep the extracted folder writable. The BAT window shows startup errors.
-- **Port already in use:** stop your other copy, or set `PORT` in `.env` and use that port in the tunnel command too.
+- **Port already in use:** stop your other copy, or set `PORT` and a different `WEBHOOK_PORT` in `.env`. The provided tunnel launcher uses the dedicated webhook port automatically.
 - **Data folder already owned:** only one instance can use a data folder, even on different ports. Normal crash locks recover only when the recorded process is positively gone. If startup reports an interrupted `data/startup.guard`, confirm no PartyLine instance or startup remains before inspecting and manually removing that guard. Never remove a live or uncertain instance's lock.
-- **No callers appear:** open the lobby; check the app's setup status, tunnel terminal, assigned number, v2 webhook URL, API key and verification key.
+- **No callers appear:** open the lobby; check setup status, confirmed event activation (in temporary mode), tunnel terminal, assigned number, v2 webhook URL, API key and verification key. A drafted application or placeholder URL is not a working phone setup.
 - **Webhook returns 401/403:** check the verification key and laptop clock. Unsigned requests are rejected intentionally.
 - **Call connects but answers do not arrive:** check RFC 2833 DTMF, the active question, webhook deliveries and the app terminal. Test a second carrier/phone.
 - **Call drops while waiting:** check Telnyx's inactivity timeout and account/channel limits; also check your Internet connection and tunnel.
@@ -106,4 +125,4 @@ npm run check
 
 Node's built-in test runner checks persistence, scoring, game lifecycle, signed webhook handling, mocked provider commands and HTTP access restrictions. Tests use fake players and local fixtures, not paid calls. A real two-phone rehearsal is still required after configuring your own account and tunnel.
 
-Initial delivery validation: 32 backend tests passed, frontend syntax and 24 simulated UI checks passed, and an isolated two-player HTTP game retained saved quiz, image, answers and scores across an actual process restart. Browser visual QA and real phone calls were not completed. Existing Telnyx account routing was not changed.
+Delivery validation: 63 automated tests passed, covering game persistence, event activation/restoration, cutoff/recovery, connection isolation and the dedicated webhook listener. Frontend syntax, the original 24 simulated UI checks, and 24 additional event/uncertain-request checks passed. An isolated two-player HTTP game retained saved quiz, image, answers and scores across an actual process restart. Browser visual QA and real phone calls were not completed. Existing Telnyx account routing was not changed.

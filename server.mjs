@@ -7,6 +7,7 @@ import { Store, AppError, requireThat } from './lib/store.mjs';
 import { Game } from './lib/game.mjs';
 import { Telnyx } from './lib/telnyx.mjs';
 import { acquireDataLock } from './lib/ownership.mjs';
+import { Event } from './lib/event.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
@@ -66,9 +67,11 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
   catch (error) { releaseLock(); throw error; }
   const demoEnabled = env.DEMO_MODE !== 'false';
   const phoneNumber = env.TELNYX_PHONE_NUMBER ?? '';
-  const telnyx = new Telnyx(store, game, { apiKey: env.TELNYX_API_KEY ?? '', publicKey: env.TELNYX_PUBLIC_KEY ?? '', phoneNumber, fetchImpl, now, timeoutMs: commandTimeoutMs });
   let fatal = null;
-  const advance = () => { game.tick(); telnyx.announce(); };
+  const event = new Event(store, { env, fetchImpl, now, timeoutMs: commandTimeoutMs, onDisable: id => { telnyx.endManagedCalls(id); background(); } });
+  const telnyx = new Telnyx(store, game, { apiKey: env.TELNYX_API_KEY ?? '', publicKey: env.TELNYX_PUBLIC_KEY ?? '', phoneNumber, fetchImpl, now, timeoutMs: commandTimeoutMs, event });
+  void event.ready.catch(() => { fatal = 'Event routing state could not be saved. Check the data folder and phone number assignment.'; });
+  const advance = () => { event.tick(); game.tick(); telnyx.announce(); };
   const background = () => { void telnyx.drain().catch(() => { fatal = 'Phone command state could not be saved. Restart after checking disk space.'; }); };
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -95,6 +98,12 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       else if (req.method === 'GET' && url.pathname === '/api/export') json(res, 200, store.data, { 'Content-Disposition': 'attachment; filename="partyline-backup.json"' });
       else if (req.method === 'PUT' && url.pathname === '/api/quiz') json(res, 200, { quiz: game.saveQuiz(await readJson(req)) });
       else if (req.method === 'POST' && url.pathname === '/api/upload') json(res, 201, upload(store, await readJson(req, 12 * 1024 * 1024)));
+      else if (req.method === 'POST' && url.pathname === '/api/event') {
+        const input = await readJson(req);
+        requireThat(['activate', 'restore'].includes(input.action), 'Unknown event action.');
+        const status = input.action === 'activate' ? event.activate(input) : event.restore();
+        json(res, 202, { event: status });
+      }
       else if (req.method === 'POST' && url.pathname === '/api/game') { const input = await readJson(req); game.action(input.action, input.joinCode); advance(); json(res, 200, { ok: true }); }
       else if (req.method === 'POST' && url.pathname === '/api/player') { const input = await readJson(req); game.rename(input.id, input.name); json(res, 200, { ok: true }); }
       else if (req.method === 'POST' && ['/api/demo/join', '/api/demo/answer', '/api/demo/disconnect'].includes(url.pathname)) {
@@ -126,14 +135,20 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
   let closing;
   const close = () => closing ??= (async () => {
     if (interval) clearInterval(interval);
-    try { await telnyx.close(); }
+    try { await event.close(); }
     finally {
-      try { if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
-      finally { releaseLock(); }
+      try {
+        let timeout;
+        try { await Promise.race([telnyx.drain(), new Promise(resolve => { timeout = setTimeout(resolve, 5000); })]); }
+        finally { clearTimeout(timeout); await telnyx.close(); }
+      } finally {
+        try { if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+        finally { releaseLock(); }
+      }
     }
   })();
   server.on('error', () => { void close().catch(() => {}); });
-  return { server, store, game, telnyx, close };
+  return { server, store, game, telnyx, event, ready: event.ready, close };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
@@ -143,6 +158,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const app = createApp();
     app.server.on('error', () => { console.error('PartyLine could not listen. Check whether PORT is already in use.'); process.exitCode = 1; });
     app.server.listen(port, '127.0.0.1', () => console.log(`PartyLine is ready at http://127.0.0.1:${port}`));
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close().then(() => { process.exitCode = 0; }).catch(() => { process.exitCode = 1; }); });
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close().then(() => { process.exitCode = 0; }).catch(() => { console.error('Phone routing needs attention. Verify the original number assignment in Telnyx.'); process.exitCode = 1; }); });
   } catch (error) { console.error(error instanceof AppError ? error.message : 'PartyLine could not start. Check the data folder.'); process.exitCode = 1; }
 }

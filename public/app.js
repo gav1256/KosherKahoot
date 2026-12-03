@@ -46,6 +46,10 @@
   let boardKey = '';
   let toastTimer;
   let demoPlayer = '';
+  let eventBusy = false;
+  let eventUnconfirmed = false;
+  let eventMutationVersion = 0;
+  const eventForm = {publicUrl:'', endsLocal:'', cutoffInitialized:false, cutoffTouched:false};
   const demoPlayers = new Set();
   try {
     demoPlayer = localStorage.getItem('partyline-demo-player') || '';
@@ -76,6 +80,68 @@
   function remaining() { return Math.max(0, Math.ceil(((state?.game.endsAt || 0) - Date.now() - clockOffset) / 1000)); }
   function rememberDemo(id) { demoPlayer = id; if (id) demoPlayers.add(id); try { localStorage.setItem('partyline-demo-player', id); localStorage.setItem('partyline-demo-players', JSON.stringify([...demoPlayers])); } catch { /* Storage is optional. */ } }
 
+  function eventState() { return state?.status.event || {managed:false,phase:'disabled',endsAt:null,message:''}; }
+  function localDateTime(iso) {
+    const date = new Date(iso);
+    if (!iso || !Number.isFinite(date.getTime())) return '';
+    const two = value => String(value).padStart(2,'0');
+    return `${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`;
+  }
+  function cutoffISO(value) {
+    const date = new Date(value);
+    if (!value || !Number.isFinite(date.getTime())) throw new Error('Choose a valid date and time for the event cutoff.');
+    if (date.getTime() <= Date.now() + clockOffset) throw new Error('Choose an event cutoff in the future.');
+    return date.toISOString();
+  }
+  function formatCutoff(iso) {
+    const date = new Date(iso);
+    return iso && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(date) : 'No cutoff set';
+  }
+  function eventLabel(event) {
+    return ({disabled:event.managed ? 'Ready to activate' : 'Setup needed',active:'Event active',restored:'Original routing restored',attention:'Action needed',activating:'Activating phone line…',restoring:'Restoring original routing…'})[event.phase] || 'Check event status';
+  }
+  function eventMessage(event) {
+    if (eventUnconfirmed) return 'The request could not be confirmed. Waiting for the server’s current event status. Keep PartyLine running while the operation may be in progress.';
+    if (!event.managed) return 'Temporary event setup is incomplete. Check the local configuration and project README. The game and demo remain available.';
+    return event.message || ({disabled:'Nothing is switched yet. Activate when your board and public tunnel are ready.',active:'Incoming calls are temporarily routed to this game. End the event to restore the previous number assignment.',restored:'The original number assignment has been restored. Demo play is still available.',attention:'The phone change needs attention. Check the terminal and configuration, then use End event & restore number to recover the original assignment.',activating:'The phone assignment is being changed. Wait for the result before placing a test call.',restoring:'The original phone assignment is being restored. Keep PartyLine and the tunnel running until restoration is confirmed.'})[event.phase] || 'Check the terminal for the latest event status.';
+  }
+  function eventCard() {
+    const event = eventState();
+    if (!eventForm.cutoffInitialized && !eventForm.cutoffTouched && event.endsAt) { eventForm.endsLocal = localDateTime(event.endsAt); eventForm.cutoffInitialized = true; }
+    let zone = 'your browser’s local time';
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || zone; } catch { /* Local browser time is enough. */ }
+    return `<section class="card event-card" aria-labelledby="event-heading"><div class="event-card-top"><div><span class="eyebrow">TEMPORARY PHONE EVENT</span><h2 id="event-heading">Your line, for a little while<span style="color:var(--orange)">.</span></h2><p>Activate temporarily routes incoming calls to this game. Ending the event restores the saved original number assignment without changing the other application’s settings.</p></div><span class="event-phase" id="event-phase" role="status"></span></div><div class="event-status" id="event-status" role="status" aria-live="polite"></div><form id="event-form" class="event-form"><div class="event-fields"><div class="field"><label class="field-label" for="event-url">Public HTTPS tunnel URL</label><input id="event-url" class="input" type="url" data-event-field="publicUrl" value="${e(eventForm.publicUrl)}" placeholder="https://your-event.trycloudflare.com" autocomplete="off" spellcheck="false" required><p class="help-text">Use the tunnel’s base URL. Keep the tunnel running throughout the event.</p></div><div class="field"><label class="field-label" for="event-cutoff">End event automatically</label><input id="event-cutoff" class="input" type="datetime-local" data-event-field="endsLocal" value="${e(eventForm.endsLocal)}" required><p class="help-text">Time zone: ${e(zone)}. Keep PartyLine running so it can restore the number at the cutoff.</p></div></div><div class="event-card-bottom"><div><strong id="event-cutoff-summary"></strong><p>End game finishes a quiz. End event restores the phone line.</p></div><div class="event-buttons"><button class="button lime" id="event-activate" type="submit">${icon('phone')} Activate phone line</button><button class="button secondary" type="button" data-event-action="restore">${icon('close')} End event & restore number</button></div></div></form></section>`;
+  }
+  function updateEventUI() {
+    const event = eventState();
+    const pending = eventBusy || eventUnconfirmed || ['activating','restoring'].includes(event.phase);
+    const canRestore = event.managed && ['active','attention'].includes(event.phase) && !pending && online;
+    if ($('#event-phase')) {
+      $('#event-phase').textContent = eventUnconfirmed ? 'Checking event status…' : eventLabel(event);
+      $('#event-phase').className = `event-phase event-phase-${event.phase}`;
+      $('#event-status').textContent = eventMessage(event);
+      $('#event-status').classList.toggle('attention', event.phase === 'attention');
+      $('#event-cutoff-summary').textContent = `Event cutoff · ${formatCutoff(event.endsAt)}`;
+      $('#event-activate').disabled = !event.managed || !['disabled','restored'].includes(event.phase) || pending || !online;
+      $('#event-url').disabled = pending || ['active','attention'].includes(event.phase);
+      $('#event-cutoff').disabled = pending || ['active','attention'].includes(event.phase);
+      if (!eventForm.cutoffInitialized && !eventForm.cutoffTouched && event.endsAt) {
+        eventForm.endsLocal = localDateTime(event.endsAt); eventForm.cutoffInitialized = true; $('#event-cutoff').value = eventForm.endsLocal;
+      }
+    }
+    const studio = $('#studio-event');
+    if (studio) {
+      studio.hidden = !event.managed;
+      if (event.managed) {
+        $('#studio-event-phase').textContent = eventUnconfirmed ? 'Checking event status…' : eventLabel(event);
+        $('#studio-event-cutoff').textContent = `Cutoff · ${formatCutoff(event.endsAt)}`;
+        $('#studio-event-message').textContent = `${eventMessage(event)} End game finishes a quiz; End event restores the phone line.`;
+        studio.classList.toggle('attention', event.phase === 'attention');
+      }
+    }
+    document.querySelectorAll('[data-event-action="restore"]').forEach(button => { button.disabled = !canRestore; });
+  }
+
   function renderShell() {
     app.innerHTML = `<div class="shell">
       <aside class="sidebar"><a class="brand" href="/" aria-label="PartyLine home">${brand}</a><div class="brand-sub">GOOD TIMES. GREAT QUESTIONS.</div>
@@ -103,7 +169,7 @@
 
   function renderStudio() {
     $('#content').innerHTML = `<div class="page-heading"><div><h1>Let the good times ring<span style="color:var(--orange)">.</span></h1><p>Your quiz, your people. You’ve got the controls.</p></div><div class="heading-actions"><span class="pill"><span class="status-dot"></span><span id="phase-pill"></span></span><button class="button secondary" data-action="lobby">${icon('plus')} New lobby</button></div></div>
-      <div class="editor-lock" id="phone-warning" role="status" hidden></div><div class="studio-grid"><section><div class="card"><div class="card-head"><div><h2>The big picture</h2><p>This is what your room will see.</p></div><span class="card-label">BOARD PREVIEW</span></div><div class="preview-wrap"><div id="preview" class="preview"></div></div><div id="host-controls" class="host-controls"></div></div><div id="next-question"></div></section>
+      <section class="studio-event" id="studio-event" hidden><div class="studio-event-icon">${icon('phone')}</div><div class="studio-event-copy"><div class="studio-event-title"><strong id="studio-event-phase"></strong><span id="studio-event-cutoff"></span></div><p id="studio-event-message"></p></div><div class="event-buttons"><button class="button secondary small" data-nav="setup">Event setup</button><button class="button primary small" data-event-action="restore">End event &amp; restore</button></div></section><div class="editor-lock" id="phone-warning" role="status" hidden></div><div class="studio-grid"><section><div class="card"><div class="card-head"><div><h2>The big picture</h2><p>This is what your room will see.</p></div><span class="card-label">BOARD PREVIEW</span></div><div class="preview-wrap"><div id="preview" class="preview"></div></div><div id="host-controls" class="host-controls"></div></div><div id="next-question"></div></section>
       <aside><section class="card lobby-card"><div class="card-head"><div><h2>Who’s on the line?</h2><p id="player-caption">The more, the merrier.</p></div><span id="player-count" class="players-count">0</span></div><div id="player-list" class="player-list"></div><div id="join-card" class="join-card"></div></section><div class="tip">${icon('bulb')}<div><h3>A little hosting tip</h3><p>Open the game board on a second screen. Keep this space for your behind-the-scenes magic.</p></div></div></aside></div>
       <section class="card demo-panel" aria-label="Demo keypad"><div class="demo-intro"><span class="demo-icon">${icon('phone')}</span><div><h3>Take it for a test ring</h3><p>Try the keypad. No phone needed.</p></div></div><form id="demo-join" class="demo-join"><label class="sr-only" for="demo-name">Demo player name</label><input id="demo-name" class="input" placeholder="Your player name" maxlength="40" required><button class="button secondary" id="demo-join-button" type="submit">${icon('plus')} Join demo</button></form><div class="demo-answer"><label class="sr-only" for="demo-select">Answer as demo player</label><select id="demo-select" class="input demo-select"><option value="">Choose a player</option></select><div class="keypad">${[0,1,2,3].map(index => `<button data-demo-answer="${index}" class="answer-key answer-color-${index}" aria-label="Answer ${index + 1}" disabled>${index + 1}</button>`).join('')}</div><button class="icon-button" data-demo-disconnect title="Disconnect selected demo player" aria-label="Disconnect selected demo player">${icon('close')}</button></div></section><div id="demo-status" class="help-text"></div>${footer()}`;
     updateStudio();
@@ -160,6 +226,7 @@
     }
     $('#join-card').innerHTML = `<div class="join-label">${icon('phone')} JOIN THE FUN</div><div class="phone-number">${e(state.settings.phoneNumber || 'A phone call away.')}</div><p>${state.settings.phoneNumber ? `Call this number and stay on the line.${state.settings.joinCode ? ` Enter <strong>${e(state.settings.joinCode)}#</strong> to join.` : ''} Answer with keys 1–4.` : 'Connect a phone number to let your guests dial in.'}</p>${!state.settings.phoneNumber ? '<a href="#setup" data-nav="setup">Set up phone play ↗</a>' : ''}`;
     updateDemo();
+    updateEventUI();
     updateTimer();
   }
 
@@ -205,8 +272,24 @@
   }
 
   function renderSetup() {
+    $('#content').innerHTML = `<div class="page-heading"><div><h1>A good time is on the line<span style="color:var(--orange)">.</span></h1><p>Ordinary phones. Extraordinary competition.</p></div><button class="button secondary" data-nav="studio">Back to the studio ${icon('arrow')}</button></div>${eventCard()}<div class="setup-grid">
+      <section class="card setup-card"><span class="eyebrow">01 &middot; YOUR CONNECTION</span><h2>Phone play, at a glance</h2><p>PartyLine uses Telnyx Call Control to welcome your guests and receive their touch-tone answers.</p><div class="setup-status"><span>Telnyx credentials</span><strong id="setup-credentials"></strong></div><div class="setup-status"><span>Signed webhook verification</span><strong id="setup-webhook"></strong></div><div class="setup-status"><span>Phone number</span><strong id="setup-phone"></strong></div><div class="setup-status"><span>Lobby access code</span><strong id="setup-code"></strong></div><div class="setup-status"><span>Phone command failures</span><strong id="setup-failures"></strong></div><div class="setup-status"><span>Browser demo</span><strong id="setup-demo"></strong></div><p class="help-text" style="margin-top:18px">Configured means the local settings are present. Make a real test call after activation to verify the number, public tunnel and webhook together before hosting.</p></section>
+      <section class="card setup-card"><span class="eyebrow">02 &middot; MAKE THE CONNECTION</span><h2>Set up your temporary event</h2><p>Already using this number elsewhere? Temporary event mode saves its original assignment, routes calls here only after you activate, and restores that assignment when the event ends. The other application's settings stay unchanged.</p><ol><li>Prepare the game's dedicated Telnyx Call Control application and temporary event configuration.</li><li>Add credentials and event settings to the local <code>.env</code> file using the project README.</li><li>Start the HTTPS tunnel and enter its base URL above.</li><li>Choose a cutoff and explicitly activate when ready. Then open a lobby and place a test call.</li></ol><p>Keep PartyLine and the tunnel running until restoration is confirmed. The README also covers direct phone setup if temporary event mode is unavailable.</p><div class="tip" style="display:flex;margin-top:25px">${icon('bulb')}<div><h3>No number yet? No problem.</h3><p>The demo keypad in Live studio lets you try a complete game before connecting phones.</p></div></div></section>
+      <section class="card setup-card"><span class="eyebrow">03 &middot; HOW GUESTS PLAY</span><h2>Call. Settle in. Take a guess.</h2><p>Guests call your number and stay on the line between questions. <span id="setup-guest-code"></span>When a question appears, they press 1, 2, 3 or 4. The first valid answer is final. Correct, quicker answers earn more points; streaks earn a bonus.</p></section>
+      <section class="card setup-card"><span class="eyebrow">04 &middot; KEEP IT LOCAL</span><h2>Your host workspace stays here</h2><p>The host dashboard, question editor, uploads and results are available on this computer. The public tunnel accepts only signed phone webhook events. Use the game board on a second screen connected to this computer.</p></section></div>${footer()}`;
+    updateSetup();
+  }
+  function updateSetup() {
     const {status,settings} = state;
-    $('#content').innerHTML = `<div class="page-heading"><div><h1>A good time is on the line<span style="color:var(--orange)">.</span></h1><p>Ordinary phones. Extraordinary competition.</p></div><button class="button secondary" data-nav="studio">Back to the studio ${icon('arrow')}</button></div><div class="setup-grid"><section class="card setup-card"><span class="eyebrow">01 · YOUR CONNECTION</span><h2>Phone play, at a glance</h2><p>PartyLine uses Telnyx Call Control to welcome your guests and receive their touch-tone answers.</p><div class="setup-status"><span>Telnyx credentials</span><strong class="${status.telnyxConfigured ? '' : 'warn'}">${status.telnyxConfigured ? 'Configured' : 'Setup needed'}</strong></div><div class="setup-status"><span>Signed webhook verification</span><strong class="${status.webhookReady ? '' : 'warn'}">${status.webhookReady ? 'Configured' : 'Setup needed'}</strong></div><div class="setup-status"><span>Phone number</span><strong class="${settings.phoneNumber ? '' : 'warn'}">${e(settings.phoneNumber || 'Not configured')}</strong></div><div class="setup-status"><span>Lobby access code</span><strong>${e(settings.joinCode || 'Off · open to callers')}</strong></div><div class="setup-status"><span>Phone command failures</span><strong class="${status.commandFailures > 0 ? 'warn' : ''}">${status.commandFailures > 0 ? `${status.commandFailures} · check terminal/configuration` : 'None recorded'}</strong></div><div class="setup-status"><span>Browser demo</span><strong class="${status.demoEnabled ? '' : 'warn'}">${status.demoEnabled ? 'Available' : 'Disabled'}</strong></div><p class="help-text" style="margin-top:18px">Configured means the local settings are present. Make a real test call to verify the number, public tunnel and webhook together before hosting.</p></section><section class="card setup-card"><span class="eyebrow">02 · MAKE THE CONNECTION</span><h2>Set up your phone line</h2><p style="margin-bottom:15px">Already using this number elsewhere? Preserve its application assignment; shared-number routing must be integrated with that project first.</p><ol><li>Get a Telnyx number and Call Control application.</li><li>Add your API key, public key and phone number to the local <code>.env</code> file.</li><li>Point the application’s webhook to your HTTPS tunnel URL plus <code>/api/telnyx</code>.</li><li>Restart PartyLine, open a lobby and place a test call.</li></ol><p>The project README has the full setup steps. Keep your keys in <code>.env</code> on this computer.</p><div class="tip" style="display:flex;margin-top:25px">${icon('bulb')}<div><h3>No number yet? No problem.</h3><p>The demo keypad in Live studio lets you try a complete game before connecting phones.</p></div></div></section><section class="card setup-card"><span class="eyebrow">03 · HOW GUESTS PLAY</span><h2>Call. Settle in. Take a guess.</h2><p>Guests call your number and stay on the line between questions. ${settings.joinCode ? `They enter ${e(settings.joinCode)} followed by # to join. ` : ''}When a question appears, they press 1, 2, 3 or 4. The first valid answer is final. Correct, quicker answers earn more points; streaks earn a bonus.</p></section><section class="card setup-card"><span class="eyebrow">04 · KEEP IT LOCAL</span><h2>Your host workspace stays here</h2><p>The host dashboard, question editor, uploads and results are available on this computer. The public tunnel accepts only signed phone webhook events. Use the game board on a second screen connected to this computer.</p></section></div>${footer()}`;
+    const detail = (selector,text,okay = true) => { $(selector).textContent = text; $(selector).classList.toggle('warn', !okay); };
+    detail('#setup-credentials',status.telnyxConfigured ? 'Configured' : 'Setup needed',status.telnyxConfigured);
+    detail('#setup-webhook',status.webhookReady ? 'Configured' : 'Setup needed',status.webhookReady);
+    detail('#setup-phone',settings.phoneNumber || 'Not configured',Boolean(settings.phoneNumber));
+    detail('#setup-code',settings.joinCode || 'Off - open to callers');
+    detail('#setup-failures',status.commandFailures > 0 ? `${status.commandFailures} - check terminal/configuration` : 'None recorded',!(status.commandFailures > 0));
+    detail('#setup-demo',status.demoEnabled ? 'Available' : 'Disabled',status.demoEnabled);
+    $('#setup-guest-code').textContent = settings.joinCode ? `They enter ${settings.joinCode} followed by # to join. ` : '';
+    updateEventUI();
   }
 
   function renderBoard() {
@@ -253,13 +336,15 @@
   async function refresh() {
     if (pollBusy) return;
     pollBusy = true;
+    const eventVersion = eventMutationVersion;
     try {
       const response = await fetch('/api/state', {cache:'no-store',signal:AbortSignal.timeout(8000)});
       if (!response.ok) throw new Error(`Server returned ${response.status}.`);
       const next = await response.json();
       const first = !state;
       const previousHistory = JSON.stringify(state?.history);
-      const previousSettings = JSON.stringify([state?.status,state?.settings]);
+      if (eventVersion !== eventMutationVersion && state?.status.event) next.status.event = state.status.event;
+      else if (next.status.event) eventUnconfirmed = false;
       state = next;
       online = true;
       clockOffset = state.serverNow - Date.now();
@@ -268,7 +353,7 @@
         if (first) renderView();
         else if (view === 'studio') updateStudio();
         else if (view === 'results' && previousHistory !== JSON.stringify(state.history)) renderResults();
-        else if (view === 'setup' && previousSettings !== JSON.stringify([state.status,state.settings])) renderSetup();
+        else if (view === 'setup') updateSetup();
         else if (view === 'editor') {
           $('#editor-fields').disabled = liveGame() || busy;
           $('#save-quiz').disabled = liveGame() || busy;
@@ -284,6 +369,7 @@
       pollBusy = false;
       const connection = $('#connection');
       if (connection) { connection.classList.toggle('offline', !online); $('span:last-child', connection).textContent = online ? 'Local server connected' : 'Reconnecting to server'; }
+      if (!isBoard && state && ['studio','setup'].includes(view)) updateEventUI();
     }
   }
 
@@ -296,6 +382,36 @@
     if (index !== undefined) selectedQuestion = index;
     renderView();
     window.scrollTo({top:0,behavior:'instant'});
+  }
+
+  async function eventAction(action) {
+    const event = eventState();
+    if (eventBusy || eventUnconfirmed || !online || !event.managed || ['activating','restoring'].includes(event.phase)) return;
+    let payload = {action};
+    if (action === 'activate') {
+      if (!['disabled','restored'].includes(event.phase)) return;
+      try {
+        let url;
+        try { url = new URL(eventForm.publicUrl.trim()); } catch { throw new Error('Enter the public HTTPS tunnel base URL.'); }
+        if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Use a public HTTPS tunnel base URL, without a path, credentials or query.');
+        payload = {action,publicUrl:url.origin,endsAt:cutoffISO(eventForm.endsLocal)};
+      } catch (error) { toast(error.message,true); return; }
+      if (!window.confirm(`Activate this phone line until ${formatCutoff(payload.endsAt)}? Incoming calls will temporarily go to this game. End event restores the saved original number assignment.`)) return;
+    } else if (action === 'restore') {
+      if (!['active','attention'].includes(event.phase)) return;
+      if (!window.confirm('End the phone event and restore the original number assignment? New incoming calls will return to the original application. This is separate from ending a quiz.')) return;
+    } else return;
+    eventBusy = true;
+    eventMutationVersion++;
+    updateEventUI();
+    try {
+      const result = await api('/api/event',payload);
+      eventMutationVersion++;
+      if (result.event) state.status.event = result.event;
+      toast(action === 'activate' ? 'Activation requested. Watch the event status for confirmation.' : 'Restoration requested. Keep PartyLine running until it is confirmed.');
+      await refresh();
+    } catch (error) { eventMutationVersion++; eventUnconfirmed = true; toast(error.message,true); await refresh(); }
+    finally { eventBusy = false; if (['studio','setup'].includes(view)) updateEventUI(); }
   }
 
   async function gameAction(action) {
@@ -379,6 +495,8 @@
   document.addEventListener('click', async event => {
     const nav = event.target.closest('[data-nav]');
     if (nav && state) { event.preventDefault(); navigate(nav.dataset.nav); return; }
+    const eventButton = event.target.closest('[data-event-action]');
+    if (eventButton) { eventAction(eventButton.dataset.eventAction); return; }
     const action = event.target.closest('[data-action]');
     if (action) { gameAction(action.dataset.action); return; }
     const edit = event.target.closest('[data-edit-question]');
@@ -409,6 +527,7 @@
 
   document.addEventListener('input', event => {
     const node = event.target;
+    if (node.dataset.eventField) { eventForm[node.dataset.eventField] = node.value; if (node.dataset.eventField === 'endsLocal') eventForm.cutoffTouched = true; }
     if (node.dataset.quizField) { draft[node.dataset.quizField] = node.value; markDirty(); }
     if (node.dataset.qField) {
       const key = node.dataset.qField;
@@ -429,6 +548,7 @@
     if (event.target.id === 'demo-select') { rememberDemo(event.target.value); updateDemo(); }
   });
   document.addEventListener('submit', async event => {
+    if (event.target.id === 'event-form') { event.preventDefault(); eventAction('activate'); return; }
     if (event.target.id === 'editor-form') { event.preventDefault(); return; }
     if (event.target.id !== 'demo-join') return;
     event.preventDefault();

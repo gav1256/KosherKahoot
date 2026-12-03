@@ -7,7 +7,7 @@
   "engines": { "node": ">=22.9.0" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs scripts/*.test.mjs",
     "tunnel": "node --env-file-if-exists=.env scripts/tunnel.mjs",
     "check": "node --check server.mjs && node --check public/app.js"
   }

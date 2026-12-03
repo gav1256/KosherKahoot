@@ -4,6 +4,7 @@
 data/
 node_modules/
 .work/
+.tools/
 *.log
 *.tmp
 *.bak
