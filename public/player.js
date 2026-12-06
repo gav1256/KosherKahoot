@@ -418,7 +418,7 @@
       if (typeof window.PartyCharacters?.html === 'function') preview.innerHTML = window.PartyCharacters.html(id, 'idle', 0);
       else preview.textContent = '?';
       const english = animalDescription(id, 'en'), hebrew = animalDescription(id, 'he');
-      tile.append(preview, element('strong', 'animal-code', id + 1), local(english.species, hebrew.species, 'animal-species'));
+      tile.append(preview, element('strong', 'animal-code', id + 1), bilingual(english.species, hebrew.species, 'animal-species'));
       if (english.costumeLabel && hebrew.costumeLabel) tile.append(local(english.costumeLabel, hebrew.costumeLabel, 'animal-costume'));
       grid.append(tile);
     });
