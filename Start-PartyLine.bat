@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist "%~dp0.tools\node.exe" set "PATH=%~dp0.tools;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 (
   echo Node.js 22.9 or newer is required. Install it from https://nodejs.org
@@ -14,14 +15,19 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo PartyLine - phone-in party quiz
-echo Open the Local URL printed below in your browser.
+echo Rosenthal Channukah - party quiz
+echo If your browser does not open, use the local URL printed below.
 echo Keep this window open during your event. Press Ctrl+C to stop.
 echo.
-node --env-file-if-exists=.env server.mjs
+if /i "%~1"=="--no-browser" (
+  node --env-file-if-exists=.env server.mjs --start-tunnel
+) else (
+  node --env-file-if-exists=.env server.mjs --open-browser --start-tunnel
+)
 if errorlevel 1 (
   echo.
   echo PartyLine stopped with an error. Check the message above.
   pause
+  exit /b 1
 )
 endlocal

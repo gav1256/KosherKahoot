@@ -11,13 +11,13 @@ function publicPath(req) {
   return null;
 }
 
-// The tunnel exposes only player routes and the signed call webhook.
-export function createWebhookProxy({targetPort=3000,publicKey=process.env.TELNYX_PUBLIC_KEY ?? ''}={}) {
+export function createWebhookProxy({targetPort=3000,publicKey=process.env.TELNYX_PUBLIC_KEY ?? '',phoneOnly=false,guestHost=''}={}) {
   if(!Number.isInteger(targetPort)||targetPort<1||targetPort>65535) throw new Error('Invalid target port.');
   return http.createServer(async(req,res)=>{
     const reply=(code,error)=>{res.writeHead(code,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({error}));};
-    const phone=req.method==='POST'&&req.url==='/api/telnyx';
-    const player=publicPath(req);
+    const onGuestHost=Boolean(guestHost&&req.headers.host?.toLowerCase()===guestHost);
+    const phone=!onGuestHost&&req.method==='POST'&&req.url==='/api/telnyx';
+    const player=!phoneOnly&&(!guestHost||onGuestHost)&&publicPath(req);
     if(!phone&&!player) {reply(404,'Route not found.');return;}
     try {
       const chunks=[];let size=0;
