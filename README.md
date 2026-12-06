@@ -1,6 +1,6 @@
 # Rosenthal Channukah
 
-A white-and-blue Chanukah party quiz that runs on your laptop. Put the board on a projector; guests join through a link or QR code, or call your Telnyx number and press **1, 2, 3, or 4**. Web and phone players share the questions, scores, streaks and final podium.
+A white-and-blue Chanukah party quiz that runs on your laptop. Put the board on a projector; guests join through a link or QR code, or call your Telnyx number and press the answer's number key. Web and phone players share the questions, scores, streaks and final podium.
 
 An independent quiz game inspired by familiar live trivia mechanics. Not affiliated with Kahoot.
 
@@ -49,7 +49,7 @@ The board uses the same laptop as the host. It is not intended to be reached fro
 
 ## Hebrew and English
 
-Choose English or Hebrew for the interface. Enter both translations in the quiz workshop: each question and all four answers appear in **both languages together**, regardless of interface language. The correct choice uses the same number in each language. Existing custom quizzes keep their English content; fill in any missing Hebrew before saving.
+Hebrew is the default interface language (right-to-left); English is one tap away. In the quiz workshop, Hebrew and English are both optional: each title, question and answer needs text in at least one of them. Whatever is filled in is shown, Hebrew first. Each question can have **1 to 4 answers**; answer rows left completely empty are dropped when you save.
 
 ## Smartphone link and QR code
 
@@ -123,7 +123,9 @@ After a power or network failure, restart the app to reconcile any saved phone r
 - No party code is required by default. Anyone calling during the open game can join. An optional lobby code can require callers to enter digits followed by `#`.
 - The same caller number reconnects to the same player during a game. Anonymous callers cannot reliably recover identity after redialing.
 - The host sees an unnamed caller's number and can replace it with a nickname. The projector and guest screens show only the last four digits until the host renames them. The full caller number stays in memory for the current run. After a restart, it returns when the caller redials.
-- Answers map directly to **1–4** on the projected board. Only the first valid answer in each question counts.
+- Answers map directly to the numbered tiles on the projected board (1 up to 4, depending on the question). Only the first valid answer in each question counts.
+- The host moves on with the big **Next question** button (also on the board, or press **N** / **Page Down**, which most presentation clickers send). Next closes the current question and scores it if needed; on the last question it shows the final standings.
+- Dropped out mid-game? Phone guests just call back from the same number. Web guests reopen the link on the same browser, or join again with **the same name** from any device once their old screen has been quiet for a few seconds. Score, streak and animal carry on.
 - Correct answers earn **500–1,000 base points**, based on how early the server receives the answer, plus **100 points per previous consecutive correct answer**, capped at a 500-point streak bonus.
 - Reaching **8 correct answers in a row** earns an additional **800-point Chanukah bonus** and a full-menorah celebration. It is awarded once per continuous streak; another bonus requires a reset followed by a new run of eight.
 - Wrong or missing answers reset the streak. A question closes at its deadline or when the host reveals it early; scores are applied once.
@@ -136,8 +138,9 @@ The shared animal pool has **24 distinct mascots**, enough for a party of up to 
 
 - Phone guests enter the animal number shown on the board, then press **#**. A taken or invalid choice asks them to try again.
 - Web guests choose an available animal on their player screen.
-- In game settings, set the choice window from **20 to 60 seconds** (default 30). When it expires, the server assigns an available animal automatically. Retrying or reconnecting does not restart the clock.
-- Starting gameplay assigns any remaining animals immediately. Quiz answers then use the usual **1-4** keys, without `#`.
+- In the lobby, guests can join and pick an animal for as long as they like. The game starts only when the host presses **Start**.
+- Guests who join after the game has started get the choice window from game settings (**20 to 60 seconds**, default 30). When it expires, the server assigns an available animal automatically. Retrying or reconnecting does not restart the clock.
+- Pressing Start assigns any remaining animals immediately. Quiz answers then use the number keys, without `#`.
 
 The original animal mascots wear playful Greek-soldier or Chashmonaim costumes. They react to fast correct answers and broken streaks, light menorah candles for their streaks, and celebrate on the medal podium. Reduced-motion preferences are respected.
 

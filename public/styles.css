@@ -1153,3 +1153,13 @@ body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),lin
 .board-join p strong,.board-web-join .join-link,.board-web-join .join-label,.board-web-join a:not(.join-link){color:white}
 .board-phone-join{border-color:#ffffff30}
 @media(max-width:760px){.board-question{font-size:29px}.animal-costume-group{padding:10px}.board-animal-availability .animal-costume-group{padding:9px}}
+
+/* Simpler host screen: test tools fold away, the Next button is the obvious action. */
+.test-tools { padding: 0; margin-top: 22px; }
+.test-tools > summary { cursor: pointer; padding: 18px 24px; font-weight: 700; list-style-position: inside; }
+.test-tools[open] > summary { border-bottom: 1px solid rgba(23,44,77,.1); }
+.test-tools > section { padding: 18px 24px; }
+.button.big-next { font-size: 1.2rem; padding: 16px 30px; min-width: 220px; justify-content: center; }
+.board-top-right .button.small { white-space: nowrap; }
+.bilingual-answer-field .icon-button { flex: none; }
+.editor-tools { padding: 12px 16px; } .editor-tools .inline-actions { flex-wrap: wrap; gap: 8px; }
