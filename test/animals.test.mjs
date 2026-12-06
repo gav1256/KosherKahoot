@@ -48,8 +48,8 @@ test('Animals M1 settings validate 20..60 and cannot change active selection dea
   f.game.action('finish'); f.game.configureAnimalSeconds(20); f.game.action('lobby'); assert.equal(f.store.data.game.players[0].animalChoiceEndsAt, f.now() + 20000);
 });
 test('Animals M2 one expired tick atomically assigns pending uniquely; later ticks do not write', t => {
-  const f = fixture(t); f.game.action('lobby'); const a = f.game.demoJoin('A'), b = f.game.demoJoin('B'); f.game.chooseAnimal(a, 0, f.store.data.game.id);
-  f.add(30000); f.game.tick(); assert.equal(f.store.data.game.players.find(p => p.id === b).avatar, 1);
+  const f = fixture(t); f.game.action('lobby'); const a = f.game.demoJoin('A'); f.game.chooseAnimal(a, 0, f.store.data.game.id); f.game.action('start');
+  const b = f.game.demoJoin('B'); f.add(30000); f.game.tick(); assert.equal(f.store.data.game.players.find(p => p.id === b).avatar, 1);
   let writes = 0; const original = f.store.write.bind(f.store); f.store.write = data => { writes++; original(data); };
   for (let i = 0; i < 5; i++) f.game.tick(); assert.equal(writes, 0);
   assert.throws(() => f.game.chooseAnimal(b, 2, f.store.data.game.id), /already been selected/); assert.equal(f.store.data.game.players.find(p => p.id === b).avatar, 1);
@@ -74,7 +74,7 @@ test('Animals M3 phone uses separate join-code and 24# selection buffers/client 
   assert.equal(f.store.data.game.players[0].avatar, null); const choiceState = f.store.data.calls['call-one'].choiceState; assert.notEqual(choiceState, codeState);
   f.event('call.dtmf.received', { digit: '2', client_state: codeState }); assert.equal(f.store.data.calls['call-one'].animalDigits, '');
   await f.bridge.drain(); const command = f.requests.find(r => r.body.client_state === choiceState);
-  assert.ok(command.url.endsWith('/gather_using_speak')); assert.equal(command.body.maximum_digits, 128); assert.equal(command.body.terminating_digit, ''); assert.match(command.body.payload, /30 seconds remaining/);
+  assert.ok(command.url.endsWith('/gather_using_speak')); assert.equal(command.body.maximum_digits, 128); assert.equal(command.body.terminating_digit, ''); assert.match(command.body.payload, /until the host starts the game/);
   assert.match(command.body.payload, /Greek soldiers are 1 to 12/); assert.match(command.body.payload, /Maccabees are 13 to 24/); assert.match(command.body.payload, /then press pound/);
   f.choose('24'); assert.equal(f.store.data.game.players[0].avatar, 23); assert.equal(f.store.data.game.players[0].animalChoiceEndsAt, f.now() + 30000);
   await f.bridge.drain(); assert.ok(f.requests.some(r => /is number 24/.test(r.body.payload ?? '')));
@@ -83,7 +83,7 @@ test('Animals M3 phone/web share atomic first-claim wins and taken retry never e
   const f = fixture(t); f.game.action('lobby'); const web = f.web.join({ name: 'Web' }); f.connect(); const deadline = f.store.data.game.players[1].animalChoiceEndsAt;
   f.web.animal(web.token, { avatar: 23, gameId: f.store.data.game.id }); f.add(5000); f.choose('24');
   assert.equal(f.store.data.game.players[1].avatar, null); assert.equal(f.store.data.game.players[1].animalChoiceEndsAt, deadline);
-  const retry = f.store.data.commands.findLast(c => c.action === 'gather_using_speak'); assert.match(retry.body.payload, /already taken/); assert.match(retry.body.payload, /25 seconds remaining/);
+  const retry = f.store.data.commands.findLast(c => c.action === 'gather_using_speak'); assert.match(retry.body.payload, /already taken/); assert.match(retry.body.payload, /until the host starts the game/);
   f.choose('1'); assert.equal(f.store.data.game.players[1].avatar, 0); assert.throws(() => f.web.animal(web.token, { avatar: 0, gameId: f.store.data.game.id }), /already been selected/);
 });
 test('Animals M3 invalid/taken/stale choices and replaced calls cannot claim or become votes', t => {
@@ -97,7 +97,7 @@ test('Animals M3 invalid/taken/stale choices and replaced calls cannot claim or 
   f.event('call.dtmf.received', { call_control_id: 'call-two', digit: '1', client_state: roundState(f.store.data.game) }); assert.equal(Object.values(f.store.data.game.submissions)[0].answer, 0);
 });
 test('Animals M3 late choices autoassign, redial preserves original deadline, prior-game choice state is ignored', t => {
-  const f = fixture(t); f.game.action('lobby'); f.connect(); const deadline = f.store.data.game.players[0].animalChoiceEndsAt;
+  const f = fixture(t); f.game.action('lobby'); f.game.action('start'); f.connect(); const deadline = f.store.data.game.players[0].animalChoiceEndsAt;
   f.add(10000); f.event('call.hangup'); f.connect('redial'); assert.equal(f.store.data.game.players[0].animalChoiceEndsAt, deadline);
   const old = f.store.data.calls.redial.choiceState; f.add(20000); f.choose('24', 'redial'); assert.equal(f.store.data.game.players[0].avatar, 0);
   f.game.action('finish'); f.game.action('lobby'); f.bridge.announce(); assert.equal(f.store.data.game.players[0].avatar, null);
@@ -114,7 +114,7 @@ test('Animals M3 process recovery preserves pending phone identity and absolute 
   };
   send('call.initiated'); send('call.answered');
   assert.equal(store.data.game.players.length, 1); assert.equal(store.data.game.players[0].id, original.playerId); assert.equal(store.data.game.players[0].animalChoiceEndsAt, player.animalChoiceEndsAt);
-  assert.equal(store.data.game.players[0].avatar, null); assert.match(store.data.commands.findLast(c => c.action === 'gather_using_speak').body.payload, /20 seconds remaining/);
+  assert.equal(store.data.game.players[0].avatar, null); assert.match(store.data.commands.findLast(c => c.action === 'gather_using_speak').body.payload, /until the host starts the game/);
 });
 test('Animals M1/M3 exhausted24 pool rejects new joins but allows reconnection and phone capacity message/end', async t => {
   const f = fixture(t); f.game.action('lobby'); const first = f.web.join({ name: 'First' });
@@ -161,7 +161,7 @@ async function httpFixture(t) {
   return { ...f, app, request };
 }
 test('Animals M2 real timer settles selection expiry without polling or webhook requests', async t => {
-  const f = await httpFixture(t); f.app.game.action('lobby'); f.app.game.demoJoin('Timer'); f.add(30001);
+  const f = await httpFixture(t); f.app.game.action('lobby'); f.app.game.action('start'); f.app.game.demoJoin('Timer'); f.add(30001);
   await new Promise(resolve => setTimeout(resolve, 150)); assert.equal(f.app.store.data.game.players[0].avatar, 0);
 });
 test('Animals M4 public claims race atomically and enforce auth/origin/stale/range guards; host demo/settings stay private', async t => {
@@ -195,4 +195,13 @@ test('Animals M5 concurrent signed phone24# and web claim produce exactly one wi
   assert.ok([200, 409].includes(webResult.status)); assert.equal(phoneResult.status, 200);
   const players = f.app.store.data.game.players; assert.equal(players.filter(p => p.avatar === 23).length, 1); assert.equal(players.filter(p => p.avatar === null).length, 1);
   if (webResult.status === 200) assert.equal(players.find(p => p.id === web.playerId).avatar, 23); else assert.equal(players.find(p => p.id === f.app.store.data.calls['race-call'].playerId).avatar, 23);
+});
+
+test('Lobby keeps animal choice open until the host presses Start, which assigns the rest', t => {
+  const f = fixture(t); f.game.action('lobby'); const a = f.game.demoJoin('A'), b = f.game.demoJoin('B');
+  f.add(120000); f.game.tick(); assert.equal(f.store.data.game.players.find(p => p.id === a).avatar, null);
+  f.game.chooseAnimal(a, 5, f.store.data.game.id); assert.equal(f.store.data.game.players.find(p => p.id === a).avatar, 5);
+  assert.equal(f.game.state({}, {}).game.players.find(p => p.id === b).animalChoiceEndsAt, null);
+  assert.equal(f.store.data.game.phase, 'lobby');
+  f.game.action('start'); assert.equal(f.store.data.game.phase, 'question'); assert.equal(f.store.data.game.players.find(p => p.id === b).avatar, 0);
 });

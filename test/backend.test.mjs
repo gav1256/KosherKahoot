@@ -144,9 +144,8 @@ test('M2 streak bonus caps at five, and wrong answers reset it', t => {
 });
 test('M2 legal transitions, quiz snapshot, finish history and new lobby', t => {
   const f = fixture(t);
-  assert.throws(() => f.game.action('start'), /leaderboard/);
+  assert.throws(() => f.game.action('start'), /lobby/);
   f.game.action('lobby', '1234'); const id = f.game.demoJoin('Player'); f.game.action('start');
-  assert.throws(() => f.game.action('next'), /leaderboard/);
   assert.throws(() => f.game.saveQuiz(f.store.data.quiz), /Finish/);
   f.game.answer(id, 0); f.game.action('finish');
   assert.equal(f.store.data.history.length, 1);
