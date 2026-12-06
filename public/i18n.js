@@ -223,7 +223,7 @@
     'Reconnect before choosing an animal.':'יש להתחבר מחדש לפני בחירת חיה.',
     'Animal selection time must be an integer from 20 to 60 seconds.':'זמן בחירת החיה חייב להיות מספר שלם בין 20 ל־60 שניות.',
     'Finish the current game before changing the animal timer.':'יש לסיים את המשחק הנוכחי לפני שינוי זמן בחירת החיה.',
-    'Choose an animal from 1 to 24.':'בחרו חיה שמספרה בין 1 ל־24.',
+    'Choose an animal from 1 to 50.':'בחרו חיה שמספרה בין 1 ל־50.',
     'Fast and correct!':'מהיר ונכון!', 'Correct answer!':'תשובה נכונה!',
     'Streak ended. Ready for a comeback?':'הרצף הסתיים. מוכנים לקאמבק?', 'Ready for the next question.':'מוכנים לשאלה הבאה.',
     'Correct answers earn 500-1000 points for speed, plus up to 500 streak bonus points.':'תשובה נכונה מזכה ב־500–1,000 נקודות לפי המהירות, ובתוספת של עד 500 נקודות בונוס על רצף.',

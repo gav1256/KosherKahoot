@@ -242,11 +242,11 @@ test('M3 late answered event from an older call cannot replace a newer call', t 
   assert.equal(f.store.data.game.players[0].currentCall, 'newer-call');
   assert.equal(f.store.data.calls['call-one'].state, 'replaced');
 });
-test('M3 in-flight gathers stop before reveal speech, and obsolete queued gathers cancel', async t => {
+test('M3 in-flight question listening stops at the reveal without speech, and obsolete queued listens cancel', async t => {
   let releaseGather; const requests = [];
   const f = phoneFixture(t, { fetchImpl: async (url, { body }) => {
     requests.push({ url, body: JSON.parse(body) });
-    if (url.endsWith('/gather_using_speak')) await new Promise(resolve => { releaseGather = resolve; });
+    if (url.endsWith('/gather')) await new Promise(resolve => { releaseGather = resolve; });
     return { ok: true };
   } });
   f.game.action('lobby'); f.connect(); f.game.chooseAnimal(f.store.data.game.players[0].id, 0, f.store.data.game.id); f.telnyx.announce(); await f.telnyx.drain();
@@ -254,10 +254,9 @@ test('M3 in-flight gathers stop before reveal speech, and obsolete queued gather
   assert.equal(typeof releaseGather, 'function');
   f.game.action('reveal'); f.telnyx.announce(); releaseGather(); await drain;
   const actions = requests.map(r => r.url.split('/').at(-1));
-  assert.deepEqual(actions.slice(-3), ['gather_using_speak', 'gather_stop', 'speak']);
-  assert.equal(requests.at(-1).body.stop, 'all');
+  assert.deepEqual(actions.slice(-2), ['gather', 'gather_stop']);
   f.game.action('leaderboard'); f.game.action('next'); f.telnyx.announce(); f.game.action('reveal'); f.telnyx.announce();
-  assert.ok(f.store.data.commands.some(c => c.action === 'gather_using_speak' && c.status === 'cancelled'));
+  assert.ok(f.store.data.commands.some(c => c.action === 'gather' && c.status === 'cancelled'));
 });
 test('M3 durable event dedup survives restart and queued commands do not replay', t => {
   const f = phoneFixture(t), initial = f.event('call.initiated', { direction: 'incoming', from: '+12025550123' });

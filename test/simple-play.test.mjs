@@ -67,11 +67,13 @@ test('Simple play: Next works from the question, the reveal and the leaderboard,
   f.game.action('reveal'); f.game.action('leaderboard'); f.game.action('next'); assert.equal(f.store.data.game.questionIndex, 3);
   assert.equal(f.store.data.game.rounds.length, 3); assert.equal(f.store.data.game.players[0].score, score);
 });
-test('Simple play: the phone prompt names only the keys that exist', async t => {
+test('Simple play: the phone stays silent during a question and ignores keys that are not answers', async t => {
   const f = fixture(t);
   f.game.saveQuiz({ title: 'T', questions: [question({ answers: ['A', 'B', 'C'] })] });
   f.game.action('lobby'); f.connect(); f.choose('1'); f.game.action('start'); f.bridge.announce();
-  assert.match(f.store.data.commands.findLast(c => c.action === 'gather_using_speak').body.payload, /Press one, two, or three to answer/);
+  const listen = f.store.data.commands.findLast(c => c.callId === 'call-one'); assert.equal(listen.action, 'gather'); assert.equal(listen.body.payload, undefined);
+  f.game.action('reveal'); f.bridge.announce(); assert.ok(!f.store.data.commands.some(c => c.action === 'speak' && /answer was|Time is up|scores/i.test(c.body.payload ?? '')));
+  f.game.action('leaderboard'); f.bridge.announce(); assert.ok(!f.store.data.commands.some(c => c.action === 'speak' && /scores/i.test(c.body.payload ?? '')));
   for (const digit of ['4']) f.event('call.dtmf.received', { digit, client_state: roundState(f.store.data.game) });
   assert.equal(Object.keys(f.store.data.game.submissions).length, 0);
 });

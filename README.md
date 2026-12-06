@@ -130,12 +130,13 @@ After a power or network failure, restart the app to reconcile any saved phone r
 - Reaching **8 correct answers in a row** earns an additional **800-point Chanukah bonus** and a full-menorah celebration. It is awarded once per continuous streak; another bonus requires a reset followed by a new run of eight.
 - Wrong or missing answers reset the streak. A question closes at its deadline or when the host reveals it early; scores are applied once.
 - The final podium celebrates first, second and third place with their original cartoon animal mascots and gold, silver and bronze medals. Characters also react to fast correct answers and broken streaks, with animated fire for active streaks. Reduced-motion settings are respected.
-- Many callers can play at once (up to 24 players in total). The app sends up to 16 phone commands in parallel and retries a command twice if Telnyx is briefly busy. A key pressed before the question prompt reaches a phone still counts; keys from an earlier question never do.
+- Phones stay quiet during play: no spoken "press 1, 2, 3" and no announcements after answers. Callers just press the number shown on the board.
+- Many callers can play at once (up to 50 players in total). The app sends up to 16 phone commands in parallel and retries a command twice if Telnyx is briefly busy. A key pressed before the question prompt reaches a phone still counts; keys from an earlier question never do.
 - Phone networks add variable delay, so speed scoring is approximate. Longer question timers are more forgiving.
 
 ## Choosing an animal
 
-The shared animal pool has **24 distinct mascots**, enough for a party of up to 20 with spares. Phone and web guests claim from the same pool; a claimed mascot stays reserved for that player throughout the game, including reconnects.
+The shared character pool has **50 different creatures** (animals, birds and insects), so up to 50 people can play. Numbers 1–25 are Greek soldiers and 26–50 are Maccabees. Phone and web guests claim from the same pool; a claimed mascot stays reserved for that player throughout the game, including reconnects.
 
 - Phone guests enter the animal number shown on the board, then press **#**. A taken or invalid choice asks them to try again.
 - Web guests choose an available animal on their player screen.

@@ -3,15 +3,18 @@
 // Original rounded party animals. Only bounded presentation choices enter SVG;
 // names, provider identifiers and arbitrary text are never interpolated.
 (() => {
-  const species = ['bear','rabbit','cat','fox','penguin','sheep','elephant','zebra','giraffe','lion','rhino','owl','hippo','crocodile','tiger','panda','koala','frog','turtle','monkey','deer','parrot','toucan','flamingo'];
-  const coats = ['#c99467','#f1dfc8','#e8b36b','#e89761','#526d91','#eee5d7','#a2b5d1','#faf5ec','#f2bb65','#edb369','#afbba9','#ba916d','#b69abf','#75ae79','#f0a352','#f7eee2','#a8a9bc','#94bc7d','#8bab70','#a87759','#c69a73','#72b89c','#566781','#f398ad'];
+  // ids 0-24 wear Greek soldier costumes, 25-49 Maccabee costumes; every creature appears once.
+  const species = ['bear','rabbit','cat','fox','penguin','sheep','elephant','zebra','giraffe','lion','rhino','owl','squirrel','hedgehog','raccoon','wolf','horse','cow','llama','goat','camel','kangaroo','mouse','seal','otter','hippo','crocodile','tiger','panda','koala','frog','turtle','monkey','deer','parrot','toucan','flamingo','chicken','duck','eagle','peacock','swan','bee','ladybug','butterfly','ant','dragonfly','beetle','snail','hamster'];
+  const coats = ['#c99467','#f1dfc8','#e8b36b','#e89761','#526d91','#eee5d7','#a2b5d1','#faf5ec','#f2bb65','#edb369','#afbba9','#ba916d','#c9773f','#b8936d','#9a9aa6','#8e98a8','#a8714a','#f4efe8','#efe2c8','#e6dccb','#d8ad73','#c58b5c','#b9b4c4','#9fb2c4','#8a6149','#b69abf','#75ae79','#f0a352','#f7eee2','#a8a9bc','#94bc7d','#8bab70','#a87759','#c69a73','#72b89c','#566781','#f398ad','#fbf4e6','#f5d96b','#7a5a42','#3f7fb8','#fbfbff','#f2c43c','#e0483f','#b58fe0','#6b4a3a','#63b9c9','#4d8f6a','#d9c39a','#e7b27c'];
   const costumes = {en:['Greek soldier','Chashmonaim'],he:['חייל יווני','חשמונאים']};
-  const speciesLabels = {en:['Bear','Rabbit','Cat','Fox','Penguin','Sheep','Elephant','Zebra','Giraffe','Lion','Rhino','Owl','Hippo','Crocodile','Tiger','Panda','Koala','Frog','Turtle','Monkey','Deer','Parrot','Toucan','Flamingo'],he:['דוב','ארנב','חתול','שועל','פינגווין','כבשה','פיל','זברה','ג׳ירפה','אריה','קרנף','ינשוף','היפופוטם','תנין','טיגריס','פנדה','קואלה','צפרדע','צב','קוף','אייל','תוכי','טוקן','פלמינגו']};
-  const validId = id => Number.isInteger(id) && id >= 0 && id < 24;
+  const speciesLabels = {en:['Bear','Rabbit','Cat','Fox','Penguin','Sheep','Elephant','Zebra','Giraffe','Lion','Rhino','Owl','Squirrel','Hedgehog','Raccoon','Wolf','Horse','Cow','Llama','Goat','Camel','Kangaroo','Mouse','Seal','Otter','Hippo','Crocodile','Tiger','Panda','Koala','Frog','Turtle','Monkey','Deer','Parrot','Toucan','Flamingo','Chicken','Duck','Eagle','Peacock','Swan','Bee','Ladybug','Butterfly','Ant','Dragonfly','Beetle','Snail','Hamster'],he:['דוב','ארנב','חתול','שועל','פינגווין','כבשה','פיל','זברה','ג׳ירפה','אריה','קרנף','ינשוף','סנאי','קיפוד','דביבון','זאב','סוס','פרה','לאמה','עז','גמל','קנגורו','עכבר','כלב ים','לוטרה','היפופוטם','תנין','טיגריס','פנדה','קואלה','צפרדע','צב','קוף','אייל','תוכי','טוקן','פלמינגו','תרנגולת','ברווז','נשר','טווס','ברבור','דבורה','פרת משה רבנו','פרפר','נמלה','שפירית','חיפושית','חילזון','אוגר']};
+  // 50 characters: every animal once as a Greek soldier (1-25) and once as a Maccabee (26-50).
+  const TEAM = 25, COUNT = 50;
+  const validId = id => Number.isInteger(id) && id >= 0 && id < COUNT;
   function describe(id,language='en') {
     const lang=language==='he'?'he':'en';
     if(!validId(id))return {id:null,code:null,species:null,label:lang==='he'?'\u05d1\u05d7\u05d9\u05e8\u05ea \u05d7\u05d9\u05d4':'Choose your animal'};
-    const name=speciesLabels[lang][id],variant=Math.floor(id/12),costumeLabel=costumes[lang][variant];
+    const name=speciesLabels[lang][id],variant=Math.floor(id/TEAM),costumeLabel=costumes[lang][variant];
     return {id,code:id+1,species:name,costume:variant===0?'greek':'chashmonai',costumeLabel,label:name+' - '+costumeLabel+' - '+(id+1)};
   }
   function pendingHTML() {
@@ -151,11 +154,130 @@
       ears = '<path d="M69 47q-18-22-6-29 13 0 16 20 5-29 18-23 7 10-3 31Z" fill="#da819d"/>';
       muzzle = '<path d="M78 83q33-13 43 4 5 14-13 22l-7-14Z" fill="#f6c5ca"/><path d="M111 90q10-3 11 4 0 9-14 15l-4-9Z" fill="#625971"/>';
       tail = '<path d="M40 130q-17-4-25-20-2 23 22 36Z" fill="#e88ca7"/>';
+
+    } else if (kind === 'squirrel') {
+      ears = `<path d="M46 52 44 26l20 16m32 0 20-16-2 26Z" fill="${fur}"/><path d="m49 44-1-10 8 6m48 0 8-6-1 10" fill="none" stroke="#f4c9a8" stroke-width="5" stroke-linecap="round"/>`;
+      muzzle = `<ellipse cx="80" cy="89" rx="17" ry="12" fill="${cream}"/><ellipse cx="80" cy="83" rx="5" ry="4" fill="#5b3b33"/>`;
+      tail = `<path d="M108 160q46-6 38-55-4-25-24-20 12 22-4 40-12 14-10 35Z" fill="${fur}" stroke="#a65f2f" stroke-width="3"/><path d="M125 102q10 18-3 34" fill="none" stroke="#f0b98a" stroke-width="6" stroke-linecap="round"/>`;
+    } else if (kind === 'hedgehog') {
+      ears = '<path d="M37 72 30 42l17 12-2-28 18 18 6-26 11 24 11-24 6 26 18-18-2 28 17-12-7 30Z" fill="#7d5c43"/>';
+      mask = `<ellipse cx="80" cy="82" rx="31" ry="26" fill="#f2dcc0"/>`;
+      muzzle = '<ellipse cx="80" cy="93" rx="12" ry="8" fill="#f8e9d6"/><circle cx="80" cy="89" r="5" fill="#463338"/>';
+      tail = '<path d="M107 118l20-6-8 16 18 4-15 11 12 13-19-1" fill="#7d5c43"/>';
+    } else if (kind === 'raccoon') {
+      ears = `<path d="M42 58 40 30l22 12m36 0 22-12-2 28Z" fill="${fur}" stroke="#6f6f7c" stroke-width="3"/>`;
+      mask = '<path d="M42 70q18-14 38 0 20-14 38 0-6 15-18 13l-20-2-20 2q-12 2-18-13Z" fill="#4c4b58"/>';
+      muzzle = `<ellipse cx="80" cy="92" rx="17" ry="11" fill="${cream}"/><ellipse cx="80" cy="86" rx="6" ry="4" fill="#3f3d48"/>`;
+      tail = '<path d="M108 156q32 2 36-30" fill="none" stroke="#9a9aa6" stroke-width="14" stroke-linecap="round"/><path d="m122 151 6-9m7-4 6-8" stroke="#4c4b58" stroke-width="8" stroke-linecap="round"/>';
+    } else if (kind === 'wolf') {
+      ears = `<path d="M42 62 40 18l30 26m20 0 30-26-2 44Z" fill="${fur}" stroke="#6d7787" stroke-width="3"/><path d="m46 46 0-18 14 12m40 0 14-12v18" fill="#d9dfe8"/>`;
+      mask = '<path d="M46 76q16 4 34 18 18-14 34-18-4 30-34 32-30-2-34-32Z" fill="#eef1f5"/>';
+      muzzle = '<ellipse cx="80" cy="88" rx="8" ry="6" fill="#3e4250"/>';
+      tail = `<path d="M108 154q40-2 40-36-24 4-38 26Z" fill="${fur}"/><path d="M138 120q8-2 10-2 0 12-6 18Z" fill="#eef1f5"/>`;
+    } else if (kind === 'horse') {
+      ears = `<path d="M54 46 50 20l16 18m28 0 16-18-4 26Z" fill="${fur}"/><path d="M66 36q14-14 30-2-6 14-14 18-8-8-16-16Z" fill="#5a3a26"/>`;
+      muzzle = '<ellipse cx="80" cy="96" rx="25" ry="17" fill="#d9a77e"/><ellipse cx="70" cy="96" rx="4" ry="5" fill="#6d4630"/><ellipse cx="90" cy="96" rx="4" ry="5" fill="#6d4630"/>';
+      tail = '<path d="M108 140q30 6 28 38-14-6-20-20" fill="#5a3a26"/>';
+    } else if (kind === 'cow') {
+      ears = '<ellipse cx="38" cy="66" rx="16" ry="9" transform="rotate(-20 38 66)" fill="#f4efe8" stroke="#8b7f74" stroke-width="2"/><ellipse cx="122" cy="66" rx="16" ry="9" transform="rotate(20 122 66)" fill="#f4efe8" stroke="#8b7f74" stroke-width="2"/><path d="M52 48q-6-14 4-22m48 22q6-14-4-22" fill="none" stroke="#e8d2a6" stroke-width="7" stroke-linecap="round"/>';
+      mask = '<path d="M50 56q10-14 26-6 4 14-8 20-14 2-18-14Zm56 4q8 4 6 16-10 4-14-6Z" fill="#4a4048"/>';
+      muzzle = '<ellipse cx="80" cy="97" rx="26" ry="15" fill="#f2b7c0"/><ellipse cx="70" cy="97" rx="4" ry="3" fill="#a8606e"/><ellipse cx="90" cy="97" rx="4" ry="3" fill="#a8606e"/>';
+      tail = '<path d="M110 150q26 4 26-24" fill="none" stroke="#8b7f74" stroke-width="4"/><circle cx="136" cy="124" r="6" fill="#4a4048"/>';
+    } else if (kind === 'llama') {
+      ears = `<path d="M54 46q-10-26 0-30 10 4 8 30m36 0q-2-26 8-30 10 4 0 30" fill="${fur}" stroke="#c9b48e" stroke-width="3"/><g fill="#fffaf0"><circle cx="66" cy="38" r="10"/><circle cx="80" cy="34" r="11"/><circle cx="94" cy="38" r="10"/></g>`;
+      muzzle = '<ellipse cx="80" cy="94" rx="18" ry="14" fill="#fffaf0"/><path d="M74 90q6 6 12 0" fill="none" stroke="#7d6a55" stroke-width="2.5"/>';
+    } else if (kind === 'goat') {
+      ears = '<ellipse cx="38" cy="70" rx="17" ry="8" transform="rotate(-10 38 70)" fill="#d8ccb8"/><ellipse cx="122" cy="70" rx="17" ry="8" transform="rotate(10 122 70)" fill="#d8ccb8"/><path d="M62 42q-14-22 4-30m28 30q14-22-4-30" fill="none" stroke="#a89880" stroke-width="7" stroke-linecap="round"/>';
+      muzzle = '<ellipse cx="80" cy="94" rx="17" ry="12" fill="#f5efe4"/><path d="M76 88h8l-4 5Z" fill="#8b6f6a"/><path d="M73 106q7 16 14 0Z" fill="#cfc2ac"/>';
+    } else if (kind === 'camel') {
+      ears = `<ellipse cx="50" cy="52" rx="7" ry="10" fill="${fur}"/><ellipse cx="110" cy="52" rx="7" ry="10" fill="${fur}"/><path d="M60 40q20-12 40 0" fill="none" stroke="#b9874f" stroke-width="6" stroke-linecap="round"/>`;
+      muzzle = '<ellipse cx="80" cy="95" rx="22" ry="15" fill="#efcf9c"/><path d="M70 92q4-3 6 0m8 0q2-3 6 0" fill="none" stroke="#7c5a39" stroke-width="2.5"/><path d="M72 104q8 6 16 0" fill="none" stroke="#7c5a39" stroke-width="2"/>';
+      tail = '<path d="M50 112q30-30 60 0" fill="#c4935a"/>';
+    } else if (kind === 'kangaroo') {
+      ears = `<ellipse cx="58" cy="30" rx="10" ry="22" transform="rotate(-14 58 30)" fill="${fur}"/><ellipse cx="102" cy="30" rx="10" ry="22" transform="rotate(14 102 30)" fill="${fur}"/><ellipse cx="58" cy="30" rx="5" ry="14" transform="rotate(-14 58 30)" fill="#f0c3a8"/><ellipse cx="102" cy="30" rx="5" ry="14" transform="rotate(14 102 30)" fill="#f0c3a8"/>`;
+      muzzle = `<ellipse cx="80" cy="90" rx="18" ry="13" fill="${cream}"/><ellipse cx="80" cy="84" rx="6" ry="4" fill="#5a3d30"/>`;
+      tail = `<path d="M110 160q30 10 40 0-14-6-34-20Z" fill="${fur}"/><path d="M66 140q14 10 28 0v14q-14 8-28 0Z" fill="#e8c09c"/>`;
+    } else if (kind === 'mouse') {
+      ears = `<circle cx="42" cy="44" r="22" fill="${fur}"/><circle cx="118" cy="44" r="22" fill="${fur}"/><circle cx="42" cy="44" r="13" fill="#f0bfcd"/><circle cx="118" cy="44" r="13" fill="#f0bfcd"/>`;
+      muzzle = '<ellipse cx="80" cy="89" rx="13" ry="9" fill="#f5f0f7"/><circle cx="80" cy="84" r="4.5" fill="#e48aa5"/>';
+      whiskers = '<path d="m60 88-24-5m24 11-24 3m64-9 24-5m-24 11 24 3" fill="none" stroke="#8f889c" stroke-width="2" stroke-linecap="round"/>';
+      tail = '<path d="M110 156q36 6 30-26-2-10 8-12" fill="none" stroke="#e48aa5" stroke-width="4" stroke-linecap="round"/>';
+    } else if (kind === 'seal') {
+      mask = '<ellipse cx="80" cy="84" rx="28" ry="20" fill="#c9d6e3"/>';
+      muzzle = '<ellipse cx="80" cy="82" rx="7" ry="5" fill="#3d4757"/><ellipse cx="70" cy="91" rx="10" ry="7" fill="#dfe8f1"/><ellipse cx="90" cy="91" rx="10" ry="7" fill="#dfe8f1"/>';
+      whiskers = '<path d="m60 90-22-3m22 8-20 4m60-9 22-3m-22 8 20 4" fill="none" stroke="#6b7a8c" stroke-width="2" stroke-linecap="round"/>';
+      tail = '<path d="M104 158l28-6-6 18Z" fill="#7f93a8"/>';
+    } else if (kind === 'otter') {
+      ears = `<circle cx="46" cy="52" r="9" fill="${fur}"/><circle cx="114" cy="52" r="9" fill="${fur}"/>`;
+      mask = '<ellipse cx="80" cy="86" rx="30" ry="22" fill="#e9d2b6"/>';
+      muzzle = '<ellipse cx="80" cy="82" rx="8" ry="6" fill="#3f2a22"/><path d="M72 92q8 6 16 0" fill="none" stroke="#3f2a22" stroke-width="2.5"/>';
+      whiskers = '<path d="m58 88-20-4m20 10-20 2m64-8 20-4m-20 10 20 2" fill="none" stroke="#6b4d3d" stroke-width="2" stroke-linecap="round"/>';
+      tail = `<path d="M110 156q34 4 38-24" fill="none" stroke="${fur}" stroke-width="14" stroke-linecap="round"/>`;
+    } else if (kind === 'chicken') {
+      ears = '<path d="M62 40q-2-18 10-14 4-14 14-6 10-8 14 8 10 0 4 14Z" fill="#e2463e"/>';
+      muzzle = '<path d="M70 82h20l-10 12Z" fill="#f2a83b"/><path d="M76 96q4 12 8 0Z" fill="#e2463e"/>';
+      paws = '#f2a83b';
+      tail = '<path d="M108 128q26-20 30 4 8-16 16 0-10 16-40 10Z" fill="#f0e6d2"/>';
+    } else if (kind === 'duck') {
+      mask = '<path d="M74 34q8-12 16-2" fill="none" stroke="#e8c24a" stroke-width="5" stroke-linecap="round"/>';
+      muzzle = '<ellipse cx="80" cy="90" rx="22" ry="10" fill="#f39a3c"/><path d="M60 90q20 6 40 0" fill="none" stroke="#c96f22" stroke-width="2.5"/>';
+      paws = '#f39a3c';
+      tail = '<path d="M112 140q20-10 26-24 2 22-20 30Z" fill="#f5d96b"/>';
+    } else if (kind === 'eagle') {
+      mask = '<path d="M42 70q4-38 38-40 34 2 38 40-14-12-38-12T42 70Z" fill="#fbfbf6"/>';
+      muzzle = '<path d="M68 76q12-6 24 0 4 14-12 24 6-12-12-24Z" fill="#f1b632"/>';
+      paws = '#f1b632';
+      tail = '<path d="M60 160l20 18 20-18Z" fill="#fbfbf6"/>';
+    } else if (kind === 'peacock') {
+      tail = '<g><path d="M80 150Q10 120 20 60 40 90 80 130 120 90 140 60 150 120 80 150Z" fill="#2c9c8a" opacity=".9"/><g fill="#f2c43c"><circle cx="34" cy="84" r="7"/><circle cx="126" cy="84" r="7"/><circle cx="56" cy="108" r="7"/><circle cx="104" cy="108" r="7"/></g><g fill="#2a4f9e"><circle cx="34" cy="84" r="3.5"/><circle cx="126" cy="84" r="3.5"/><circle cx="56" cy="108" r="3.5"/><circle cx="104" cy="108" r="3.5"/></g></g>';
+      ears = '<path d="M80 34V16m-8 18-6-14m22 14 6-14" stroke="#2a4f9e" stroke-width="3" stroke-linecap="round"/><g fill="#2c9c8a"><circle cx="80" cy="14" r="4"/><circle cx="65" cy="18" r="4"/><circle cx="95" cy="18" r="4"/></g>';
+      muzzle = '<path d="M72 82h16l-8 10Z" fill="#e3a63b"/>';
+    } else if (kind === 'swan') {
+      mask = '<path d="M60 40q20-14 40 0" fill="none" stroke="#f2f4fb" stroke-width="6" stroke-linecap="round"/>';
+      muzzle = '<path d="M70 82q10-6 20 0l-10 14Z" fill="#f08a3a"/><path d="M72 81q8-6 16 0" fill="none" stroke="#2f2f3a" stroke-width="4" stroke-linecap="round"/>';
+      paws = '#3a3a46';
+      tail = '<path d="M108 140q24-4 30-22 4 20-22 30Z" fill="#f2f4fb" stroke="#c9cfe0" stroke-width="2"/>';
+    } else if (kind === 'bee') {
+      ears = '<path d="M64 40Q56 20 48 14m48 26q8-20 16-26" fill="none" stroke="#3a2f2a" stroke-width="3" stroke-linecap="round"/><circle cx="48" cy="14" r="5" fill="#3a2f2a"/><circle cx="112" cy="14" r="5" fill="#3a2f2a"/>';
+      mask = '<path d="M50 52q30-12 60 0" fill="none" stroke="#3a2f2a" stroke-width="7"/>';
+      muzzle = '<path d="M72 90q8 6 16 0" fill="none" stroke="#3a2f2a" stroke-width="3" stroke-linecap="round"/>';
+      tail = '<g fill="#eaf6ff" stroke="#9cc7e4" stroke-width="2" opacity=".9"><ellipse cx="44" cy="108" rx="18" ry="11" transform="rotate(-30 44 108)"/><ellipse cx="116" cy="108" rx="18" ry="11" transform="rotate(30 116 108)"/></g><path d="M50 122h60m-56 18h52m-44 18h36" stroke="#3a2f2a" stroke-width="7"/>';
+    } else if (kind === 'ladybug') {
+      ears = '<path d="M66 40Q60 22 52 18m42 22q6-18 14-22" fill="none" stroke="#2a2730" stroke-width="3" stroke-linecap="round"/><circle cx="52" cy="18" r="4" fill="#2a2730"/><circle cx="108" cy="18" r="4" fill="#2a2730"/>';
+      mask = '<path d="M44 60q36-30 72 0" fill="#2a2730"/><g fill="#2a2730"><circle cx="50" cy="86" r="5"/><circle cx="110" cy="86" r="5"/></g>';
+      muzzle = '<path d="M72 92q8 6 16 0" fill="none" stroke="#2a2730" stroke-width="3" stroke-linecap="round"/>';
+      tail = '<path d="M80 98v68" stroke="#2a2730" stroke-width="3"/><g fill="#2a2730"><circle cx="62" cy="128" r="6"/><circle cx="98" cy="128" r="6"/><circle cx="66" cy="152" r="5"/><circle cx="94" cy="152" r="5"/></g>';
+    } else if (kind === 'butterfly') {
+      ears = '<path d="M68 38Q62 18 54 12m38 26q6-20 14-26" fill="none" stroke="#4a3a5e" stroke-width="3" stroke-linecap="round"/><circle cx="54" cy="12" r="4" fill="#4a3a5e"/><circle cx="106" cy="12" r="4" fill="#4a3a5e"/>';
+      muzzle = '<path d="M72 90q8 6 16 0" fill="none" stroke="#4a3a5e" stroke-width="3" stroke-linecap="round"/>';
+      tail = '<g stroke="#7c5fb0" stroke-width="2.5"><path d="M44 110Q4 84 14 128q8 26 34 10Z" fill="#f6a6c9"/><path d="M116 110q40-26 30 18-8 26-34 10Z" fill="#f6a6c9"/><path d="M48 140q-26 4-18 26 14 8 24-10Z" fill="#9ed2f5"/><path d="M112 140q26 4 18 26-14 8-24-10Z" fill="#9ed2f5"/></g>';
+    } else if (kind === 'ant') {
+      ears = '<path d="M66 40Q58 22 46 22m48 18q8-18 20-18" fill="none" stroke="#3b2a22" stroke-width="3" stroke-linecap="round"/>';
+      muzzle = '<path d="M72 92q8 6 16 0" fill="none" stroke="#2c1e18" stroke-width="3" stroke-linecap="round"/>';
+      tail = '<ellipse cx="80" cy="172" rx="22" ry="12" fill="#5a3e31"/><path d="M42 140l-14 10m90-10 14 10M44 156l-14 12m86-12 14 12" stroke="#3b2a22" stroke-width="3" stroke-linecap="round"/>';
+    } else if (kind === 'dragonfly') {
+      ears = '<g fill="#2f7f9a"><circle cx="58" cy="50" r="12"/><circle cx="102" cy="50" r="12"/></g><g fill="#bfeaf3"><circle cx="55" cy="47" r="4"/><circle cx="99" cy="47" r="4"/></g>';
+      muzzle = '<path d="M72 92q8 6 16 0" fill="none" stroke="#24566a" stroke-width="3" stroke-linecap="round"/>';
+      tail = '<g fill="#e8f8ff" stroke="#8cc9da" stroke-width="2" opacity=".9"><ellipse cx="34" cy="112" rx="30" ry="8" transform="rotate(-12 34 112)"/><ellipse cx="126" cy="112" rx="30" ry="8" transform="rotate(12 126 112)"/><ellipse cx="38" cy="130" rx="26" ry="7" transform="rotate(10 38 130)"/><ellipse cx="122" cy="130" rx="26" ry="7" transform="rotate(-10 122 130)"/></g>';
+    } else if (kind === 'beetle') {
+      ears = '<path d="M80 36V12m0 0-8 6m8-6 8 6" fill="none" stroke="#2f5a43" stroke-width="5" stroke-linecap="round"/>';
+      mask = '<path d="M44 66q36-24 72 0" fill="none" stroke="#2f5a43" stroke-width="6"/>';
+      muzzle = '<path d="M72 92q8 6 16 0" fill="none" stroke="#1f3b2c" stroke-width="3" stroke-linecap="round"/>';
+      tail = '<path d="M80 100v66" stroke="#2f5a43" stroke-width="3"/><path d="M58 112q22-8 44 0" fill="none" stroke="#8fd1a8" stroke-width="3" opacity=".7"/>';
+    } else if (kind === 'snail') {
+      ears = '<path d="M68 40 62 16m30 24 6-24" stroke="#bfa57a" stroke-width="4" stroke-linecap="round"/><circle cx="62" cy="14" r="5" fill="#bfa57a"/><circle cx="98" cy="14" r="5" fill="#bfa57a"/>';
+      muzzle = '<path d="M72 90q8 6 16 0" fill="none" stroke="#7c6440" stroke-width="3" stroke-linecap="round"/>';
+      tail = '<circle cx="112" cy="128" r="30" fill="#d98e5b" stroke="#a8603a" stroke-width="3"/><path d="M112 128m-18 0a18 18 0 1 1 18 18 12 12 0 1 1-10-12 6 6 0 1 1 6 6" fill="none" stroke="#a8603a" stroke-width="3"/>';
+    } else if (kind === 'hamster') {
+      ears = `<circle cx="48" cy="44" r="12" fill="${fur}"/><circle cx="112" cy="44" r="12" fill="${fur}"/><circle cx="48" cy="44" r="6" fill="#f0bfa8"/><circle cx="112" cy="44" r="6" fill="#f0bfa8"/>`;
+      mask = '<ellipse cx="54" cy="90" rx="16" ry="13" fill="#fbe9d6"/><ellipse cx="106" cy="90" rx="16" ry="13" fill="#fbe9d6"/>';
+      muzzle = '<ellipse cx="80" cy="86" rx="5" ry="4" fill="#d8857f"/><path d="M74 94q6 4 12 0" fill="none" stroke="#8d5f4d" stroke-width="2.5"/>';
+      whiskers = '<path d="m60 90-20-3m20 9-18 3m58-9 20-3m-20 9 18 3" fill="none" stroke="#9e8070" stroke-width="2" stroke-linecap="round"/>';
     }
     const body = kind === 'sheep'
       ? `<g fill="${fur}"><ellipse cx="80" cy="134" rx="39" ry="36"/><circle cx="49" cy="120" r="14"/><circle cx="45" cy="140" r="14"/><circle cx="57" cy="159" r="14"/><circle cx="80" cy="164" r="14"/><circle cx="103" cy="159" r="14"/><circle cx="115" cy="140" r="14"/><circle cx="111" cy="120" r="14"/></g>`
       : `<ellipse cx="80" cy="134" rx="39" ry="38" fill="${fur}"/><ellipse cx="80" cy="140" rx="25" ry="27" fill="${cream}" opacity=".92"/>`;
-    const bird = ['penguin','owl','parrot','toucan','flamingo'].includes(kind);
+    const bird = ['penguin','owl','parrot','toucan','flamingo','chicken','duck','eagle','peacock','swan'].includes(kind);
     const armLeft = bird
       ? `<path d="M55 113q-21 1-21 31 15 2 25-16Z" fill="${fur}"/>`
       : `<ellipse cx="46" cy="128" rx="12" ry="20" transform="rotate(24 46 128)" fill="${fur}"/><ellipse cx="43" cy="136" rx="6" ry="8" fill="${cream}" opacity=".7"/>`;
@@ -167,7 +289,7 @@
 
   function html(avatarInteger,reaction='idle',streak=0) {
     if(!validId(avatarInteger))return pendingHTML();
-    const avatar=avatarInteger;const variant=Math.floor(avatar/12);
+    const avatar=avatarInteger;const variant=Math.floor(avatar/TEAM);
     const mood = knownReactions.has(reaction) ? reaction : 'idle';
     const count=candleCount(streak),hot=count>0;
     const kind = species[avatar];
@@ -176,5 +298,5 @@
     const costume=costumeArt(variant),costumeName=variant===0?'greek':'chashmonai';
     return `<span class="party-character costume-${costumeName} reaction-${mood}${hot?' has-streak':''}${count===8?' has-festival-streak':''}" data-avatar="${avatar}" data-animal="${kind}" data-costume="${costumeName}" aria-hidden="true"><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true"><g class="character-body">${art.tail}<g class="character-feet" fill="${art.paws}"><ellipse cx="59" cy="171" rx="17" ry="9"/><ellipse cx="101" cy="171" rx="17" ry="9"/></g>${art.body}${costume.tunic}<g class="character-arm character-arm-left">${art.armLeft}</g><g class="character-arm character-arm-right">${art.armRight}${costume.shield}</g><g class="character-head">${art.ears}<ellipse cx="80" cy="73" rx="43" ry="38" fill="${fur}"/>${art.mask}${art.muzzle}<ellipse cx="63" cy="72" rx="4" ry="5" fill="#433a49"/><ellipse cx="97" cy="72" rx="4" ry="5" fill="#433a49"/><circle cx="64" cy="70.7" r="1.3" fill="#fffdf6"/><circle cx="98" cy="70.7" r="1.3" fill="#fffdf6"/><ellipse cx="49" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/><ellipse cx="111" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/>${art.whiskers}<path class="character-mouth-neutral" d="M70 93q5 5 10 0 5 5 10 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/><path class="character-mouth-happy" d="M69 92q11 12 22 0" fill="none" stroke="#856473" stroke-width="2.8" stroke-linecap="round"/><path class="character-mouth-sad" d="M71 99q9-7 18 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/>${costume.head}</g></g><g class="character-excitement" fill="#e7b74b"><path d="m130 48 3-8 3 8 8 3-8 3-3 8-3-8-8-3ZM23 29l2-6 3 6 6 2-6 3-3 6-2-6-6-3Z"/><path d="M127 75h10M132 70v10" fill="none" stroke="#698cbc" stroke-width="3" stroke-linecap="round"/></g>${hot?`<g class="character-menorah" transform="translate(106 3) scale(.29)">${menorahArt(count)}</g>`:''}</svg></span>`;
   }
-  globalThis.PartyCharacters = Object.freeze({html,describe,menorah});
+  globalThis.PartyCharacters = Object.freeze({html,describe,menorah,count:COUNT,team:TEAM});
 })();

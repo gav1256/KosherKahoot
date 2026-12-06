@@ -54,7 +54,7 @@ test('Phone: 20 callers join at once, pick characters, and all answer the same q
   assert.equal(results.filter(r => r.correct).length, 10);
   // Every caller got their own question prompt, and the commands drain in parallel.
   await f.bridge.drain();
-  for (let i = 0; i < 20; i++) assert.ok(f.requests.some(r => r.url.includes(`/calls/${call(i)}/actions/gather_using_speak`) && /Question 1/.test(r.body.payload ?? '')));
+  for (let i = 0; i < 20; i++) assert.ok(f.requests.some(r => r.url.endsWith(`/calls/${call(i)}/actions/gather`) && r.body.payload === undefined));
 });
 test('Phone: a caller who drops mid-question and calls back can still answer once', t => {
   const f = fixture(t); f.game.action('lobby'); f.connect(call(1), phone(1)); f.connect(call(2), phone(2)); f.game.action('start');
