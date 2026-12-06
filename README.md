@@ -6,12 +6,33 @@ An independent quiz game inspired by familiar live trivia mechanics. Not affilia
 
 ## Start on Windows
 
-1. Install [Node.js](https://nodejs.org/) **22.9 or newer** (tested with Node 24.17).
-2. Download this repository and extract it to a normal writable folder.
-3. Double-click **Start-PartyLine.bat**. Keep the command window open.
-4. Open the local address printed in that window (normally `http://localhost:3000`).
+For the portable Windows x64 ZIP, choose **Extract All** and double-click **Start-PartyLine.bat** in the extracted folder. Node.js and cloudflared are bundled. If the browser does not open, use the local address printed in the command window. Keep the window open while you play.
+
+You can run the extracted folder from a writable USB drive. **Quiz Questions** holds the saved quiz and its photos. Results are stored in `data/`. Press **Ctrl+C** to stop the game before ejecting the drive. Keep any copy with `.env` or party data private.
+
+When using a source checkout, install [Node.js](https://nodejs.org/) **22.9 or newer** and use the same launcher.
 
 You can also run `npm start` or `node --env-file-if-exists=.env server.mjs` in this folder. There are no npm packages to install. Stop with **Ctrl+C**.
+
+## Prepare and transfer a quiz
+
+Open **Quiz workshop** on the host laptop, enter the questions in both languages, add photos, and click **Save quiz**. The program saves the questions, answers and question settings to **Quiz Questions/Quiz.json** and the images to **Quiz Questions/Photos**. On its first run after an upgrade, the program fills this folder from the existing saved quiz.
+
+To transfer the quiz, close the program on both computers. Copy the entire **Quiz Questions** folder into the destination's **Rosenthal Channukah** folder beside **Start-PartyLine.bat** and replace the destination quiz when prompted. Start the program to load the transferred quiz. Use the same steps to bring edits back.
+
+The workshop also offers **Download saved quiz file** and **Import quiz file** to transfer the questions and photos as a single file.
+
+## Host password and online translation
+
+Run **Set-Paid-Password.bat** locally to set a four-character PIN, then restart the app. Choose **Unlock phone** at the top of the host website and enter the PIN. Press **Ctrl+C** in the launcher to close the program and restore the original phone routing.
+
+The browser lock works for trusted hosts using the website. Anyone who can edit the files on the laptop can change the lock or read the service credentials. Keep service keys with the owner when sharing with anyone who should have no access to them.
+
+For optional online English and Hebrew suggestions, enable Cloud Translation API in a billing-enabled Google Cloud project and assign a dedicated service account the **Cloud Translation API User** role. Save the account's private JSON key as `.tools/google-translation.json` or point `GOOGLE_TRANSLATION_CREDENTIALS` at it in `.env`. In the workshop, enter text in one language and click **Suggest missing translations**. Google only receives the source text needed for blank fields in the title and current question. Review or edit the suggestions before applying them. [Google Cloud Translation setup](https://docs.cloud.google.com/translate/docs/setup)
+
+## Guest QR on the host laptop
+
+With `PUBLIC_GUEST_ORIGIN` and the dedicated Cloudflare token configured, **Start-PartyLine.bat** starts the public guest tunnel alongside the quiz. Open a lobby and display the board. Guests open or scan the link and enter their name. Phone callers can still have a separate optional phone code. Keep the laptop online and run only one host with the named tunnel at a time, so the QR points to the correct live game.
 
 ## Play a game without phone setup
 
@@ -52,7 +73,7 @@ The host page stays on localhost. Telnyx needs a **public HTTPS webhook** to sen
 1. Copy `.env.example` to `.env` in the app folder.
 2. Set `TELNYX_API_KEY` to your Telnyx API key, `TELNYX_PUBLIC_KEY` to your account's Ed25519 webhook verification public key, and `TELNYX_PHONE_NUMBER` to the number you bought in international format. Do not paste these into public issues or commit `.env`.
 3. Restart the app after editing `.env`.
-4. Install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/) using Cloudflare's instructions, or place the official Windows executable at `.tools/cloudflared.exe`. Double-click **Start-Phone-Tunnel.bat** (or run `npm run tunnel`). This starts a dedicated participant/webhook listener, normally on port 3001, and tunnels that listener. Keep its window open.
+4. Install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/) using Cloudflare's instructions, or place the official Windows executable at `.tools/cloudflared.exe`. Double-click **Start-Phone-Tunnel.bat** (or run `npm run tunnel -- --phone-only`). This starts a dedicated webhook listener, normally on port 3001. Keep its window open.
 
 5. Copy the generated HTTPS address, for example `https://your-random-host.trycloudflare.com`.
 6. In Telnyx Mission Control, create or select a **Voice API / Call Control application**, set its webhook API version to **v2**, and set the webhook URL to:
@@ -66,7 +87,9 @@ The host page stays on localhost. Telnyx needs a **public HTTPS webhook** to sen
 
 Quick Tunnel addresses change whenever you restart the tunnel; update the Telnyx webhook then. Cloudflare documents Quick Tunnels as testing/development tools with no uptime guarantee. For an event where reliability matters, configure a named tunnel with a stable hostname and test that exact setup beforehand. Do not put an interactive login challenge in front of the webhook.
 
-The dedicated public listener accepts signature-verified `POST /api/telnyx` and the restricted guest routes described above. It cannot serve the editor, host controls, exports or arbitrary uploaded photos. The main host server also restricts those routes to direct localhost requests. Point the tunnel at the dedicated listener, never at the host port.
+For a named phone tunnel, route `/api/telnyx` on the Cloudflare hostname to `http://127.0.0.1:3001` (or the configured `WEBHOOK_PORT`). Save only the dedicated tunnel token in `.tools/cloudflare-tunnel.token` and run **Start-Phone-Tunnel.bat** as usual. Keep the token file private. The guest launcher continues to use its own Quick Tunnel.
+
+The phone-only listener accepts signature-verified `POST /api/telnyx`. **Start-Guest-Link.bat** also enables the restricted guest routes described above. Neither launcher exposes the editor, host controls, exports, or arbitrary uploaded photos. Point the tunnel at the dedicated listener, never at the host port.
 
 Telnyx calling charges and account channel limits still apply. This app does not make outbound calls. Callers should remain connected throughout the game; use the projected board to read the questions and answers.
 
@@ -80,18 +103,17 @@ Configure these private `.env` values in addition to the API key, verification k
 TELNYX_PHONE_NUMBER_ID=
 TELNYX_GAME_CONNECTION_ID=
 TELNYX_RESTORE_CONNECTION_ID=
-TELNYX_EVENT_END_AT=
+TELNYX_WEBHOOK_ORIGIN=
 ```
 
-The phone-number ID is the number's Telnyx resource ID. The game connection ID is the dedicated Voice API application's ID. The restore connection ID is the number's original connection/application ID. The two connection IDs must be different. Set the end time as an ISO timestamp including its timezone. Keep these real identifiers in `.env`, not in public source files.
+The phone-number ID is the number's Telnyx resource ID. The game connection ID is the dedicated Voice API application's ID. The restore connection ID is the number's original connection/application ID. The two connection IDs must be different. Set the webhook origin to the phone tunnel's HTTPS address without a path. Keep the real identifiers in the private `.env` file.
 
-1. Start PartyLine and its tunnel. Opening either does **not** claim the number.
-2. In **Phone setup**, enter the tunnel's HTTPS origin and confirm the cutoff time.
-3. Click **Activate phone line** when you are ready to use the number for the party. The app checks the current assignment, updates only the game application's webhook, then switches and verifies the number assignment. Wait for confirmed active status before inviting callers.
-4. Play one or more quizzes. **End game** finishes only the current quiz.
-5. Click **End event & restore number** to disable game joining, close game calls, and restore the previous number assignment. Wait for confirmed restoration before testing the other project.
+1. Start PartyLine and its tunnel, then open a lobby.
+2. Select **Unlock phone** at the top of the host website. Enter your host PIN and select **Connect phone**. Wait for **Phone connected** before inviting callers.
+3. Play as many quizzes as you like while the program is running.
+4. Press **Ctrl+C** in the launcher to shut down the program and restore the original phone routing.
 
-The running server also attempts restoration at the cutoff and on normal shutdown. A hard crash, sleeping/offline laptop or unavailable provider can prevent an immediate account-side change. On restart the app reconciles its saved event ownership; it never claims a number on ordinary startup. A changed assignment belonging to another project is left untouched, and an uncertain write is not blindly repeated. If status says attention, inspect the number assignment in Telnyx before proceeding.
+After a power or network failure, restart the app to reconcile any saved phone routing. If status says **Action needed**, inspect the number assignment in Telnyx and use the recovery control in **Phone setup**.
 
 **Restore-Phone-Number.bat** is an additional recovery control: it asks an already-running host to restore, or safely loads the event's saved ownership after acquiring the data lock. The scheduled helper `node --env-file-if-exists=.env scripts/restore-event.mjs` respects the configured cutoff; the BAT file intentionally requests immediate restoration. These controls never activate an event.
 
@@ -127,10 +149,10 @@ Upload a JPG, PNG, WebP or GIF in the quiz editor. Set the initial zoom and foca
 
 The app creates a private `data/` folder beside the program:
 
-- `data/store.json`: quiz, game state, submissions and results.
-- `data/uploads/`: uploaded question pictures.
+- `data/store.json`: game state, submissions and results.
+- `data/uploads/`: local upload copies.
 
-Every accepted change saves automatically on the server; save quiz edits with the editor's Save button. Keep the **whole `data/` folder** when moving the app to another laptop. Stop the app before copying it. Use the export button for a JSON copy of the stored quiz and results; uploaded image files must also be backed up separately.
+Use **Save quiz** in the workshop to write questions to **Quiz Questions**. Copy that folder for a quiz transfer. Keep the **data** folder in a separate backup if you also need past submissions and results. Stop the app before copying either folder.
 
 After an interrupted run, saved answers and results remain. An interrupted question closes safely rather than restarting its clock, and phone connections are marked disconnected. Callers need to redial after a server restart. Never edit the data file while the app is running. Invalid or damaged saved data causes a visible startup error instead of silently replacing it.
 

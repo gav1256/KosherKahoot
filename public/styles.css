@@ -1122,6 +1122,8 @@ body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),lin
 .board-image-frame{background:#fffdf5;box-shadow:0 0 0 3px #ffffff7a,0 7px 0 #10246f66}
 .lobby-status{background:#fff2c7;border-color:#ffe2a0;color:#18318b;box-shadow:0 3px 0 #10246f66}
 .lobby-join-card{border-color:#ffffffab;box-shadow:0 6px 0 #10246f77}
+.lobby-join-card.web-only{grid-template-columns:minmax(0,1fr)}
+.web-only .lobby-phone-panel,.web-only .board-phone-join{display:none}
 .lobby-phone-panel{background:#fff0c5;border-color:#f3d893;color:#172c4d}
 .lobby-web-panel{background:#fffdf5;color:#172c4d}
 .lobby-join-qr{background:#fff;border-color:#fff;box-shadow:0 0 0 2px #d9e3f5,0 4px 0 #e0e8f7}

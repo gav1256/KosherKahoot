@@ -20,7 +20,7 @@
   function applyLocale() {
     document.documentElement.lang = locale; document.documentElement.dir = locale === 'he' ? 'rtl' : 'ltr';
     document.title = t('Rosenthal Channukah - A little friendly competition.');
-    $('#confirm-dialog').innerHTML = `<form method="dialog"><span class="eyebrow">${h('A FRESH START')}</span><h2>${h('Open a new lobby?')}</h2><p>${h('This starts a new game and clears the current scores. Your completed games stay in Results.')}</p><div class="field" style="margin:20px 0 0"><label class="field-label" for="lobby-code">${h('Lobby access code')} <span>${h('Optional')}</span></label><input id="lobby-code" class="input" dir="ltr" inputmode="numeric" pattern="[0-9]{0,8}" maxlength="8" autocomplete="off" placeholder="${h('Leave blank for open access')}"><p class="help-text">${h('Use up to 8 digits. Phone guests enter the code followed by #.')}</p></div><div class="dialog-actions"><button class="button secondary" value="cancel">${h('Keep this game')}</button><button class="button primary" value="confirm">${h('Open new lobby')}</button></div></form>`;
+    $('#confirm-dialog').innerHTML = `<form method="dialog"><span class="eyebrow">${h('A FRESH START')}</span><h2>${h('Open a new lobby?')}</h2><p>${h('This starts a new game and clears the current scores. Your completed games stay in Results.')}</p><div class="field" style="margin:20px 0 0"><label class="field-label" for="lobby-code">${h('Phone access code')} <span>${h('Optional')}</span></label><input id="lobby-code" class="input" dir="ltr" inputmode="numeric" pattern="[0-9]{0,8}" maxlength="8" autocomplete="off" placeholder="${h('Leave blank for open access')}"><p class="help-text">${h('Use up to 8 digits. Phone guests enter the code followed by #.')}</p></div><div class="dialog-actions"><button class="button secondary" value="cancel">${h('Keep this game')}</button><button class="button primary" value="confirm">${h('Open new lobby')}</button></div></form>`;
   }
   function changeLocale(next) {
     if (!['en','he'].includes(next) || next === locale) return;
@@ -158,6 +158,7 @@
   let pollBusy = false;
   let clockOffset = 0;
   let draft = null;
+  let translationBusy = false;
   let dirty = false;
   let selectedQuestion = 0;
   let boardKey = '';
@@ -170,7 +171,6 @@
   let eventBusy = false;
   let eventUnconfirmed = false;
   let eventMutationVersion = 0;
-  const eventForm = {publicUrl:'', endsLocal:'', cutoffInitialized:false, cutoffTouched:false};
   let shareBusy = false;
   const shareForm = {publicUrl:'',initialized:false,touched:false};
   const demoPlayers = new Set();
@@ -189,8 +189,8 @@
     toastTimer = setTimeout(() => { node.hidden = true; }, error ? 6500 : 3500);
   }
 
-  async function api(path, body, method = 'POST') {
-    const response = await fetch(path, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(10000)});
+  async function api(path, body, method = 'POST', timeout = 10000) {
+    const response = await fetch(path, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(timeout)});
     const result = await response.json().catch(() => ({}));
     if (!response.ok) { const error = new Error(result.error || t('Request failed ({status}).',{status:response.status})); error.server = true; throw error; }
     return result;
@@ -271,6 +271,10 @@
   }
 
   function eventState() { return state?.status.event || {managed:false,phase:'disabled',endsAt:null,message:''}; }
+  function phoneJoinVisible() {
+    const event = eventState();
+    return Boolean(state.settings.phoneNumber && (event.phase === 'active' || !event.managed && state.paid?.unlocked !== false && state.status.telnyxConfigured));
+  }
   function loopbackHost(hostname) { return /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[?::1\]?)$/i.test(hostname); }
   function shareState() {
     const share = state?.share;
@@ -283,7 +287,7 @@
   }
   function lobbyJoinCard(preview=false) {
     const share=shareState(),settings=state.settings;
-    return `<section class="lobby-join-card${preview?' preview-join-card':''}" aria-label="${h('Join Rosenthal Channukah')}"><div class="lobby-phone-panel"><span class="join-label">${icon('phone')} ${h('JOIN BY PHONE')}</span><div class="lobby-phone-number">${settings.phoneNumber?isolate(settings.phoneNumber,'ltr'):h('Phone setup pending')}</div><p>${h(settings.phoneNumber?'Call this number and stay on the line.':'Your host has not connected the phone line yet.')}</p>${settings.joinCode?`<p class="lobby-access-code">${h('Enter {code}# to join.',{code:settings.joinCode})}</p>`:''}</div><div class="lobby-web-panel">${share.qrUrl?`<img class="lobby-join-qr" src="${e(share.qrUrl)}" alt="${h('Scan this QR code to join the game by smartphone')}">`:`<div class="lobby-qr-pending">${festivalMark}<span>${h('QR setup pending')}</span></div>`}<div class="lobby-web-copy"><span class="join-label">${h('JOIN BY SMARTPHONE')}</span>${share.configured?`<a class="lobby-join-link" href="${e(share.url)}" target="_blank" rel="noopener" dir="ltr">${e(share.url)}</a><p>${h(share.qrUrl?'Scan the code or open the link.':'Open the link to join.')}</p>`:`<strong class="lobby-link-pending">${h('Public join link setup pending')}</strong><p>${h('Your host will share the public link when it is ready.')}</p>`}${settings.joinCode?`<p class="lobby-access-code">${h('Website access code: {code}',{code:settings.joinCode})}</p>`:''}</div></div></section>`;
+    return `<section class="lobby-join-card${preview?' preview-join-card':''}${phoneJoinVisible()?'':' web-only'}" aria-label="${h('Join Rosenthal Channukah')}"><div class="lobby-phone-panel"><span class="join-label">${icon('phone')} ${h('JOIN BY PHONE')}</span><div class="lobby-phone-number">${settings.phoneNumber?isolate(settings.phoneNumber,'ltr'):h('Phone setup pending')}</div><p>${h(settings.phoneNumber?'Call this number and stay on the line.':'Your host has not connected the phone line yet.')}</p>${settings.joinCode?`<p class="lobby-access-code">${h('Enter {code}# to join.',{code:settings.joinCode})}</p>`:''}</div><div class="lobby-web-panel">${share.qrUrl?`<img class="lobby-join-qr" src="${e(share.qrUrl)}" alt="${h('Scan this QR code to join the game by smartphone')}">`:`<div class="lobby-qr-pending">${festivalMark}<span>${h('QR setup pending')}</span></div>`}<div class="lobby-web-copy"><span class="join-label">${h('JOIN BY SMARTPHONE')}</span>${share.configured?`<a class="lobby-join-link" href="${e(share.url)}" target="_blank" rel="noopener" dir="ltr">${e(share.url)}</a><p>${h(share.qrUrl?'Scan the code or open the link.':'Open the link to join.')}</p>`:`<strong class="lobby-link-pending">${h('Public join link setup pending')}</strong><p>${h('Your host will share the public link when it is ready.')}</p>`}</div></div></section>`;
   }
   function shareCard() {
     if (!shareForm.initialized && !shareForm.touched) { shareForm.publicUrl = shareState().origin; shareForm.initialized = true; }
@@ -309,47 +313,53 @@
     catch (error) { toastError(error); }
     finally { shareBusy = false; if (view === 'setup') updateShareUI(); }
   }
-  function localDateTime(iso) {
-    const date = new Date(iso);
-    if (!iso || !Number.isFinite(date.getTime())) return '';
-    const two = value => String(value).padStart(2,'0');
-    return `${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`;
-  }
-  function cutoffISO(value) {
-    const date = new Date(value);
-    if (!value || !Number.isFinite(date.getTime())) throw new Error(t('Choose a valid date and time for the event cutoff.'));
-    if (date.getTime() <= Date.now() + clockOffset) throw new Error(t('Choose an event cutoff in the future.'));
-    return date.toISOString();
-  }
-  function formatCutoff(iso) {
-    const date = new Date(iso);
-    return iso && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale === 'he' ? 'he-IL' : 'en-US',{dateStyle:'medium',timeStyle:'short'}).format(date) : t('No cutoff set');
-  }
   function eventLabel(event) { return t(({disabled:event.managed ? 'Ready to activate' : 'Setup needed',active:'Event active',restored:'Original routing restored',attention:'Action needed',activating:'Activating phone line...',restoring:'Restoring original routing...'})[event.phase] || 'Check event status'); }
 
   function eventMessage(event) {
     if (eventUnconfirmed) return t('The request could not be confirmed. Waiting for the current event status. Keep Rosenthal Channukah running while the operation may be in progress.');
     if (!event.managed) return t('Temporary event setup is incomplete. Check the local configuration and project README. The game and demo remain available.');
+    if (event.phase === 'active' && event.untilClose) return t('Incoming calls go to the quiz until you close the program.');
+    if (!event.originConfigured && ['disabled','restored'].includes(event.phase)) return t('The phone webhook address is missing from the local configuration.');
     if (event.message) return serverText(event.message);
     return t(({disabled:'Nothing is switched yet. Activate when your board and public tunnel are ready.',active:'Incoming calls are temporarily routed to this game. End the event to restore the previous number assignment.',restored:'The original number assignment has been restored. Demo play is still available.',attention:'The phone change needs attention. Check the terminal and configuration, then use End event & restore number.',activating:'The phone assignment is being changed. Wait for the result before placing a test call.',restoring:'The original phone assignment is being restored. Keep Rosenthal Channukah and the tunnel running until restoration is confirmed.'})[event.phase] || 'Check the terminal for the latest event status.');
   }
 
   function eventCard() {
-    const event=eventState();
-    if (!eventForm.cutoffInitialized && !eventForm.cutoffTouched && event.endsAt) { eventForm.endsLocal=localDateTime(event.endsAt);eventForm.cutoffInitialized=true; }
-    let zone=t('your browser local time');try {zone=Intl.DateTimeFormat().resolvedOptions().timeZone||zone;}catch{/* The browser uses local time. */}
-    return `<section class="card event-card" aria-labelledby="event-heading"><div class="event-card-top"><div><span class="eyebrow">${h('TEMPORARY PHONE EVENT')}</span><h2 id="event-heading">${h('Your line, for a little while')}<span style="color:var(--orange)">.</span></h2><p>${h('Activation temporarily routes incoming calls to this game. Ending the event restores the original number assignment without changing the other application settings.')}</p></div><span class="event-phase" id="event-phase" role="status"></span></div><div class="event-status" id="event-status" role="status" aria-live="polite"></div><form id="event-form" class="event-form"><div class="event-fields"><div class="field"><label class="field-label" for="event-url">${h('Public HTTPS tunnel URL')}</label><input id="event-url" class="input" type="url" dir="ltr" data-event-field="publicUrl" value="${e(eventForm.publicUrl)}" placeholder="https://your-event.trycloudflare.com" autocomplete="off" spellcheck="false" required><p class="help-text">${h('Use the tunnel base URL. Keep the tunnel running throughout the event.')}</p></div><div class="field"><label class="field-label" for="event-cutoff">${h('End event automatically')}</label><input id="event-cutoff" class="input" type="datetime-local" dir="ltr" data-event-field="endsLocal" value="${e(eventForm.endsLocal)}" required><p class="help-text">${h('Time zone: {zone}. Keep Rosenthal Channukah running to restore the number at the cutoff.',{zone})}</p></div></div><div class="event-card-bottom"><div><strong id="event-cutoff-summary"></strong><p>${h('End game finishes a quiz. End event restores the phone line.')}</p></div><div class="event-buttons"><button class="button lime" id="event-activate" type="submit">${icon('phone')} ${h('Activate phone line')}</button><button class="button secondary" type="button" data-event-action="restore">${icon('close')} ${h('End event & restore number')}</button></div></div></form></section>`;
+    return `<section class="card event-card" aria-labelledby="event-heading"><div class="event-card-top"><div><h2 id="event-heading">${h('Phone setup')}</h2><p>${h('Use Unlock phone at the top of the website. Closing the program restores the original phone routing.')}</p></div><span class="event-phase" id="event-phase" role="status"></span></div><div class="event-status" id="event-status" role="status" aria-live="polite"></div><button class="button secondary" type="button" data-event-action="restore" hidden>${h('Restore original phone routing')}</button></section>`;
   }
 
   function updateEventUI() {
-    const event=eventState();const pending=eventBusy||eventUnconfirmed||['activating','restoring'].includes(event.phase);const canRestore=event.managed&&['active','attention'].includes(event.phase)&&!pending&&online;
-    if ($('#event-phase')) { $('#event-phase').textContent=eventUnconfirmed?t('Checking event status...'):eventLabel(event);$('#event-phase').className=`event-phase event-phase-${event.phase}`;$('#event-status').textContent=eventMessage(event);$('#event-status').classList.toggle('attention',event.phase==='attention');$('#event-cutoff-summary').textContent=t('Event cutoff - {time}',{time:formatCutoff(event.endsAt)});$('#event-activate').disabled=!event.managed||!['disabled','restored'].includes(event.phase)||pending||!online;$('#event-url').disabled=pending||['active','attention'].includes(event.phase);$('#event-cutoff').disabled=pending||['active','attention'].includes(event.phase);if(!eventForm.cutoffInitialized&&!eventForm.cutoffTouched&&event.endsAt){eventForm.endsLocal=localDateTime(event.endsAt);eventForm.cutoffInitialized=true;$('#event-cutoff').value=eventForm.endsLocal;} }
-    const studio=$('#studio-event');if(studio){studio.hidden=!event.managed;if(event.managed){$('#studio-event-phase').textContent=eventUnconfirmed?t('Checking event status...'):eventLabel(event);$('#studio-event-cutoff').textContent=t('Cutoff - {time}',{time:formatCutoff(event.endsAt)});$('#studio-event-message').textContent=eventMessage(event)+' '+t('End game finishes a quiz. End event restores the phone line.');studio.classList.toggle('attention',event.phase==='attention');}}
-    document.querySelectorAll('[data-event-action="restore"]').forEach(button=>{button.disabled=!canRestore;});
+    const event = eventState();
+    const pending = eventBusy || eventUnconfirmed || ['activating','restoring'].includes(event.phase);
+    const active = event.phase === 'active';
+    const ready = event.managed && event.originConfigured && ['disabled','restored'].includes(event.phase);
+    const button = $('#unlock-phone');
+    if (button) {
+      button.textContent = t(active ? 'Phone connected' : pending ? 'Connecting phone…' : 'Unlock phone');
+      button.disabled = !ready || pending || !online;
+      button.title = ready || active ? '' : eventMessage(event);
+    }
+    if ($('#event-phase')) {
+      $('#event-phase').textContent = eventLabel(event);
+      $('#event-phase').className = 'event-phase event-phase-' + event.phase;
+      $('#event-status').textContent = eventMessage(event);
+      $('#event-status').classList.toggle('attention',event.phase === 'attention');
+    }
+    const studio = $('#studio-event');
+    if (studio) {
+      studio.hidden = !event.managed;
+      $('#studio-event-phase').textContent = eventLabel(event);
+      $('#studio-event-message').textContent = eventMessage(event);
+      studio.classList.toggle('attention',event.phase === 'attention');
+    }
+    document.querySelectorAll('[data-event-action="restore"]').forEach(button => {
+      button.hidden = event.phase !== 'attention';
+      button.disabled = pending || !online;
+    });
   }
 
   function renderShell() {
-    app.innerHTML = `<div class="shell"><aside class="sidebar"><a class="brand" href="/" aria-label="${h('Rosenthal Channukah home')}" dir="ltr">${brand}</a><div class="brand-sub">${h('GOOD TIMES. GREAT QUESTIONS.')}</div><div class="nav-label">${h('YOUR WORKSPACE')}</div><nav class="nav" aria-label="${h('Main navigation')}">${Object.entries(viewLabels).map(([key,label]) => `<button data-nav="${key}" title="${h(label)}" class="${view === key ? 'active' : ''}">${icon({studio:'studio',editor:'edit',results:'chart',setup:'settings'}[key])}<span>${h(label)}</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="sidebar-note"><span class="tiny-star" aria-hidden="true">&#10035;</span><p>${h('One room. A little friendly competition.')}</p><a href="/board" target="_blank" rel="noopener">${h('Make it a big-screen moment')} ${icon('arrow')}</a></div><div class="sidebar-foot"><span class="avatar">P</span><span>${h('Your host workspace')}<br><small style="color:#827e94">${h('Bring people together.')}</small></span></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb">${h('Workspace')} <span>/</span> <strong id="breadcrumb">${h(viewLabels[view])}</strong></div><div class="top-actions">${languageToggle()}<span id="connection" class="connection offline"><span class="status-dot"></span><span>${h('Connecting to server')}</span></span><a class="button secondary" href="/board" target="_blank" rel="noopener">${icon('external')} ${h('Open game board')}</a></div></header><div class="content" id="content"></div></main></div>`;
+    app.innerHTML = `<div class="shell"><aside class="sidebar"><a class="brand" href="/" aria-label="${h('Rosenthal Channukah home')}" dir="ltr">${brand}</a><div class="brand-sub">${h('GOOD TIMES. GREAT QUESTIONS.')}</div><div class="nav-label">${h('YOUR WORKSPACE')}</div><nav class="nav" aria-label="${h('Main navigation')}">${Object.entries(viewLabels).map(([key,label]) => `<button data-nav="${key}" title="${h(label)}" class="${view === key ? 'active' : ''}">${icon({studio:'studio',editor:'edit',results:'chart',setup:'settings'}[key])}<span>${h(label)}</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="sidebar-note"><span class="tiny-star" aria-hidden="true">&#10035;</span><p>${h('One room. A little friendly competition.')}</p><a href="/board" target="_blank" rel="noopener">${h('Make it a big-screen moment')} ${icon('arrow')}</a></div><div class="sidebar-foot"><span class="avatar">P</span><span>${h('Your host workspace')}<br><small style="color:#827e94">${h('Bring people together.')}</small></span></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb">${h('Workspace')} <span>/</span> <strong id="breadcrumb">${h(viewLabels[view])}</strong></div><div class="top-actions"><button type="button" class="button secondary small" id="unlock-phone" data-event-action="activate" disabled>${h('Unlock phone')}</button>${languageToggle()}<span id="connection" class="connection offline"><span class="status-dot"></span><span>${h('Connecting to server')}</span></span><a class="button secondary" href="/board" target="_blank" rel="noopener">${icon('external')} ${h('Open game board')}</a></div></header><div class="content" id="content"></div></main></div>`;
     renderView();
   }
 
@@ -363,10 +373,11 @@
     if (view === 'editor') renderEditor();
     if (view === 'results') renderResults();
     if (view === 'setup') renderSetup();
+    updateEventUI();
   }
 
   function renderStudio() {
-    $('#content').innerHTML = `<div class="page-heading"><div><h1>${h('Let the good times ring')}<span style="color:var(--orange)">.</span></h1><p>${h('Your quiz, your people. You have the controls.')}</p></div><div class="heading-actions"><span class="pill"><span class="status-dot"></span><span id="phase-pill"></span></span><button class="button secondary" data-action="lobby">${icon('plus')} ${h('New lobby')}</button></div></div><section class="studio-event" id="studio-event" hidden><div class="studio-event-icon">${icon('phone')}</div><div class="studio-event-copy"><div class="studio-event-title"><strong id="studio-event-phase"></strong><span id="studio-event-cutoff"></span></div><p id="studio-event-message"></p></div><div class="event-buttons"><button class="button secondary small" data-nav="setup">${h('Event setup')}</button><button class="button primary small" data-event-action="restore">${h('End event & restore')}</button></div></section><div class="editor-lock" id="phone-warning" role="status" hidden></div><div class="studio-grid"><section><div class="card"><div class="card-head"><div><h2>${h('The big picture')}</h2><p>${h('This is what your room will see.')}</p></div><span class="card-label">${h('BOARD PREVIEW')}</span></div><div class="preview-wrap"><div id="preview" class="preview"></div></div><div id="host-controls" class="host-controls"></div><p class="host-scoring-note">${h('Correct answers earn 500-1000 speed points, up to 500 streak points, plus an 800-point Menorah Bonus on the eighth consecutive correct answer.')}</p></div><div id="next-question"></div></section><aside><section class="card lobby-card"><div class="card-head"><div><h2>${h('Who is on the line?')}</h2><p id="player-caption"></p></div><span id="player-count" class="players-count">0</span></div><div id="player-list" class="player-list"></div><div id="join-card" class="join-card"></div></section><div class="tip">${icon('bulb')}<div><h3>${h('A little hosting tip')}</h3><p>${h('Open the game board on a second screen. Keep this space for your behind-the-scenes magic.')}</p></div></div></aside></div><section class="card animal-choices-card"><div class="animal-demo-controls"><label for="demo-animal-player">${h('Demo animal selection')}</label><select id="demo-animal-player" class="input"><option value="">${h('Choose a demo player explicitly')}</option></select></div><p id="demo-animal-help" class="help-text"></p><div id="host-animal-availability"></div></section><section class="card demo-panel" aria-label="${h('Demo keypad')}"><div class="demo-intro"><span class="demo-icon">${icon('phone')}</span><div><h3>${h('Take it for a test ring')}</h3><p>${h('Try the keypad. No phone needed.')}</p></div></div><form id="demo-join" class="demo-join"><label class="sr-only" for="demo-name">${h('Demo player name')}</label><input id="demo-name" class="input" dir="auto" placeholder="${h('Your player name')}" maxlength="40" required><button class="button secondary" id="demo-join-button" type="submit">${icon('plus')} ${h('Join demo')}</button></form><div class="demo-answer"><label class="sr-only" for="demo-select">${h('Answer as demo player')}</label><select id="demo-select" class="input demo-select"><option value="">${h('Choose a player')}</option></select><div class="keypad" dir="ltr">${[0,1,2,3].map(index => `<button data-demo-answer="${index}" class="answer-key answer-color-${index}" aria-label="${h('Answer {number}',{number:index+1})}" disabled>${index+1}</button>`).join('')}</div><button class="icon-button" data-demo-disconnect title="${h('Disconnect selected demo player')}" aria-label="${h('Disconnect selected demo player')}">${icon('close')}</button></div></section><div id="demo-status" class="help-text"></div>${footer()}`;
+    $('#content').innerHTML = `<div class="page-heading"><div><h1>${h('Let the good times ring')}<span style="color:var(--orange)">.</span></h1><p>${h('Your quiz, your people. You have the controls.')}</p></div><div class="heading-actions"><span class="pill"><span class="status-dot"></span><span id="phase-pill"></span></span><button class="button secondary" data-action="lobby">${icon('plus')} ${h('New lobby')}</button></div></div><section class="studio-event" id="studio-event" hidden><div class="studio-event-icon">${icon('phone')}</div><div class="studio-event-copy"><div class="studio-event-title"><strong id="studio-event-phase"></strong></div><p id="studio-event-message"></p></div><div class="event-buttons"><button class="button secondary small" data-nav="setup">${h('Event setup')}</button></div></section><div class="editor-lock" id="phone-warning" role="status" hidden></div><div class="studio-grid"><section><div class="card"><div class="card-head"><div><h2>${h('The big picture')}</h2><p>${h('This is what your room will see.')}</p></div><span class="card-label">${h('BOARD PREVIEW')}</span></div><div class="preview-wrap"><div id="preview" class="preview"></div></div><div id="host-controls" class="host-controls"></div><p class="host-scoring-note">${h('Correct answers earn 500-1000 speed points, up to 500 streak points, plus an 800-point Menorah Bonus on the eighth consecutive correct answer.')}</p></div><div id="next-question"></div></section><aside><section class="card lobby-card"><div class="card-head"><div><h2>${h('Who is on the line?')}</h2><p id="player-caption"></p></div><span id="player-count" class="players-count">0</span></div><div id="player-list" class="player-list"></div><div id="join-card" class="join-card"></div></section><div class="tip">${icon('bulb')}<div><h3>${h('A little hosting tip')}</h3><p>${h('Open the game board on a second screen. Keep this space for your behind-the-scenes magic.')}</p></div></div></aside></div><section class="card animal-choices-card"><div class="animal-demo-controls"><label for="demo-animal-player">${h('Demo animal selection')}</label><select id="demo-animal-player" class="input"><option value="">${h('Choose a demo player explicitly')}</option></select></div><p id="demo-animal-help" class="help-text"></p><div id="host-animal-availability"></div></section><section class="card demo-panel" aria-label="${h('Demo keypad')}"><div class="demo-intro"><span class="demo-icon">${icon('phone')}</span><div><h3>${h('Take it for a test ring')}</h3><p>${h('Try the keypad. No phone needed.')}</p></div></div><form id="demo-join" class="demo-join"><label class="sr-only" for="demo-name">${h('Demo player name')}</label><input id="demo-name" class="input" dir="auto" placeholder="${h('Your player name')}" maxlength="40" required><button class="button secondary" id="demo-join-button" type="submit">${icon('plus')} ${h('Join demo')}</button></form><div class="demo-answer"><label class="sr-only" for="demo-select">${h('Answer as demo player')}</label><select id="demo-select" class="input demo-select"><option value="">${h('Choose a player')}</option></select><div class="keypad" dir="ltr">${[0,1,2,3].map(index => `<button data-demo-answer="${index}" class="answer-key answer-color-${index}" aria-label="${h('Answer {number}',{number:index+1})}" disabled>${index+1}</button>`).join('')}</div><button class="icon-button" data-demo-disconnect title="${h('Disconnect selected demo player')}" aria-label="${h('Disconnect selected demo player')}">${icon('close')}</button></div></section><div id="demo-status" class="help-text"></div>${footer()}`;
     updateStudio();
   }
 
@@ -431,10 +442,119 @@
     const missing = draft.questions.some(item=>!item.textHe?.trim() || item.answersHe?.some(answer=>!answer.trim()));
     const bilingualField = (id,label,key,value,lang,area=false) => `<div class="field"><label class="field-label" for="${id}">${h(label)} <span lang="${lang}" dir="${lang === 'he' ? 'rtl' : 'ltr'}">${lang === 'he' ? h('Hebrew') : h('English')}</span></label>${area ? `<textarea id="${id}" class="input" lang="${lang}" dir="${lang === 'he' ? 'rtl' : 'ltr'}" data-q-field="${key}" maxlength="2000">${e(value)}</textarea>` : `<input id="${id}" class="input" lang="${lang}" dir="${lang === 'he' ? 'rtl' : 'ltr'}" data-quiz-field="${key}" value="${e(value)}" maxlength="120">`}</div>`;
     $('#content').innerHTML = `<div class="page-heading"><div><h1>${h('Good questions start here')}<span style="color:var(--purple)">.</span></h1><p>${h('Both languages. One shared game.')}</p></div><div class="heading-actions"><span id="save-status" class="unsaved">${h(dirty ? 'Unsaved changes' : 'All changes saved')}</span><button class="button primary" id="save-quiz" ${liveGame() || busy ? 'disabled' : ''}>${icon('save')} ${h('Save quiz')}</button></div></div><div class="editor-lock" id="editor-lock" ${liveGame() ? '' : 'hidden'}>${h('A game is in progress. Finish the game in Live studio before editing the quiz.')}</div>${missing ? `<div class="translation-notice" role="status">${h('Some legacy questions need Hebrew translations. Complete both languages before saving. The board shows a clear hint wherever a translation is missing.')}</div>` : ''}<div class="editor-layout"><section class="card"><div class="card-head"><h2>${h('Your questions')}</h2><span class="players-count">${draft.questions.length}</span></div><div class="question-list">${draft.questions.map((item,index)=>`<button class="question-item ${index === selectedQuestion ? 'selected' : ''}" data-question="${index}"><span>${String(index+1).padStart(2,'0')}</span><div><strong>${e((locale === 'he' ? item.textHe || item.text : item.text) || t('Untitled question'))}</strong><small>${h('{seconds} seconds',{seconds:item.seconds})} - ${h(item.image ? 'Image reveal' : 'Multiple choice')}</small></div></button>`).join('')}</div><button class="button secondary add-question" data-editor-action="add" ${liveGame() || busy ? 'disabled' : ''}>${icon('plus')} ${h('Add a question')}</button></section><section class="card"><fieldset id="editor-fields" ${liveGame() || busy ? 'disabled' : ''} style="border:0;padding:0;margin:0;min-width:0"><form id="editor-form" class="editor-form"><div class="bilingual-fields">${bilingualField('quiz-title','Quiz title - English','title',draft.title,'en')}${bilingualField('quiz-title-he','Quiz title - Hebrew','titleHe',draft.titleHe,'he')}</div>${q ? `<div class="form-section-head"><h2>${h('Question {number}',{number:selectedQuestion+1})}</h2><div class="inline-actions"><button type="button" class="icon-button" data-editor-action="up" title="${h('Move question up')}" aria-label="${h('Move question up')}" ${selectedQuestion === 0 ? 'disabled' : ''}>${icon('up')}</button><button type="button" class="icon-button" data-editor-action="down" title="${h('Move question down')}" aria-label="${h('Move question down')}" ${selectedQuestion === draft.questions.length-1 ? 'disabled' : ''}>${icon('down')}</button><button type="button" class="icon-button" data-editor-action="delete" title="${h('Delete question')}" aria-label="${h('Delete question')}" ${draft.questions.length === 1 ? 'disabled' : ''}>${icon('trash')}</button></div></div><div class="bilingual-fields">${bilingualField('question-text','Question - English','text',q.text,'en',true)}${bilingualField('question-text-he','Question - Hebrew','textHe',q.textHe,'he',true)}</div><div class="field"><div class="field-label">${h('Four possible answers')} <span>${h('One correct choice for both languages')}</span></div><div class="answer-fields paired-answer-fields">${q.answers.map((answer,index)=>`<div class="answer-field bilingual-answer-field"><span class="answer-key answer-color-${index}">${index+1}</span><div class="answer-language-inputs"><label for="answer-${index}" class="answer-language-label">${h('English')}</label><input id="answer-${index}" lang="en" dir="ltr" type="text" data-answer="${index}" value="${e(answer)}" maxlength="300" placeholder="${h('Answer {number} - English',{number:index+1})}" aria-label="${h('Answer {number} - English',{number:index+1})}"><label for="answer-he-${index}" class="answer-language-label">${h('Hebrew')}</label><input id="answer-he-${index}" lang="he" dir="rtl" type="text" data-answer-he="${index}" value="${e(q.answersHe[index])}" maxlength="300" placeholder="${h('Answer {number} - Hebrew',{number:index+1})}" aria-label="${h('Answer {number} - Hebrew',{number:index+1})}"></div><input type="radio" name="correct-answer" value="${index}" ${q.correctIndex === index ? 'checked' : ''} aria-label="${h('Answer {number} is correct in both languages',{number:index+1})}"></div>`).join('')}</div><p class="help-text">${h('Both translations stay visible together. Phone keys and web choices use the same numbers 1-4.')}</p></div><div class="form-row"><div class="field"><label class="field-label" for="question-seconds">${h('Time to think')}</label><select id="question-seconds" class="input" data-q-field="seconds">${[5,10,15,20,30,45,60,90,120,180,240,300,Number(q.seconds)].filter((value,index,all)=>all.indexOf(value) === index).sort((a,b)=>a-b).map(seconds=>`<option value="${seconds}" ${Number(q.seconds) === seconds ? 'selected' : ''}>${h('{seconds} seconds',{seconds})}</option>`).join('')}</select></div><div class="field"><div class="field-label">${h('Question type')}</div><div class="input" style="background:#f8f7f3;color:var(--muted)">${h('Multiple choice - 4 answers')}</div></div></div><div class="field" style="margin-bottom:0"><div class="field-label">${h('A picture worth guessing')} <span>${h('Optional')}</span></div><div class="image-editor">${imagePreview(q)}<div class="image-controls"><div><label for="question-zoom">${h('Starting zoom')} <output id="zoom-value">${q.zoom}x</output></label><input id="question-zoom" type="range" min="1" max="10" step="0.25" value="${q.zoom}" data-q-field="zoom"></div><div><label for="focus-x">${h('Focus - horizontal')} <output id="focus-x-value">${q.focusX}%</output></label><input id="focus-x" type="range" min="0" max="100" value="${q.focusX}" data-q-field="focusX"></div><div><label for="focus-y">${h('Focus - vertical')} <output id="focus-y-value">${q.focusY}%</output></label><input id="focus-y" type="range" min="0" max="100" value="${q.focusY}" data-q-field="focusY"></div><p class="help-text">${h('On the board, the image slowly zooms out as the clock runs down. Adjust the focus to choose what appears first.')}</p></div></div><input id="image-upload" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></div>` : `<p>${h('Add your first question to get started.')}</p>`}</form></fieldset></section></div>${footer()}`;
+    $('#editor-form').insertAdjacentHTML('afterbegin', `<div class="translation-notice"><button class="button secondary small" type="button" id="suggest-translations" ${translationBusy ? 'disabled' : ''}>${h(translationBusy ? 'Getting suggestions…' : 'Suggest missing translations')}</button><p class="help-text">${h('Sends only the text needed for missing translations to Google. Review before applying.')}</p></div>`);
+    $('#editor-form').insertAdjacentHTML('afterbegin', `<div class="translation-notice"><div class="inline-actions"><a href="/api/quiz/file" download class="button secondary small">${h('Download saved quiz file')}</a><button type="button" class="button secondary small" id="choose-quiz-file">${h('Import quiz file')}</button><input type="file" id="quiz-file" accept=".jsonl,application/x-ndjson" hidden></div><p class="help-text">${h('The quiz file includes saved questions, both languages, correct answers, and photos.')}</p></div>`);
     updateImagePreview();
   }
 
+  async function confirmPhonePIN() {
+    if (!state.paid?.configured) {
+      if (state.paid?.unlocked) return window.confirm(t('Connect the phone line until you close the program?'));
+      toast(t('Paid features are locked. Run Set-Paid-Password.bat to set the host password.'),true);
+      return false;
+    }
+    const dialog = document.createElement('dialog');
+    dialog.className = 'confirm-dialog';
+    dialog.setAttribute('aria-labelledby','paid-unlock-title');
+    dialog.innerHTML = `<form method="dialog"><h2 id="paid-unlock-title">${h('Unlock phone')}</h2><p>${h('Incoming calls will go to this quiz until you close the program.')}</p><div class="field"><label class="field-label" for="paid-password">${h('Host PIN')}</label><input class="input" id="paid-password" type="password" autocomplete="current-password" required maxlength="256" autofocus></div><p id="paid-password-error" role="alert"></p><div class="dialog-actions"><button class="button secondary" value="cancel" formnovalidate>${h('Cancel')}</button><button class="button primary" value="unlock">${h('Connect phone')}</button></div></form>`;
+    const password = dialog.querySelector('#paid-password');
+    const errorOutput = dialog.querySelector('#paid-password-error');
+    let sending = false;
+    dialog.addEventListener('cancel',event => { if (sending) event.preventDefault(); });
+    dialog.addEventListener('submit',async event => {
+      if (event.submitter?.value === 'cancel' && !sending) return;
+      event.preventDefault();
+      if (sending) return;
+      sending = true;
+      try {
+        state.paid = await api('/api/paid-access',{action:'unlock',password:password.value});
+        dialog.close('unlocked');
+      } catch (error) {
+        errorOutput.textContent = error.server ? serverText(error.message) : t('Could not reach the local server. Check the connection and try again.');
+        password.select();
+      } finally { sending = false; }
+    });
+    const closed = new Promise(resolve => dialog.addEventListener('close', () => { dialog.remove(); resolve(dialog.returnValue === 'unlocked'); }, {once:true}));
+    document.body.append(dialog);
+    dialog.showModal();
+    return closed;
+  }
+
+  async function suggestTranslations() {
+    if (translationBusy || busy || liveGame()) return;
+    const context = { draft, question: draft.questions[selectedQuestion] };
+    const pairs = [['quiz-title', 'quiz-title-he'], ['question-text', 'question-text-he'], ...Array.from({length:4}, (_,i) => [`answer-${i}`, `answer-he-${i}`])];
+    const fields = pairs.flatMap(ids => {
+      const [english, hebrew] = ids.map(id => document.getElementById(id));
+      if (!english || !hebrew || Boolean(english.value.trim()) === Boolean(hebrew.value.trim())) return [];
+      const [source, target] = english.value.trim() ? [english, hebrew] : [hebrew, english];
+      return [{ sourceId:source.id, targetId:target.id, source:source.lang, target:target.lang, text:source.value.trim(), max:target.maxLength, label:target.getAttribute('aria-label') ?? target.labels[0].textContent.trim() }];
+    });
+    if (!fields.length) { toast(t('Write one language first, then ask for suggestions for any blank translations.')); return; }
+    const current = () => view === 'editor' && !liveGame() && !busy && draft === context.draft && draft.questions[selectedQuestion] === context.question;
+    const stillBlank = field => document.getElementById(field.sourceId)?.value.trim() === field.text && document.getElementById(field.targetId)?.value.trim() === '';
+    if (state?.paid?.unlocked === false) { toast(t('Translation suggestions are locked. You can enter translations manually.'),true); return; }
+    if (!current()) return;
+    translationBusy = true;
+    const button = $('#suggest-translations');
+    button.disabled = true;
+    button.textContent = t('Getting suggestions…');
+    try {
+      const {suggestions} = await api('/api/quiz/translate', {items:fields.map(({source,text}) => ({source,text}))}, 'POST', 18000);
+      if (!current()) return;
+      const rows = fields.map((field,index) => ({...field, suggestion:suggestions[index]})).filter(stillBlank);
+      if (!rows.length) return;
+      const dialog = document.createElement('dialog');
+      dialog.className = 'confirm-dialog';
+      dialog.setAttribute('aria-labelledby','translation-review-title');
+      dialog.innerHTML = `<form method="dialog"><h2 id="translation-review-title">${h('Review translation suggestions')}</h2>${rows.map((row,index) => `<div class="field"><label class="field-label" for="suggestion-${index}">${e(row.label)}</label><textarea class="input" id="suggestion-${index}" lang="${row.target}" dir="${row.target === 'he' ? 'rtl' : 'ltr'}" maxlength="${row.max}" rows="2">${e(row.suggestion)}</textarea></div>`).join('')}<p id="translation-review-error" role="alert"></p><div class="dialog-actions"><button class="button secondary" value="cancel">${h('Cancel')}</button><button class="button primary" value="apply">${h('Apply suggestions')}</button></div></form>`;
+      dialog.addEventListener('close', () => dialog.remove(), {once:true});
+      dialog.addEventListener('submit', event => {
+        if (event.submitter?.value !== 'apply' || !current()) return;
+        const editable = rows.map((row,index) => ({row, input:dialog.querySelector(`#suggestion-${index}`)})).filter(({row}) => stillBlank(row));
+        if (editable.some(({row,input}) => input.value.trim().length > row.max)) {
+          event.preventDefault();
+          dialog.querySelector('#translation-review-error').textContent = t('Shorten the translation to fit the field before applying it.');
+          return;
+        }
+        for (const {row,input} of editable) {
+          const value = input.value.trim();
+          if (!value) continue;
+          const target = document.getElementById(row.targetId);
+          target.value = value;
+          target.dispatchEvent(new Event('input', {bubbles:true}));
+        }
+      });
+      document.body.append(dialog);
+      dialog.showModal();
+    } catch (error) { if (current()) toastError(error); }
+    finally {
+      translationBusy = false;
+      const activeButton = $('#suggest-translations');
+      if (activeButton) { activeButton.disabled = false; activeButton.textContent = t('Suggest missing translations'); }
+    }
+  }
+
   function markDirty() { dirty = true; if ($('#save-status')) $('#save-status').textContent = t('Unsaved changes'); }
+
+  async function importQuizFile(file) {
+    if (!file || busy || liveGame()) return;
+    if (!window.confirm(t('Import this file and replace the quiz and any unsaved edits?'))) return;
+    busy = true;
+    $('#editor-fields').disabled = true;
+    $('#save-quiz').disabled = true;
+    try {
+      const response = await fetch('/api/quiz/file',{method:'POST',headers:{'Content-Type':'application/x-ndjson'},body:file});
+      const result = await response.json();
+      if (!response.ok) { const error = new Error(result.error); error.server = true; throw error; }
+      draft = cloneQuiz(result.quiz);
+      state.quiz = cloneQuiz(result.quiz);
+      selectedQuestion = 0;
+      dirty = false;
+      toast(t('Quiz file imported.'));
+    } catch (error) { toastError(error); }
+    finally { busy = false; if (view === 'editor') renderEditor(); }
+  }
 
   function imagePreview(q) {
     if (!q.image) return `<div id="image-preview" class="image-drop">${icon('image')}<p>${h('Add a little visual mystery')}</p><small>${h('PNG, JPG, WebP or GIF - up to 8 MB')}</small><button type="button" class="button secondary small" data-editor-action="upload">${icon('plus')} ${h('Choose an image')}</button></div>`;
@@ -463,7 +583,7 @@
   }
 
   function renderSetup() {
-    $('#content').innerHTML = `<div class="page-heading"><div><h1>${h('A good time is on the line')}<span style="color:var(--orange)">.</span></h1><p>${h('Ordinary phones. Extraordinary competition.')}</p></div><button class="button secondary" data-nav="studio">${h('Back to the studio')} ${icon('arrow')}</button></div>${animalSettingsCard()}${shareCard()}${eventCard()}<div class="setup-grid"><section class="card setup-card"><span class="eyebrow">01 - ${h('YOUR CONNECTION')}</span><h2>${h('Phone play, at a glance')}</h2><p>${h('Rosenthal Channukah uses Telnyx Call Control to welcome your guests and receive their touch-tone answers.')}</p>${[['Telnyx credentials','credentials'],['Signed webhook verification','webhook'],['Phone number','phone'],['Lobby access code','code'],['Phone command failures','failures'],['Browser demo','demo']].map(([label,id])=>`<div class="setup-status"><span>${h(label)}</span><strong id="setup-${id}"></strong></div>`).join('')}<p class="help-text" style="margin-top:18px">${h('Configured means the local settings are present. Make a real test call after activation to verify the number, public tunnel and webhook together before hosting.')}</p></section><section class="card setup-card"><span class="eyebrow">02 - ${h('MAKE THE CONNECTION')}</span><h2>${h('Set up your temporary event')}</h2><p>${h('Temporary event mode saves the original number assignment, routes calls here only after activation, and restores the assignment when the event ends. The other application settings stay unchanged.')}</p><ol><li>${h('Prepare the dedicated Telnyx Call Control application and temporary event configuration.')}</li><li>${h('Add credentials and event settings to the local .env file using the project README.')}</li><li>${h('Start the HTTPS tunnel and enter its base URL above.')}</li><li>${h('Choose a cutoff and explicitly activate when ready. Then open a lobby and place a test call.')}</li></ol><p>${h('Keep Rosenthal Channukah and the tunnel running until restoration is confirmed. The README also covers direct phone setup.')}</p><div class="tip" style="display:flex;margin-top:25px">${icon('bulb')}<div><h3>${h('No number yet? No problem.')}</h3><p>${h('The demo keypad in Live studio lets you try a complete game before connecting phones.')}</p></div></div></section><section class="card setup-card"><span class="eyebrow">03 - ${h('HOW GUESTS PLAY')}</span><h2>${h('Call or scan. Settle in. Take a guess.')}</h2><p>${h('Phone guests stay on the line between questions. Web guests keep their game page open.')} <span id="setup-guest-code"></span>${h('Choose 1, 2, 3 or 4. The first valid answer is final. Correct, quicker answers and streaks earn more points.')}</p></section><section class="card setup-card"><span class="eyebrow">04 - ${h('KEEP IT LOCAL')}</span><h2>${h('Your host workspace stays here')}</h2><p>${h('Your host controls, editor, uploads and results stay on this computer. The public participant link exposes only the player game and signed phone webhook. Use the board on a second screen connected to this computer.')}</p></section></div>${footer()}`;
+    $('#content').innerHTML = `<div class="page-heading"><div><h1>${h('A good time is on the line')}<span style="color:var(--orange)">.</span></h1><p>${h('Ordinary phones. Extraordinary competition.')}</p></div><button class="button secondary" data-nav="studio">${h('Back to the studio')} ${icon('arrow')}</button></div>${animalSettingsCard()}${shareCard()}${eventCard()}<div class="setup-grid"><section class="card setup-card"><span class="eyebrow">01 - ${h('YOUR CONNECTION')}</span><h2>${h('Phone play, at a glance')}</h2><p>${h('Rosenthal Channukah uses Telnyx Call Control to welcome your guests and receive their touch-tone answers.')}</p>${[['Telnyx credentials','credentials'],['Signed webhook verification','webhook'],['Phone number','phone'],['Lobby access code','code'],['Phone command failures','failures'],['Browser demo','demo']].map(([label,id])=>`<div class="setup-status"><span>${h(label)}</span><strong id="setup-${id}"></strong></div>`).join('')}<p class="help-text" style="margin-top:18px">${h('Configured means the local settings are present. Make a real test call after activation to verify the number, public tunnel and webhook together before hosting.')}</p></section><section class="card setup-card"><span class="eyebrow">02 - ${h('MAKE THE CONNECTION')}</span><h2>${h('Set up your temporary event')}</h2><p>${h('The phone button routes calls to the quiz. Closing the program restores the original number assignment.')}</p><ol><li>${h('Prepare the dedicated Telnyx Call Control application and temporary event configuration.')}</li><li>${h('Add credentials and event settings to the local .env file using the project README.')}</li><li>${h('Start the quiz with its Cloudflare tunnel.')}</li><li>${h('Open a lobby and select Unlock phone at the top of the website.')}</li></ol><p>${h('To shut down the quiz and restore the original phone routing, press Ctrl+C in the launcher window.')}</p><div class="tip" style="display:flex;margin-top:25px">${icon('bulb')}<div><h3>${h('No number yet? No problem.')}</h3><p>${h('The demo keypad in Live studio lets you try a complete game before connecting phones.')}</p></div></div></section><section class="card setup-card"><span class="eyebrow">03 - ${h('HOW GUESTS PLAY')}</span><h2>${h('Call or scan. Settle in. Take a guess.')}</h2><p>${h('Phone guests stay on the line between questions. Web guests keep their game page open.')} <span id="setup-guest-code"></span>${h('Choose 1, 2, 3 or 4. The first valid answer is final. Correct, quicker answers and streaks earn more points.')}</p></section><section class="card setup-card"><span class="eyebrow">04 - ${h('KEEP IT LOCAL')}</span><h2>${h('Your host workspace stays here')}</h2><p>${h('Your host controls, editor, uploads and results stay on this computer. The public participant link exposes only the player game and signed phone webhook. Use the board on a second screen connected to this computer.')}</p></section></div>${footer()}`;
     updateSetup();
   }
 
@@ -479,20 +599,22 @@
     updateEventUI(); updateShareUI(); updateAnimalSettings();
   }
 
-  function boardJoinFooter() { const settings=state.settings;return `<footer class="board-join">${shareJoinHTML(true)}<div class="board-phone-join"><div class="board-join-main"><div class="board-phone-icon">${icon('phone')}</div><div><span class="eyebrow">${h('JOIN BY PHONE')}</span><div class="board-number">${settings.phoneNumber ? isolate(settings.phoneNumber,'ltr') : h('Setup needed')}</div></div></div><p>${settings.joinCode ? h('Enter {code}# to join.',{code:settings.joinCode})+' ' : ''}${h(settings.phoneNumber ? 'Stay on the line between questions. Answer with the 1, 2, 3, 4 keys on your phone.' : 'Your host can connect a phone number in Setup. Demo players can join from the host keypad.')}</p></div></footer>`; }
+  function boardJoinFooter() { const settings=state.settings;return `<footer class="board-join${phoneJoinVisible()?'':' web-only'}">${shareJoinHTML(true)}<div class="board-phone-join"><div class="board-join-main"><div class="board-phone-icon">${icon('phone')}</div><div><span class="eyebrow">${h('JOIN BY PHONE')}</span><div class="board-number">${settings.phoneNumber ? isolate(settings.phoneNumber,'ltr') : h('Setup needed')}</div></div></div><p>${settings.joinCode ? h('Enter {code}# to join.',{code:settings.joinCode})+' ' : ''}${h(settings.phoneNumber ? 'Stay on the line between questions. Answer with the 1, 2, 3, 4 keys on your phone.' : 'Your host can connect a phone number in Setup. Demo players can join from the host keypad.')}</p></div></footer>`; }
 
   function renderBoard() {
     document.body.classList.add('board-mode');
     if (!state) { app.innerHTML = `<div class="board-shell"><header class="board-top"><div class="brand" dir="ltr">${brand}</div>${languageToggle()}</header><div class="board-main board-empty"><h2>${h('Getting the party ready')}.</h2><p id="loading-message">${h('Connecting to your local game server...')}</p></div></div>`; return; }
     const {game,quiz,settings}=state;
-    const key=JSON.stringify({locale,share:state.share,animalChoices:['idle','lobby'].includes(game.phase)?state.animalChoices:null,phase:game.phase,id:game.id,index:game.questionIndex,quiz,players:['reveal','lobby','idle','leaderboard','finished'].includes(game.phase) ? game.players.map(p=>({id:p.id,name:p.name,answered:p.answered,score:p.score,streak:p.streak,connected:p.connected,avatar:p.avatar,reaction:p.reaction,festivalBonus:p.festivalBonus,animalPending:p.animalPending,animalChoiceEndsAt:p.animalChoiceEndsAt})) : null,counts:game.phase === 'reveal' ? game.answerCounts : null,number:settings.phoneNumber,code:settings.joinCode});
+    const key=JSON.stringify({locale,share:state.share,animalChoices:['idle','lobby'].includes(game.phase)?state.animalChoices:null,phase:game.phase,id:game.id,index:game.questionIndex,quiz,players:['reveal','lobby','idle','leaderboard','finished'].includes(game.phase) ? game.players.map(p=>({id:p.id,name:p.name,answered:p.answered,score:p.score,streak:p.streak,connected:p.connected,avatar:p.avatar,reaction:p.reaction,festivalBonus:p.festivalBonus,animalPending:p.animalPending,animalChoiceEndsAt:p.animalChoiceEndsAt})) : null,counts:game.phase === 'reveal' ? game.answerCounts : null,phone:phoneJoinVisible(),number:settings.phoneNumber,code:settings.joinCode});
     if (key !== boardKey) {
       boardKey=key; const q=question(); let body='';
       if (['idle','lobby'].includes(game.phase)) body=`<div class="board-lobby"><div class="lobby-context"><h1>${paired(quiz.title,quiz.titleHe,false)}</h1><span class="lobby-status">${h(phaseLabels[game.phase])}</span></div>${lobbyJoinCard()}<section class="board-animal-availability">${animalAvailability(true)}</section><section class="board-lobby-roster" aria-label="${h('Joined players')}"><div class="lobby-roster-heading"><h2>${h('Together for Channukah')}</h2><p>${h('{count} joined',{count:game.players.length})}</p></div><div class="board-players">${game.players.slice(0,30).map(player=>`<span class="board-player-chip"><span class="lobby-character">${playerCharacter(player,'idle')}</span>${isolate(player.name)}${animalStatusHTML(player,true)}</span>`).join('')||`<p class="lobby-empty">${h('A place for everyone. Join above to get started.')}</p>`}</div></section></div>`;
       else if (['question','reveal'].includes(game.phase) && q) body=`<div class="board-question-head"><div class="board-q-meta">${h('QUESTION {number} / {total}',{number:game.questionIndex+1,total:quiz.questions.length})}</div>${game.phase === 'question' ? '<div class="board-timer" data-countdown></div>' : `<span class="board-reveal-label">${icon('check')} ${h('THE ANSWER IS IN')}</span>`}</div><h1 class="board-question">${paired(q.text,q.textHe)}</h1>${q.image ? `<div class="board-image-frame question-image-frame"><img src="${e(q.image)}" alt="${h('Quiz question image')}" id="board-image" style="transform-origin:${q.focusX}% ${q.focusY}%;transform:scale(${game.phase === 'question' ? q.zoom : 1})"></div>` : ''}<div class="board-answer-grid">${q.answers.map((answer,index)=>`<div class="board-answer answer-color-${index} ${game.phase === 'reveal' ? q.correctIndex === index ? 'right-answer' : 'wrong-answer' : ''}">${game.phase === 'reveal' ? `<span class="answer-bar" style="width:${game.players.length ? Math.min(100,game.answerCounts[index]/game.players.length*100) : 0}%"></span>` : ''}<span class="answer-digit">${index+1}</span><span class="answer-text">${paired(answer,q.answersHe?.[index])}</span>${game.phase === 'reveal' ? `<span class="answer-tally">${q.correctIndex === index ? '&#10003; - ' : '&#10005; - '}${h('{count} answers',{count:game.answerCounts[index]||0})}</span>` : ''}</div>`).join('')}</div>${game.phase==='reveal'?answerCandlePopups():''}${game.phase === 'question' ? '<div class="board-progress"><div data-time-progress></div></div>' : ''}<div class="board-question-footer"><span>${h(game.phase === 'question' ? 'Choose 1, 2, 3 or 4 on the website or phone.' : 'Fast thinking. Friendly competition.')}</span><span id="board-answer-count"></span></div>`;
       else if (game.phase === 'leaderboard') { const rivalry=leaderboardRivalry();body=`<div class="board-leader-heading ${rivalry?'has-rivalry':''}"><span class="eyebrow">${h('A LITTLE HEALTHY COMPETITION')}</span><h1>${h('The leaderboard')}<span style="color:var(--lime)">.</span></h1><p>${h('{played} of {total} questions played. Anything can happen.',{played:game.questionIndex+1,total:quiz.questions.length})}</p><p class="scoring-note">${h('Correct answers earn 500-1000 speed points, up to 500 streak points, plus an 800-point Menorah Bonus on the eighth consecutive correct answer.')}</p>${rivalry}</div><div class="board-leaders">${sortedPlayers().slice(0,7).map((player,index)=>`<div class="board-leader" style="animation-delay:${index*60}ms"><span class="rank">${String(index+1).padStart(2,'0')}</span><span class="leader-character">${playerCharacter(player)}</span><span class="name">${isolate(player.name)} ${streakBadge(player.streak,player)}${reactionFor(player)!=='idle'?`<span class="reaction-caption reaction-caption-${reactionFor(player)}">${e(reactionText(reactionFor(player)))}</span>`:''}${festivalBonusHTML(player)}</span><span class="score">${number(player.score)} <small>${h('PTS')}</small></span></div>`).join('')||`<p class="board-empty">${h('The first players will appear here.')}</p>`}</div>`; }
       else { const players=sortedPlayers(); body=`<div class="board-leader-heading"><span class="eyebrow">${h('THE GUESSES. THE GLORY. THE GOOD TIMES.')}</span><h1>${h('A round of applause')}<span style="color:var(--lime)">!</span></h1><p>${h('Thanks for playing.')}</p><div class="board-finished-title">${paired(quiz.title,quiz.titleHe,false)}</div></div>${players.length ? `<div class="podium">${[1,0,2].filter(index=>players[index]).map(index=>`<div class="podium-item ${index === 0 ? 'first' : index === 2 ? 'third' : 'second'}" style="animation-delay:${index*100}ms">${podiumCharacter(players[index],index)}<div class="podium-name">${isolate(players[index].name)}</div><div class="podium-score">${h('{score} points',{score:number(players[index].score)})}</div>${festivalBonusHTML(players[index])}<div class="podium-block">${index+1}</div></div>`).join('')}</div><p class="board-summary">${h('{players} players. One great time together.',{players:players.length})}</p>` : `<p class="board-empty">${h('The next round has your name on it.')}</p>`}`; }
-      app.innerHTML=`<div class="board-shell"><div id="board-offline" class="board-connection-error" hidden>${h('Connection interrupted. Reconnecting to your local game server...')}</div><header class="board-top"><div class="brand" dir="ltr">${brand}</div><div class="board-top-right">${languageToggle()}<span class="board-status"><span class="status-dot"></span><span>${h(phaseLabels[game.phase])}</span></span><button class="icon-button" data-fullscreen title="${h('Toggle full screen')}" aria-label="${h('Toggle full screen')}">${icon('full')}</button></div></header><main class="board-main ${['idle','lobby'].includes(game.phase)?'board-main-lobby':''}">${body}</main>${['idle','lobby'].includes(game.phase)?'':boardJoinFooter()}</div>`;
+      const boardAction = game.phase === 'lobby' ? ['start','Start game','play'] : ['idle','finished'].includes(game.phase) ? ['lobby','New lobby','plus'] : null;
+      const boardButton = boardAction ? `<button type="button" class="button lime small board-start" data-action="${boardAction[0]}" ${busy ? 'disabled' : ''}>${icon(boardAction[2])} ${h(boardAction[1])}</button>` : '';
+      app.innerHTML=`<div class="board-shell"><div id="board-offline" class="board-connection-error" hidden>${h('Connection interrupted. Reconnecting to your local game server...')}</div><header class="board-top"><div class="brand" dir="ltr">${brand}</div><div class="board-top-right">${boardButton}${languageToggle()}<span class="board-status"><span class="status-dot"></span><span>${h(phaseLabels[game.phase])}</span></span><button class="icon-button" data-fullscreen title="${h('Toggle full screen')}" aria-label="${h('Toggle full screen')}">${icon('full')}</button></div></header><main class="board-main ${['idle','lobby'].includes(game.phase)?'board-main-lobby':''}">${body}</main>${['idle','lobby'].includes(game.phase)?'':boardJoinFooter()}</div>`;
     }
     if ($('#board-answer-count')) $('#board-answer-count').textContent=t('{answered} / {total} answered',{answered:game.answeredCount,total:game.players.length});
     if ($('#board-offline')) $('#board-offline').hidden=online;
@@ -548,7 +670,11 @@
       pollBusy = false;
       const connection = $('#connection');
       if (connection) { connection.classList.toggle('offline', !online); $('span:last-child', connection).textContent = t(online ? 'Local server connected' : 'Reconnecting to server'); }
-      if (!isBoard && state && ['studio','setup'].includes(view)) { updateEventUI(); if(view === 'setup') { updateShareUI(); updateAnimalSettings(); } else updateAnimalUI(); }
+      if (!isBoard && state) {
+        updateEventUI();
+        if (view === 'setup') { updateShareUI(); updateAnimalSettings(); }
+        else if (view === 'studio') updateAnimalUI();
+      }
     }
   }
 
@@ -568,14 +694,12 @@
     if (eventBusy || eventUnconfirmed || !online || !event.managed || ['activating','restoring'].includes(event.phase)) return;
     let payload = {action};
     if (action === 'activate') {
-      if (!['disabled','restored'].includes(event.phase)) return;
-      try {
-        payload = {action,publicUrl:httpsOrigin(eventForm.publicUrl),endsAt:cutoffISO(eventForm.endsLocal)};
-      } catch (error) { toastError(error); return; }
-      if (!window.confirm(t('Activate this phone line until {time}? Incoming calls will temporarily go to this game. End event restores the saved original number assignment.',{time:formatCutoff(payload.endsAt)}))) return;
+      if (!event.originConfigured || !['disabled','restored'].includes(event.phase)) return;
+      if (!await confirmPhonePIN()) return;
+      payload = {action,untilClose:true};
     } else if (action === 'restore') {
-      if (!['active','attention'].includes(event.phase)) return;
-      if (!window.confirm(t('End the phone event and restore the original number assignment? New incoming calls will return to the original application. This is separate from ending a quiz.'))) return;
+      if (event.phase !== 'attention') return;
+      if (!window.confirm(t('Restore the original phone routing?'))) return;
     } else return;
     eventBusy = true;
     eventMutationVersion++;
@@ -587,7 +711,7 @@
       toast(t(action === 'activate' ? 'Activation requested. Watch the event status for confirmation.' : 'Restoration requested. Keep Rosenthal Channukah running until it is confirmed.'));
       await refresh();
     } catch (error) { eventMutationVersion++; eventUnconfirmed = true; toastError(error); await refresh(); }
-    finally { eventBusy = false; if (['studio','setup'].includes(view)) updateEventUI(); }
+    finally { eventBusy = false; updateEventUI(); }
   }
 
   async function gameAction(action) {
@@ -602,13 +726,18 @@
     }
     if (action === 'finish' && state.game.phase !== 'leaderboard' && !window.confirm(t('Finish this game now? The current results will be saved.'))) return;
     busy = true;
-    if (view === 'studio') updateStudio();
+    if (isBoard) { const button = $('.board-start'); if (button) button.disabled = true; }
+    else if (view === 'studio') updateStudio();
     try {
       if (dirty && action === 'lobby') toast(t('Starting with the saved quiz. Your unsaved draft is still in the editor.'));
       await api('/api/game', {action,...(joinCode !== undefined ? {joinCode} : {})});
       await refresh();
     } catch (error) { toastError(error); }
-    finally { busy = false; if (view === 'studio') updateStudio(); }
+    finally {
+      busy = false;
+      if (isBoard) { const button = $('.board-start'); if (button) button.disabled = !online; }
+      else if (view === 'studio') updateStudio();
+    }
   }
 
   async function saveQuiz() {
@@ -687,6 +816,8 @@
     if (questionButton) { if (!busy) { selectedQuestion = Number(questionButton.dataset.question); renderEditor(); } return; }
     const editAction = event.target.closest('[data-editor-action]');
     if (editAction) { editorAction(editAction.dataset.editorAction); return; }
+    if (event.target.closest('#suggest-translations')) { await suggestTranslations(); return; }
+    if (event.target.closest('#choose-quiz-file')) { $('#quiz-file').click(); return; }
     if (event.target.closest('#save-quiz')) { saveQuiz(); return; }
     const rename = event.target.closest('[data-rename]');
     if (rename) { beginRename(rename.dataset.rename); return; }
@@ -711,7 +842,6 @@
     const node = event.target;
     if(node.id === 'animal-choice-seconds') { animalSettingsForm.value=node.value; animalSettingsForm.touched=true; }
     if (node.dataset.shareField) { shareForm.publicUrl=node.value; shareForm.touched=true; }
-    if (node.dataset.eventField) { eventForm[node.dataset.eventField] = node.value; if (node.dataset.eventField === 'endsLocal') eventForm.cutoffTouched = true; }
     if (node.dataset.quizField) { draft[node.dataset.quizField] = node.value; markDirty(); }
     if (node.dataset.qField) {
       const key = node.dataset.qField;
@@ -729,6 +859,7 @@
     if (node.name === 'correct-answer') { draft.questions[selectedQuestion].correctIndex = Number(node.value); markDirty(); }
   });
   document.addEventListener('change', event => {
+    if (event.target.id === 'quiz-file') { const file = event.target.files[0]; event.target.value = ''; importQuizFile(file); }
     if(event.target.id === 'demo-animal-player') { demoAnimalPlayer=event.target.value; updateAnimalUI(); }
     if (event.target.id === 'image-upload') uploadImage(event.target.files[0]);
     if (event.target.id === 'demo-select') { rememberDemo(event.target.value); updateDemo(); }
@@ -736,7 +867,6 @@
   document.addEventListener('submit', async event => {
     if(event.target.id === 'animal-settings-form') { event.preventDefault(); saveAnimalSettings(); return; }
     if (event.target.id === 'share-form') { event.preventDefault(); saveShare(); return; }
-    if (event.target.id === 'event-form') { event.preventDefault(); eventAction('activate'); return; }
     if (event.target.id === 'editor-form') { event.preventDefault(); return; }
     if (event.target.id !== 'demo-join') return;
     event.preventDefault();
