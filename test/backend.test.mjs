@@ -267,12 +267,20 @@ test('M3 durable event dedup survives restart and queued commands do not replay'
   assert.equal(store.data.commands.length, 1);
   assert.equal(store.data.commands[0].status, 'interrupted');
 });
-test('M3 mock command failure is visible, bounded, and never automatically retried', async t => {
+test('M3 mock command failure is retried at most twice, then visible and bounded', async t => {
   let attempts = 0;
   const f = phoneFixture(t, { timeoutMs: 20, fetchImpl: async (_url, { signal }) => { attempts++; await new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(new Error('abort')), { once: true }); }); } });
   f.event('call.initiated', { direction: 'incoming', from: '+12025550123' });
-  await f.telnyx.drain(); await f.telnyx.drain();
-  assert.equal(attempts, 1); assert.equal(f.telnyx.status(true).commandFailures, 1);
+  await f.telnyx.drain(); await f.telnyx.drain(); assert.equal(attempts, 1); assert.equal(f.telnyx.status(true).commandFailures, 0);
+  for (let i = 0; i < 4; i++) { f.add(1000); await f.telnyx.drain(); }
+  assert.equal(attempts, 3); assert.equal(f.telnyx.status(true).commandFailures, 1);
+});
+test('M3 a 4xx provider rejection is not retried', async t => {
+  let attempts = 0;
+  const f = phoneFixture(t, { fetchImpl: async () => { attempts++; return { ok: false, status: 422 }; } });
+  f.event('call.initiated', { direction: 'incoming', from: '+12025550123' });
+  for (let i = 0; i < 3; i++) { f.add(1000); await f.telnyx.drain(); }
+  assert.equal(attempts, 1);
 });
 
 async function httpFixture(t, options = {}) {

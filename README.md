@@ -130,6 +130,7 @@ After a power or network failure, restart the app to reconcile any saved phone r
 - Reaching **8 correct answers in a row** earns an additional **800-point Chanukah bonus** and a full-menorah celebration. It is awarded once per continuous streak; another bonus requires a reset followed by a new run of eight.
 - Wrong or missing answers reset the streak. A question closes at its deadline or when the host reveals it early; scores are applied once.
 - The final podium celebrates first, second and third place with their original cartoon animal mascots and gold, silver and bronze medals. Characters also react to fast correct answers and broken streaks, with animated fire for active streaks. Reduced-motion settings are respected.
+- Many callers can play at once (up to 24 players in total). The app sends up to 16 phone commands in parallel and retries a command twice if Telnyx is briefly busy. A key pressed before the question prompt reaches a phone still counts; keys from an earlier question never do.
 - Phone networks add variable delay, so speed scoring is approximate. Longer question timers are more forgiving.
 
 ## Choosing an animal
