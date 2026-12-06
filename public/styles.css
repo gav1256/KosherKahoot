@@ -1163,3 +1163,9 @@ body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),lin
 .board-top-right .button.small { white-space: nowrap; }
 .bilingual-answer-field .icon-button { flex: none; }
 .editor-tools { padding: 12px 16px; } .editor-tools .inline-actions { flex-wrap: wrap; gap: 8px; }
+
+/* Hebrew leads: never smaller than English, and English sits a little smaller underneath. */
+.bilingual > .lang-he, .bilingual > [lang="he"] { font-size: 1em !important; }
+.bilingual > .lang-en, .bilingual > [lang="en"] { font-size: .82em !important; }
+.animal-choice-name[lang="he"] { font-size: 1.1em; }
+.animal-choice-name[lang="en"] { font-size: .9em; }
