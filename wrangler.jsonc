@@ -1,4 +1,4 @@
-// Cloudflare deployment of the Rosenthal Channukah quiz.
+// Cloudflare deployment of the party quiz platform (accounts, guest games, shared phone line).
 // Deploy: npx wrangler deploy   (secrets: see CLOUD.md)
 {
   "name": "kosherkahoot",
@@ -8,16 +8,18 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/games", "/admin", "/admin/", "/login", "/g/*", "/api/*", "/uploads/*", "/play-image/*"]
+    "run_worker_first": ["/", "/home", "/games", "/games/", "/plans", "/plans/", "/admin", "/admin/", "/login", "/j/*", "/pay/*", "/g/*", "/api/*", "/uploads/*", "/play-image/*"]
   },
   "durable_objects": {
     "bindings": [
       { "name": "ROOM", "class_name": "GameRoom" },
-      { "name": "HUB", "class_name": "Hub" }
+      { "name": "HUB", "class_name": "Hub" },
+      { "name": "PHONE", "class_name": "PhoneLine" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Hub"] }
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Hub"] },
+    { "tag": "v2", "new_sqlite_classes": ["PhoneLine"] }
   ],
   "vars": {
     "ADMIN_PASSWORD": "1212",

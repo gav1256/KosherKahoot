@@ -7,14 +7,15 @@ import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx } from '../lib/telnyx.mjs';
-import { Event } from '../lib/event.mjs';
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending } from '../lib/animals.mjs';
 import { createTranslator } from '../lib/translation.mjs';
 import { CloudStore, freshData } from './store.mjs';
 import { qrSvgFor, json, readJson, errorResponse, imageTypes, storeImage } from './common.mjs';
+import { makeZip, readZip } from './zip.mjs';
 
 const quizFormat = 'rosenthal-channukah-quiz';
+const safeName = text => String(text || 'quiz').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'quiz';
 
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
@@ -25,11 +26,13 @@ export class GameRoom extends DurableObject {
   }
 
   get cloud() { return this.store.data?.cloud ?? {}; }
-  get isPhoneGame() { return this.cloud.slug === (this.env.PHONE_GAME || 'rosenthal'); }
+  // Phone call-in comes with the game's plan (set by the Hub). Games from before
+  // plans existed: only the first phone game.
+  get isPhoneGame() { return this.cloud.phone ?? this.cloud.slug === (this.env.PHONE_GAME || 'rosenthal'); }
+  hub() { return this.env.HUB.get(this.env.HUB.idFromName('hub')); }
 
   boot() {
-    const env = this.env, phone = this.isPhoneGame, origin = this.cloud.origin;
-    const phoneEnv = phone ? { ...env, TELNYX_WEBHOOK_ORIGIN: env.TELNYX_WEBHOOK_ORIGIN || origin } : {};
+    const env = this.env, phone = this.isPhoneGame;
     this.game = new Game(this.store, { recover: false });
     this.web = new WebPlayers(this.store, this.game, {});
     const baseLimit = this.web.limit.bind(this.web);
@@ -37,13 +40,13 @@ export class GameRoom extends DurableObject {
     this.web.limit = (...args) => { if (!this.pushing) baseLimit(...args); };
     this.web.share = () => {
       const url = `${this.cloud.origin}/g/${this.cloud.slug}/join`;
-      return { url, configured: true, qrUrl: '/api/share/qr' };
+      return { url, configured: true, qrUrl: '/api/share/qr', code: this.cloud.code ?? '', site: this.cloud.origin };
     };
     this.web.setShare = () => { throw new AppError('The join link is set automatically online.', 409); };
     this.phoneNumber = phone ? env.TELNYX_PHONE_NUMBER ?? '' : '';
-    this.event = new Event(this.store, { env: phoneEnv, trustSaved: true, timeoutMs: 10000, adoptGameAssignment: true, onDisable: id => { this.telnyx.endManagedCalls(id); this.background(); } });
-    this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, event: this.event });
-    void this.event.ready.catch(() => {});
+    // One shared number for every game: the phone line (cloud/phone.mjs) answers,
+    // asks for the game code and hands the call over here. No per-game routing.
+    this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, timeoutMs: 10000 });
     const google = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
     // Online: Google Translate when a credential is set, otherwise Cloudflare Workers AI.
     this.translate = env.GOOGLE_TRANSLATION_CREDENTIALS || !env.AI ? google : async input => {
@@ -59,7 +62,7 @@ export class GameRoom extends DurableObject {
     this.demoEnabled = env.DEMO_MODE !== 'false';
   }
 
-  advance() { this.event.tick(); this.game.tick(); this.telnyx.announce(); }
+  advance() { this.game.tick(); this.telnyx.announce(); }
   background() {
     void this.telnyx.drain().catch(() => {}).finally(() => this.schedule());
   }
@@ -69,8 +72,6 @@ export class GameRoom extends DurableObject {
     const d = this.store.data, g = d.game, now = Date.now(), times = [];
     if (g.phase === 'question') times.push(g.endsAt);
     if (g.phase !== 'lobby') for (const p of g.players) if (animalPending(p)) times.push(p.animalChoiceEndsAt);
-    const e = d.event;
-    if (e?.owned && !e.untilClose && ['active', 'activating', 'attention'].includes(e.phase)) times.push(Date.parse(e.endsAt));
     for (const c of d.commands) if (c.status === 'queued') times.push(c.retryAt ?? now);
     for (const c of Object.values(d.calls)) if (c.capacity && c.state === 'answered') times.push(c.capacityEndsAt);
     const valid = times.filter(Number.isFinite);
@@ -92,7 +93,7 @@ export class GameRoom extends DurableObject {
 
   // ----- live screens over websockets -----
   hostState(view) {
-    const state = { ...this.game.state({ phoneNumber: this.phoneNumber }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe } };
+    const state = { ...this.game.state({ phoneNumber: this.phoneNumber }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', owner: this.cloud.owner } };
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }
@@ -144,6 +145,12 @@ export class GameRoom extends DurableObject {
     const admin = request.headers.get('x-kk-admin') === '1';
     try {
       if (path === '/internal/init' && method === 'POST') return json(201, this.init(await request.json()));
+      if (path === '/internal/destroy' && method === 'POST') {
+        for (const ws of this.ctx.getWebSockets()) try { ws.close(1000, 'deleted'); } catch { /* gone */ }
+        await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll();
+        this.store = new CloudStore(this.ctx.storage.kv);
+        return json(200, { ok: true });
+      }
       requireThat(this.store.data, 'This game does not exist.', 404);
       const origin = request.headers.get('x-kk-origin');
       if (origin && origin !== this.cloud.origin && !/^http:\/\/(localhost|127\.)/.test(origin)) this.store.transact(d => { d.cloud.origin = origin; });
@@ -155,6 +162,13 @@ export class GameRoom extends DurableObject {
       if (path === '/internal/edit-question' && method === 'POST') { const { id, question } = await request.json(); return json(200, this.editQuestion(id, question)); }
       if (path === '/internal/add-question' && method === 'POST') return json(200, this.addQuestion(await request.json()));
       if (path === '/internal/update' && method === 'POST') return json(200, this.updateInfo(await request.json()));
+      if (path === '/internal/entitlement' && method === 'POST') return json(200, this.applyPlan(await request.json()));
+      if (path === '/internal/phone-adopt' && method === 'POST') {
+        requireThat(this.isPhoneGame, 'This game has no phone line.', 409);
+        const result = this.telnyx.adopt(await request.json());
+        this.advance(); this.background(); this.push(); this.schedule();
+        return json(200, result);
+      }
 
       if (path === '/api/ws') {
         requireThat(request.headers.get('upgrade') === 'websocket', 'Expected a websocket.', 426);
@@ -229,15 +243,19 @@ export class GameRoom extends DurableObject {
     if (method === 'POST' && path === '/api/share') return json(200, { share: this.web.share() });
     if (method === 'POST' && path === '/api/settings') return json(200, { settings: game.configureAnimalSeconds((await readJson(request, 4096)).animalChoiceSeconds) });
     if (method === 'GET' && path === '/api/share/qr') return new Response(qrSvgFor(this.web.share().url), { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' } });
-    if (method === 'POST' && path === '/api/event') {
-      requireThat(this.isPhoneGame, 'The phone line belongs to another game.', 409);
+    if (method === 'POST' && path === '/api/event') throw new AppError('The phone line is shared by all games now. It is switched on the admin page.', 409);
+    if (method === 'POST' && path === '/api/game') {
       const input = await readJson(request);
-      requireThat(['activate', 'restore'].includes(input.action), 'Unknown event action.');
-      const status = input.action === 'activate' ? this.event.activate(input) : this.event.restore();
-      void this.event.running?.finally(() => { this.push(); this.schedule(); });
-      return json(202, { event: status });
+      if (input.action === 'lobby') {
+        requireThat(['idle', 'finished'].includes(store.data.game.phase), 'Finish this game before opening a new lobby.', 409);
+        // Each lobby gets a fresh random join code (for the website and the phone line),
+        // and the game's current plan decides how many can join.
+        const response = await this.hub().fetch(`https://hub/games/${this.cloud.slug}/lobby`, { method: 'POST' });
+        requireThat(response.ok, 'Could not make a join code. Please try again.', 502);
+        this.applyPlan(await response.json());
+      }
+      game.action(input.action, input.action === 'lobby' ? '' : input.joinCode); this.advance(); return json(200, { ok: true });
     }
-    if (method === 'POST' && path === '/api/game') { const input = await readJson(request); game.action(input.action, input.joinCode); this.advance(); return json(200, { ok: true }); }
     if (method === 'POST' && path === '/api/player') { const input = await readJson(request); game.rename(input.id, input.name); return json(200, { ok: true }); }
     if (method === 'POST' && path.startsWith('/api/demo/')) {
       requireThat(this.demoEnabled, 'Demo players are disabled.', 403);
@@ -255,9 +273,24 @@ export class GameRoom extends DurableObject {
   init(input) {
     requireThat(!this.store.data, 'This game already exists.', 409);
     const data = freshData({ quiz: input.quiz, history: input.history });
-    data.cloud = { slug: input.slug, title: input.title, titleHe: input.titleHe ?? '', origin: input.origin ?? '' };
+    data.cloud = { slug: input.slug, title: input.title, titleHe: input.titleHe ?? '', origin: input.origin ?? '', phone: false };
     this.store.create(data);
     this.boot();
+    return this.summary();
+  }
+  applyPlan(input) {
+    const wasPhone = this.isPhoneGame;
+    this.store.transact(d => {
+      if (typeof input.code === 'string') d.cloud.code = input.code;
+      if (typeof input.phone === 'boolean') d.cloud.phone = input.phone;
+      if (typeof input.themeChoice === 'string') d.cloud.themeChoice = input.themeChoice;
+      if (['hanukkah', 'animals'].includes(input.theme)) d.settings.theme = input.theme;
+      if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(150, input.players));
+      // Already-open lobbies take the new player limit at once (never below who is in).
+      if (d.game.phase === 'lobby' && Number.isInteger(input.players)) d.game.characterCount = Math.max(d.game.players.length, d.settings.characterCount, Math.max(-1, ...d.game.players.map(p => p.avatar ?? -1)) + 1);
+    });
+    if (wasPhone !== this.isPhoneGame) this.boot();
+    this.push();
     return this.summary();
   }
   updateInfo(input) {
@@ -339,34 +372,48 @@ export class GameRoom extends DurableObject {
     return { questionCount: quiz.questions.length };
   }
 
-  // ----- quiz backup file (same format as the Windows version) -----
+  // ----- quiz files: a zip with quiz.json and the pictures -----
+  // (The older one-file .jsonl backups from the Windows version still open.)
   async exportQuiz() {
-    const quiz = this.store.data.quiz, hub = this.env.HUB.get(this.env.HUB.idFromName('hub'));
+    const quiz = this.store.data.quiz, hub = this.hub();
     const names = [...new Set(quiz.questions.flatMap(q => q.image ? [q.image.slice('/uploads/'.length)] : []))];
-    let out = `${JSON.stringify({ format: quizFormat, version: 1, quiz })}\n`;
+    const files = [{ name: 'quiz.json', data: new TextEncoder().encode(JSON.stringify({ format: 'partyline-quiz', version: 2, quiz }, null, 1)) }];
     for (const name of names) {
       const response = await hub.fetch(`https://hub/images/${name}`);
       requireThat(response.ok, 'A quiz photo is missing or unreadable.', 409);
-      out += `${JSON.stringify({ name, data: Buffer.from(await response.arrayBuffer()).toString('base64') })}\n`;
+      files.push({ name: `pictures/${name}`, data: new Uint8Array(await response.arrayBuffer()) });
     }
-    return new Response(out, { headers: { 'Content-Type': 'application/x-ndjson', 'Content-Disposition': 'attachment; filename="Rosenthal-Channukah-Quiz.jsonl"' } });
+    const file = `${safeName(quiz.titleHe || quiz.title)}.zip`;
+    return new Response(makeZip(files), { headers: { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="quiz.zip"; filename*=UTF-8''${encodeURIComponent(file)}` } });
   }
   async importQuiz(request) {
-    requireThat(request.headers.get('content-type') === 'application/x-ndjson', 'Choose a Rosenthal Channukah quiz file.');
-    const text = await request.text();
-    requireThat(text.length <= 40 * 1024 * 1024, 'The quiz file is too large.', 413);
-    const rows = text.split('\n').filter(row => row.trim()).map(row => { try { return JSON.parse(row); } catch { throw new AppError('This file is not a valid Rosenthal Channukah quiz.'); } });
-    requireThat(rows[0]?.format === quizFormat && rows[0].version === 1, 'This file is not a valid Rosenthal Channukah quiz.');
-    const quiz = validateQuiz(rows[0].quiz);
-    const expected = new Set(quiz.questions.flatMap(q => q.image ? [q.image.slice('/uploads/'.length)] : []));
-    const photos = new Map();
-    for (const row of rows.slice(1)) {
-      requireThat(expected.has(row?.name) && !photos.has(row.name), 'The quiz file has an unexpected or duplicate photo.');
-      const type = imageTypes[row.name.split('.').pop()];
-      photos.set(row.name, (await storeImage(this.env, { type, data: row.data })).url);
+    const raw = new Uint8Array(await request.arrayBuffer());
+    requireThat(raw.length <= 40 * 1024 * 1024, 'The quiz file is too large.', 413);
+    const bad = 'This file is not a quiz file from this site.';
+    let quiz, pictures = new Map();
+    if (raw[0] === 0x50 && raw[1] === 0x4b) {
+      let files;
+      try { files = await readZip(raw); } catch (error) { throw new AppError(`${bad} (${error.message})`); }
+      const main = files.get('quiz.json');
+      requireThat(main, bad);
+      let head; try { head = JSON.parse(new TextDecoder().decode(main)); } catch { throw new AppError(bad); }
+      requireThat(['partyline-quiz', quizFormat].includes(head?.format), bad);
+      quiz = validateQuiz(head.quiz);
+      for (const [name, data] of files) if (name.startsWith('pictures/')) pictures.set(name.slice('pictures/'.length), Buffer.from(data).toString('base64'));
+    } else {
+      const rows = new TextDecoder().decode(raw).split('\n').filter(row => row.trim()).map(row => { try { return JSON.parse(row); } catch { throw new AppError(bad); } });
+      requireThat(rows[0]?.format === quizFormat && rows[0].version === 1, bad);
+      quiz = validateQuiz(rows[0].quiz);
+      for (const row of rows.slice(1)) { requireThat(typeof row?.name === 'string' && !pictures.has(row.name), 'The quiz file has a duplicate photo.'); pictures.set(row.name, row.data); }
     }
-    requireThat(photos.size === expected.size, 'The quiz file is incomplete.');
-    for (const q of quiz.questions) if (q.image) q.image = photos.get(q.image.slice('/uploads/'.length));
+    const expected = new Set(quiz.questions.flatMap(q => q.image ? [q.image.slice('/uploads/'.length)] : []));
+    const stored = new Map();
+    for (const name of expected) {
+      requireThat(pictures.has(name), 'The quiz file is missing a photo.');
+      const type = imageTypes[name.split('.').pop()];
+      stored.set(name, (await storeImage(this.env, { type, data: pictures.get(name) })).url);
+    }
+    for (const q of quiz.questions) if (q.image) q.image = stored.get(q.image.slice('/uploads/'.length));
     return this.game.saveQuiz(quiz);
   }
 }

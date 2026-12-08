@@ -1,55 +1,73 @@
-// Cloudflare entry point: pages, host sign-in, and routing to the games.
-//   /                      choose your game (list of games)
-//   /admin                 submissions waiting for approval (password)
-//   /g/<game>/             host controls (password)
-//   /g/<game>/board        projector board (password)
+// Cloudflare entry point: pages, sign-in, payments and routing to the games.
+//   /                      home: enter a game code, play as a guest, sign in, your games
+//   /j/<code>              join link with a game code
+//   /login                 sign in, create an account, or the site password
+//   /games                 your games (make, rename, delete, buy a pass)
+//   /plans                 prices: membership and one-time game passes
+//   /admin                 questions people sent (owners); accounts, prices, phone line (site admin)
+//   /g/<game>/             host controls (owner, guest who made it, or site admin)
+//   /g/<game>/board        projector board (same people)
 //   /g/<game>/join         players on their phones
 //   /g/<game>/submit       send a question for this game
-//   /api/telnyx            phone calls (signed Telnyx webhooks)
+//   /api/telnyx            the shared phone number (signed Telnyx webhooks)
 import { AppError, requireThat } from '../lib/store.mjs';
 import { json, readJson, errorResponse, storeImage } from './common.mjs';
+import { signValue, readSigned, readCookie, cookie, sameText } from './auth.mjs';
+import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
 export { GameRoom } from './room.mjs';
 export { Hub } from './hub.mjs';
+export { PhoneLine } from './phone.mjs';
 
-const COOKIE = 'kk_admin';
-const SESSION_SECONDS = 30 * 24 * 3600;
+const ADMIN = 'kk_admin', USER = 'kk_user', GUEST = 'kk_guest';
+const SESSION_SECONDS = 30 * 24 * 3600, GUEST_SECONDS = 2 * 24 * 3600;
 let cachedSecret;
 
 const hubOf = env => env.HUB.get(env.HUB.idFromName('hub'));
 const roomOf = (env, slug) => env.ROOM.get(env.ROOM.idFromName(slug));
+const phoneOf = env => env.PHONE.get(env.PHONE.idFromName('line'));
+function hub(env, path, who, init = {}) {
+  const headers = new Headers(init.headers);
+  headers.set('x-kk-who', JSON.stringify(who ?? {}));
+  if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  return hubOf(env).fetch(`https://hub${path}`, { ...init, headers });
+}
 
 async function secret(env) {
   if (env.SESSION_SECRET) return env.SESSION_SECRET;
   if (!cachedSecret) cachedSecret = (await (await hubOf(env).fetch('https://hub/secret')).json()).secret;
   return cachedSecret;
 }
-async function hmac(env, text) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(await secret(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))).toString('base64url');
-}
-async function isAdmin(request, env) {
+async function adminCookieOk(request, env) {
   // Maintenance access for Claude (a long random Worker secret, MAINT_KEY), sent as a header.
   const key = request.headers.get('x-maint-key');
-  if (env.MAINT_KEY && key) {
-    const a = new TextEncoder().encode(key), b = new TextEncoder().encode(env.MAINT_KEY);
-    return a.length === b.length && crypto.subtle.timingSafeEqual(a, b);
-  }
-  const value = request.headers.get('cookie')?.split(';').map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-  const [expires, signature] = value?.split('.') ?? [];
+  if (env.MAINT_KEY && key) return sameText(key, env.MAINT_KEY);
+  // The site-password cookie: <expires>.<signature> (kept as it was before accounts).
+  const [expires, signature] = readCookie(request, ADMIN)?.split('.') ?? [];
   if (!/^\d{10,13}$/.test(expires ?? '') || Number(expires) < Date.now() || !signature) return false;
-  const expected = await hmac(env, `admin.${expires}`);
-  return expected.length === signature.length && crypto.subtle.timingSafeEqual(new TextEncoder().encode(expected), new TextEncoder().encode(signature));
+  const { hmac } = await import('./auth.mjs');
+  return sameText(await hmac(await secret(env), `admin.${expires}`), signature);
 }
-function cookie(value, maxAge, secure) {
-  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+// Who is asking: { admin, uid, guest } (any of them can be missing).
+async function whoIs(request, env) {
+  const s = await secret(env);
+  const who = {};
+  if (await adminCookieOk(request, env)) who.admin = true;
+  const uid = await readSigned(s, 'user', readCookie(request, USER));
+  if (uid) {
+    const response = await hub(env, `/users/${uid}`);
+    if (response.ok) { const { user } = await response.json(); who.uid = uid; who.email = user.email; if (user.isAdmin) who.admin = true; }
+  }
+  const guest = await readSigned(s, 'guest', readCookie(request, GUEST));
+  if (guest) who.guest = guest;
+  return who;
 }
-function secureHeaders(response, { page = false } = {}) {
+function secureHeaders(response) {
+  if (response.status === 101) return response;
   const r = new Response(response.body, response);
-  if (r.status === 101) return response;
   r.headers.set('X-Content-Type-Options', 'nosniff');
   r.headers.set('Referrer-Policy', 'no-referrer');
   if (!r.headers.has('Cache-Control')) r.headers.set('Cache-Control', 'no-store');
-  if (page || (r.headers.get('content-type') ?? '').startsWith('text/html')) {
+  if ((r.headers.get('content-type') ?? '').startsWith('text/html')) {
     r.headers.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   }
   return r;
@@ -58,76 +76,173 @@ function asset(request, env, file) {
   const url = new URL(request.url); url.pathname = `/${file}`; url.search = '';
   return env.ASSETS.fetch(new Request(url, { headers: request.headers }));
 }
-function redirect(location) { return new Response(null, { status: 302, headers: { Location: location } }); }
-async function gameExists(env, slug) { return (await hubOf(env).fetch(`https://hub/games/${slug}`)).ok; }
+function redirect(location, headers = {}) { return new Response(null, { status: 302, headers: { Location: location, ...headers } }); }
+const isSecure = url => url.protocol === 'https:';
 
 async function handle(request, env) {
   const url = new URL(request.url), path = url.pathname, method = request.method, origin = url.origin;
   const ip = request.headers.get('cf-connecting-ip') || 'local';
-  // Cookie-signed host actions must come from our own pages.
+  // Cookie-signed actions must come from our own pages.
   if (!['GET', 'HEAD'].includes(method) && path !== '/api/telnyx') {
     const from = request.headers.get('origin');
     requireThat(!from || from === origin, 'Origin is not allowed.', 403);
     requireThat(!['cross-site', 'same-site'].includes(request.headers.get('sec-fetch-site')), 'Cross-site requests are not allowed.', 403);
   }
+  if (path === '/api/telnyx' && method === 'POST') {
+    // Every call reaches the shared phone line first; it routes by game code.
+    return phoneOf(env).fetch(new Request('https://phone/telnyx', { method: 'POST', headers: request.headers, body: request.body }));
+  }
   await hubOf(env).fetch('https://hub/ensure-default', { method: 'POST', body: JSON.stringify({ origin }) });
+  let match;
 
-  if (path === '/' || path === '/games') return asset(request, env, 'games.html');
+  // ----- pages -----
+  if (path === '/' || path === '/home') return asset(request, env, 'home.html');
+  if (path === '/games' || path === '/games/') return asset(request, env, 'games.html');
+  if (path === '/plans' || path === '/plans/') return asset(request, env, 'plans.html');
+  if (path === '/login') return asset(request, env, 'login.html');
   if (path === '/admin' || path === '/admin/') {
-    if (!(await isAdmin(request, env))) return redirect(`/login?next=${encodeURIComponent('/admin')}`);
+    const who = await whoIs(request, env);
+    if (!who.admin && !who.uid && !who.guest) return redirect(`/login?next=${encodeURIComponent('/admin')}`);
     return asset(request, env, 'admin.html');
   }
-  if (path === '/login') return asset(request, env, 'login.html');
+  if ((match = /^\/j\/(\d{4,8})\/?$/.exec(path))) {
+    const response = await hub(env, `/codes/${match[1]}`);
+    if (!response.ok) return redirect(`/?code=${match[1]}&missing=1`);
+    return redirect(`/g/${(await response.json()).slug}/join`);
+  }
+  if (path === '/pay/return' && method === 'GET') {
+    // Back from PayPal: take the money, then give what was bought.
+    const orderId = url.searchParams.get('order') ?? '';
+    requireThat(/^[a-f0-9-]{36}$/.test(orderId), 'Unknown order.', 404);
+    const who = await whoIs(request, env);
+    const { order } = await (await hub(env, `/orders/${orderId}`)).json();
+    requireThat(order && order.user_id === who.uid, 'Sign in with the account that paid, then open this page again.', 403);
+    if (order.status !== 'paid') {
+      requireThat(order.provider_id, 'This order was not sent to PayPal.', 409);
+      const result = await captureOrder(env, order.provider_id);
+      if (!result.paid || result.customId !== orderId) return redirect('/plans?paid=0');
+      const marked = await hub(env, `/orders/${orderId}/paid`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, providerId: order.provider_id }) });
+      if (!marked.ok) return redirect('/plans?paid=0');
+    }
+    return redirect(order.kind === 'pass' ? `/games?paid=${encodeURIComponent(order.slug)}` : '/games?paid=member');
+  }
+  if (path === '/pay/cancel') return redirect('/plans?paid=0');
 
+  // ----- sign-in -----
   if (path === '/api/login' && method === 'POST') {
+    // The site password (admin).
     const input = await readJson(request, 2048);
     const response = await hubOf(env).fetch('https://hub/login', { method: 'POST', body: JSON.stringify({ password: input.password, ip }) });
     if (!response.ok) return response;
     const expires = Date.now() + SESSION_SECONDS * 1000;
-    return json(200, { ok: true }, { 'Set-Cookie': cookie(`${expires}.${await hmac(env, `admin.${expires}`)}`, SESSION_SECONDS, url.protocol === 'https:') });
+    const { hmac } = await import('./auth.mjs');
+    return json(200, { ok: true }, { 'Set-Cookie': cookie(ADMIN, `${expires}.${await hmac(await secret(env), `admin.${expires}`)}`, SESSION_SECONDS, isSecure(url)) });
   }
-  if (path === '/api/logout' && method === 'POST') return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
-  if (path === '/api/admin/telnyx-check' && method === 'GET') {
-    // Diagnostics: what Telnyx answers for the configured number and game application (no secrets returned).
-    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
-    const get = async resource => { try { const r = await fetch(`https://api.telnyx.com/v2/${resource}`, { headers: { Authorization: `Bearer ${env.TELNYX_API_KEY}` } }); const body = await r.json().catch(() => ({})); return { status: r.status, errors: body.errors, data: body.data && { phone_number: body.data.phone_number, connection_id: body.data.connection_id, application_name: body.data.application_name, webhook_event_url: body.data.webhook_event_url, webhook_api_version: body.data.webhook_api_version, active: body.data.active } }; } catch (error) { return { error: String(error) }; } };
-    return json(200, { number: await get(`phone_numbers/${encodeURIComponent(env.TELNYX_PHONE_NUMBER_ID)}`), app: await get(`call_control_applications/${encodeURIComponent(env.TELNYX_GAME_CONNECTION_ID)}`), restoreId: env.TELNYX_RESTORE_CONNECTION_ID, gameId: env.TELNYX_GAME_CONNECTION_ID, phone: env.TELNYX_PHONE_NUMBER });
-  }
-  if (path === '/api/me') return json(200, { admin: await isAdmin(request, env) });
-  if (path === '/api/games' && method === 'GET') {
-    const { games } = await (await hubOf(env).fetch('https://hub/games')).json();
-    const admin = await isAdmin(request, env);
-    return json(200, { admin, games: games.map(g => ({ slug: g.slug, title: g.title, titleHe: g.titleHe, questionCount: g.questionCount, phase: g.phase, players: g.players, gamesPlayed: g.gamesPlayed, phone: g.phone, ...(admin ? { pending: g.pending, samples: g.samples } : {}) })) });
-  }
-  if (path === '/api/admin/games' && method === 'POST') {
-    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
+  if ((path === '/api/account/signup' || path === '/api/account/signin') && method === 'POST') {
     const input = await readJson(request, 4096);
-    return hubOf(env).fetch('https://hub/games', { method: 'POST', body: JSON.stringify({ slug: input.slug, title: input.title, titleHe: input.titleHe, origin }) });
+    const response = await hub(env, path.endsWith('signup') ? '/users/signup' : '/users/signin', {}, { method: 'POST', body: JSON.stringify({ email: input.email, password: input.password, name: input.name, ip }) });
+    if (!response.ok) return response;
+    const { user } = await response.json();
+    const value = await signValue(await secret(env), 'user', user.id, SESSION_SECONDS);
+    return json(200, { ok: true, user: { email: user.email, name: user.name } }, { 'Set-Cookie': cookie(USER, value, SESSION_SECONDS, isSecure(url)) });
   }
-  let match;
-  if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
-    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
-    return hubOf(env).fetch(`https://hub/games/${match[1]}/remove-samples`, { method: 'POST' });
+  if (path === '/api/logout' && method === 'POST') {
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    for (const name of [ADMIN, USER]) headers.append('Set-Cookie', cookie(name, '', 0, isSecure(url)));
+    return new Response(JSON.stringify({ ok: true }), { headers });
   }
-  if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
-    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
-    return hubOf(env).fetch(`https://hub/games/${match[1]}`, { method: 'PATCH', body: JSON.stringify(await readJson(request, 4096)) });
+  if (path === '/api/me') {
+    const who = await whoIs(request, env);
+    let user = null;
+    if (who.uid) user = (await (await hub(env, `/users/${who.uid}`)).json()).user;
+    return json(200, { admin: Boolean(who.admin), guest: who.guest ?? null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, payments: paypalReady(env) ? paypalMode(env) : null });
   }
-  if (path === '/api/admin/submissions' && method === 'GET') {
-    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
-    return hubOf(env).fetch(`https://hub/submissions${url.search}`);
+  if (path === '/api/guest' && method === 'POST') {
+    // Play without an account: a temporary game that lasts a day.
+    const input = await readJson(request, 2048);
+    const response = await hub(env, '/games', {}, { method: 'POST', body: JSON.stringify({ title: String(input.title ?? '').trim() || 'Guest game', titleHe: String(input.titleHe ?? '').trim() || 'משחק אורח', origin, ip }) });
+    if (!response.ok) return response;
+    const { slug } = await response.json();
+    return json(201, { slug }, { 'Set-Cookie': cookie(GUEST, await signValue(await secret(env), 'guest', slug, GUEST_SECONDS), GUEST_SECONDS, isSecure(url)) });
   }
-  if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update|unapprove)$/.exec(path)) && method === 'POST') {
-    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
-    const body = request.headers.get('content-type')?.startsWith('application/json') ? await readJson(request, 64 * 1024) : {};
-    return hubOf(env).fetch(`https://hub/submissions/${match[1]}/${match[2]}`, { method: 'POST', body: JSON.stringify(body) });
+  if ((match = /^\/api\/code\/(\d{4,8})$/.exec(path)) && method === 'GET') {
+    const response = await hub(env, `/codes/${match[1]}`);
+    if (!response.ok) return response;
+    return json(200, { slug: (await response.json()).slug });
   }
+
+  // ----- games -----
+  if (path === '/api/games' && method === 'GET') {
+    const who = await whoIs(request, env);
+    const { games } = await (await hub(env, '/games', who)).json();
+    return json(200, { admin: Boolean(who.admin), signedIn: Boolean(who.uid), games });
+  }
+  if (path === '/api/games' && method === 'POST') {
+    const who = await whoIs(request, env);
+    requireThat(who.uid || who.admin, 'Sign in first.', 401);
+    const input = await readJson(request, 4096);
+    return hub(env, '/games', who, { method: 'POST', body: JSON.stringify({ title: input.title, titleHe: input.titleHe, theme: input.theme, origin }) });
+  }
+  if ((match = /^\/api\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') return hub(env, `/games/${match[1]}`);
+  if ((match = /^\/api\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
+    return hub(env, `/games/${match[1]}`, await whoIs(request, env), { method: 'PATCH', body: JSON.stringify(await readJson(request, 4096)) });
+  }
+  if ((match = /^\/api\/games\/([a-z0-9-]+)\/delete$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/delete`, await whoIs(request, env), { method: 'POST' });
+
+  // ----- prices and paying -----
+  if (path === '/api/pricing' && method === 'GET') return hub(env, '/pricing');
+  if (path === '/api/buy' && method === 'POST') {
+    const who = await whoIs(request, env);
+    requireThat(who.uid, 'Make an account or sign in first.', 401);
+    requireThat(paypalReady(env), 'Payments are not set up yet. Ask the site admin.', 503);
+    const input = await readJson(request, 2048);
+    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId }) });
+    if (!created.ok) return created;
+    const order = await created.json();
+    const pay = await createOrder(env, { orderId: order.id, amount: order.amount, currency: order.currency, description: order.description, returnUrl: `${origin}/pay/return?order=${order.id}`, cancelUrl: `${origin}/pay/cancel?order=${order.id}` });
+    await hub(env, `/orders/${order.id}/provider`, who, { method: 'POST', body: JSON.stringify({ providerId: pay.paypalId }) });
+    return json(200, { url: pay.approveUrl });
+  }
+
+  // ----- site admin -----
+  if (path.startsWith('/api/admin/')) {
+    const who = await whoIs(request, env);
+    if (path === '/api/admin/submissions' && method === 'GET') { requireThat(who.admin || who.uid || who.guest, 'Sign in first.', 401); return hub(env, `/submissions${url.search}`, who); }
+    if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update|unapprove)$/.exec(path)) && method === 'POST') {
+      const body = request.headers.get('content-type')?.startsWith('application/json') ? await readJson(request, 64 * 1024) : {};
+      return hub(env, `/submissions/${match[1]}/${match[2]}`, who, { method: 'POST', body: JSON.stringify(body) });
+    }
+    if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/remove-samples`, who, { method: 'POST' });
+    requireThat(who.admin, 'Sign in with the site password first.', 401);
+    if (path === '/api/admin/games' && method === 'POST') {
+      const input = await readJson(request, 4096);
+      return hub(env, '/games', { admin: true }, { method: 'POST', body: JSON.stringify({ slug: input.slug, title: input.title, titleHe: input.titleHe, origin }) });
+    }
+    if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') return hub(env, `/games/${match[1]}`, who, { method: 'PATCH', body: JSON.stringify(await readJson(request, 4096)) });
+    if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/pass$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/pass`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if (path === '/api/admin/users' && method === 'GET') return hub(env, '/users', who);
+    if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if (path === '/api/admin/pricing' && method === 'PUT') return hub(env, '/pricing', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
+    if (path === '/api/admin/orders' && method === 'GET') return hub(env, '/orders', who);
+    if (path === '/api/admin/phone-line' && method === 'GET') return phoneOf(env).fetch(`https://phone/line?origin=${encodeURIComponent(origin)}`);
+    if (path === '/api/admin/phone-line' && method === 'POST') {
+      const input = await readJson(request, 1024);
+      requireThat(['online', 'pc'].includes(input.target), 'Choose online or pc.');
+      return phoneOf(env).fetch('https://phone/line', { method: 'POST', body: JSON.stringify({ target: input.target, origin }) });
+    }
+    if (path === '/api/admin/telnyx-check' && method === 'GET') {
+      const get = async resource => { try { const r = await fetch(`https://api.telnyx.com/v2/${resource}`, { headers: { Authorization: `Bearer ${env.TELNYX_API_KEY}` } }); const body = await r.json().catch(() => ({})); return { status: r.status, errors: body.errors, data: body.data && { phone_number: body.data.phone_number, connection_id: body.data.connection_id, application_name: body.data.application_name, webhook_event_url: body.data.webhook_event_url, webhook_api_version: body.data.webhook_api_version, active: body.data.active } }; } catch (error) { return { error: String(error) }; } };
+      return json(200, { number: await get(`phone_numbers/${encodeURIComponent(env.TELNYX_PHONE_NUMBER_ID)}`), app: await get(`call_control_applications/${encodeURIComponent(env.TELNYX_GAME_CONNECTION_ID)}`), restoreId: env.TELNYX_RESTORE_CONNECTION_ID, gameId: env.TELNYX_GAME_CONNECTION_ID, phone: env.TELNYX_PHONE_NUMBER });
+    }
+    throw new AppError('Route not found.', 404);
+  }
+
+  // ----- question submissions and pictures -----
   if ((match = /^\/api\/submit\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
     const input = await readJson(request, 32 * 1024);
     return hubOf(env).fetch(`https://hub/submit/${match[1]}`, { method: 'POST', body: JSON.stringify({ input, ip }) });
   }
   if ((match = /^\/api\/submit\/([a-z0-9-]+)\/image$/.exec(path)) && method === 'POST') {
-    // Pictures for submitted questions: anyone with the link, limited per hour.
     const check = await hubOf(env).fetch(`https://hub/submit-image-ok/${match[1]}`, { method: 'POST', body: JSON.stringify({ ip }) });
     if (!check.ok) return check;
     return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024)));
@@ -135,32 +250,32 @@ async function handle(request, env) {
   if ((match = /^\/(?:uploads|play-image)\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path)) && method === 'GET') {
     return hubOf(env).fetch(`https://hub/images/${match[1]}`);
   }
-  if (path === '/api/telnyx' && method === 'POST') {
-    const forward = new Request('https://room/api/telnyx', { method: 'POST', headers: request.headers, body: request.body });
-    return roomOf(env, env.PHONE_GAME || 'rosenthal').fetch(forward);
-  }
 
+  // ----- one game -----
   if ((match = /^\/g\/([a-z0-9-]+)(\/.*)?$/.exec(path))) {
     const slug = match[1], rest = match[2] ?? '';
     if (!rest) return redirect(`/g/${slug}/`);
-    const admin = await isAdmin(request, env);
+    const who = await whoIs(request, env);
+    const access = await hub(env, `/games/${slug}/access`, who);
     if (!rest.startsWith('/api/')) {
-      if (!(await gameExists(env, slug))) return asset(request, env, 'games.html');
-      if (rest === '/' || rest === '/board' || rest === '/board/') {
-        if (!admin) return redirect(`/login?next=${encodeURIComponent(path)}`);
-        return asset(request, env, 'index.html');
-      }
+      if (!access.ok) return redirect('/?missing=1');
       if (rest === '/join' || rest === '/join/') return asset(request, env, 'player.html');
       if (rest === '/submit' || rest === '/submit/') return asset(request, env, 'submit.html');
+      if (rest === '/' || rest === '/board' || rest === '/board/') {
+        if (!(await access.json()).host) return redirect(`/login?next=${encodeURIComponent(path)}`);
+        return asset(request, env, 'index.html');
+      }
       throw new AppError('Page not found.', 404);
     }
+    requireThat(access.ok, 'This game does not exist.', 404);
+    const host = (await access.json()).host;
     if (rest === '/api/upload' && method === 'POST') {
-      requireThat(admin, 'Sign in as the host first.', 401);
+      requireThat(host, 'Sign in as the host first.', 401);
       return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024)));
     }
     const forwardUrl = new URL(`https://room${rest}`); forwardUrl.search = url.search;
     const headers = new Headers(request.headers);
-    headers.set('x-kk-admin', admin ? '1' : '0');
+    headers.set('x-kk-admin', host ? '1' : '0');
     headers.set('x-kk-origin', origin);
     const init = { method, headers };
     if (!['GET', 'HEAD'].includes(method)) init.body = request.body;
@@ -172,8 +287,8 @@ async function handle(request, env) {
 export default {
   async fetch(request, env) {
     // Never trust these from outside; only this Worker sets them for a game.
-    if (request.headers.has('x-kk-admin') || request.headers.has('x-kk-origin')) {
-      const headers = new Headers(request.headers); headers.delete('x-kk-admin'); headers.delete('x-kk-origin');
+    if (['x-kk-admin', 'x-kk-origin', 'x-kk-who'].some(h => request.headers.has(h))) {
+      const headers = new Headers(request.headers); headers.delete('x-kk-admin'); headers.delete('x-kk-origin'); headers.delete('x-kk-who');
       request = new Request(request, { headers });
     }
     try { return secureHeaders(await handle(request, env)); }
