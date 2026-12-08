@@ -39,7 +39,7 @@
             <figure><figcaption>${bi('לחצו לבחירת נקודה', 'Tap to choose the spot')}</figcaption><div class="sp-frame sp-full"><img alt=""><span class="sp-dot"></span></div></figure>
             <figure><figcaption>${bi('מה רואים בהתחלה', 'What shows first')}</figcaption><div class="sp-frame sp-start"><img alt=""></div></figure>
           </div>
-          <label class="sp-zoom">${bi('כמה מוגדל בהתחלה', 'Starting zoom')}<input type="range" min="1" max="10" step="0.5" value="3" data-f="zoom"><output>3×</output></label>
+          <div class="sp-zoom"><span class="sp-zoom-label">${bi('כמה מוגדל בהתחלה', 'Starting zoom')}</span><div class="sp-zoom-row"><button type="button" class="zstep" data-step="-0.5" aria-label="Zoom out">−</button><input type="range" min="1" max="10" step="0.5" value="3" data-f="zoom" aria-label="Starting zoom"><button type="button" class="zstep" data-step="0.5" aria-label="Zoom in">+</button><output>3×</output></div></div>
           <button type="button" class="sq-remove pic-remove"><span lang="he">הסרת התמונה</span><span lang="en">Remove picture</span></button>
         </div>
         <div class="sp-status"></div>

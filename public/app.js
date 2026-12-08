@@ -563,6 +563,19 @@
     return `<div id="image-preview" class="image-preview-area"><div class="image-preview-toolbar"><p>${h('Same framing as the game board.')}</p><button type="button" class="button secondary small remove-image" data-editor-action="remove-image" aria-label="${h('Remove image')}">${icon('trash')} ${h('Remove image')}</button></div><div class="image-previews"><figure class="image-preview-panel"><figcaption>${h('Starting view')}</figcaption><div class="question-image-frame editor-image-frame"><img id="image-start-preview" src="${e(q.image)}" alt="${h('Starting image view with the selected zoom and focus')}"></div></figure><figure class="image-preview-panel"><figcaption>${h('Full image')}</figcaption><div class="question-image-frame editor-image-frame"><img id="image-full-preview" src="${e(q.image)}" alt="${h('Full uncropped question image')}"></div></figure></div></div>`;
   }
 
+  // Tapping the full picture in the editor picks the spot the board starts zoomed in on.
+  document.addEventListener('pointerdown', event => {
+    const frame = event.target.closest?.('.image-preview-panel .editor-image-frame');
+    const q = draft?.questions[selectedQuestion];
+    if (!frame || !q || !frame.querySelector('#image-full-preview') || $('#editor-fields')?.disabled) return;
+    const r = frame.getBoundingClientRect();
+    q.focusX = Math.round(Math.min(100, Math.max(0, (event.clientX - r.left) / r.width * 100)));
+    q.focusY = Math.round(Math.min(100, Math.max(0, (event.clientY - r.top) / r.height * 100)));
+    for (const [id, key] of [['#focus-x', 'focusX'], ['#focus-y', 'focusY']]) if ($(id)) $(id).value = q[key];
+    if ($('#focus-x-value')) $('#focus-x-value').textContent = `${q.focusX}%`;
+    if ($('#focus-y-value')) $('#focus-y-value').textContent = `${q.focusY}%`;
+    markDirty(); updateImagePreview();
+  });
   function updateImagePreview() {
     const q = draft?.questions[selectedQuestion];
     const starting = $('#image-start-preview');

@@ -9,7 +9,9 @@
 
   // Show whichever language is there; when only English exists, it gets the big line.
   const text = (he, en) => he ? bi(he, en) : `<span class="bi"><span class="he" lang="en" dir="ltr">${esc(en)}</span></span>`;
-  const pictureOf = id => { const q = subs.find(x => x.id === id)?.question; return q?.image ? { image: q.image, zoom: q.zoom, focusX: q.focusX, focusY: q.focusY } : {}; };
+  // The picture settings being edited (zoom and the spot it starts on); null when there is no picture.
+  let editPic = null;
+  const pictureOf = () => editPic ? { ...editPic } : {};
   async function load() {
     games = (await api('/api/games')).games;
     if (!games.some(g => g.slug === current) && current !== 'new') current = games[0]?.slug ?? 'new';
@@ -36,6 +38,32 @@
       <figure><figcaption>${bi('מה רואים בהתחלה', 'What shows first')} · ${q.zoom}×</figcaption><div class="sp-frame"><img src="${esc(q.image)}" alt="" style="transform-origin:${q.focusX}% ${q.focusY}%;transform:scale(${q.zoom})"></div></figure>
       <figure><figcaption>${bi('התמונה המלאה', 'Whole picture')}</figcaption><div class="sp-frame"><img src="${esc(q.image)}" alt=""></div></figure>
     </div>`;
+  function editPicture() {
+    const p = editPic;
+    return `<div class="sp" id="epic">
+      <p class="hint">${bi('לחצו על התמונה כדי לבחור מה רואים קודם, וכוונו את ההגדלה.', 'Tap the picture to choose what shows first, and set the zoom.')}</p>
+      <div class="sp-frames">
+        <figure><figcaption>${bi('לחצו לבחירת נקודה', 'Tap to choose the spot')}</figcaption><div class="sp-frame sp-full" id="epic-full"><img src="${esc(p.image)}" alt=""><span class="sp-dot" style="left:${p.focusX}%;top:${p.focusY}%"></span></div></figure>
+        <figure><figcaption>${bi('מה רואים בהתחלה', 'What shows first')}</figcaption><div class="sp-frame"><img id="epic-start" src="${esc(p.image)}" alt="" style="transform-origin:${p.focusX}% ${p.focusY}%;transform:scale(${p.zoom})"></div></figure>
+      </div>
+      <div class="sp-zoom"><span class="sp-zoom-label">${bi('כמה מוגדל בהתחלה', 'Starting zoom')}</span><div class="sp-zoom-row"><button type="button" class="zstep" data-step="-0.5" aria-label="Zoom out">−</button><input type="range" id="epic-zoom" min="1" max="10" step="0.5" value="${p.zoom}" aria-label="Starting zoom"><button type="button" class="zstep" data-step="0.5" aria-label="Zoom in">+</button><output>${p.zoom}×</output></div></div>
+      <button type="button" class="sq-remove" data-action="remove-pic" data-id=""><span lang="he">הסרת התמונה</span><span lang="en">Remove picture</span></button>
+    </div>`;
+  }
+  function updateEditPicture() {
+    const box = document.getElementById('epic'); if (!box || !editPic) return;
+    box.querySelector('.sp-dot').style.left = `${editPic.focusX}%`; box.querySelector('.sp-dot').style.top = `${editPic.focusY}%`;
+    const start = document.getElementById('epic-start'); start.style.transformOrigin = `${editPic.focusX}% ${editPic.focusY}%`; start.style.transform = `scale(${editPic.zoom})`;
+    box.querySelector('output').textContent = `${editPic.zoom}×`;
+  }
+  page.addEventListener('pointerdown', event => {
+    const full = event.target.closest('#epic-full'); if (!full || !editPic) return;
+    const r = full.getBoundingClientRect();
+    editPic.focusX = Math.round(Math.min(100, Math.max(0, (event.clientX - r.left) / r.width * 100)));
+    editPic.focusY = Math.round(Math.min(100, Math.max(0, (event.clientY - r.top) / r.height * 100)));
+    updateEditPicture();
+  });
+  page.addEventListener('input', event => { if (event.target.id === 'epic-zoom' && editPic) { editPic.zoom = Number(event.target.value); updateEditPicture(); } });
   function editForm(s) {
     const q = s.question, rows = [0, 1, 2, 3].map(i => `<div class="sa">
       <label class="ok-pick" title="התשובה הנכונה · Correct answer"><input type="radio" name="ec" value="${i}" ${i === q.correctIndex ? 'checked' : ''}><span>✓</span></label>
@@ -43,7 +71,7 @@
       <input lang="en" dir="ltr" id="ee${i}" maxlength="300" placeholder="Answer ${i + 1}" value="${esc(q.answers[i] ?? '')}"></div>`).join('');
     return `<article class="card aq editing">
       <div class="sq-text"><textarea lang="he" dir="rtl" id="eqh" rows="2" placeholder="השאלה">${esc(q.textHe)}</textarea><textarea lang="en" dir="ltr" id="eqe" rows="2" placeholder="Question in English">${esc(q.text)}</textarea></div>
-      ${q.image ? picture(q) : ''}
+      ${editPic ? editPicture() : ''}
       <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>${rows}
       <div class="sq-foot"><label class="sec">${bi('שניות', 'Seconds')}<input id="esec" type="number" min="5" max="300" value="${q.seconds}" style="width:90px"></label></div>
       ${s.status === 'approved' ? `<p class="hint">${bi('השינוי יעודכן גם במשחק.', 'The change is saved in the game too.')}</p>` : ''}
@@ -88,7 +116,8 @@
     if (el.dataset.tab) { current = el.dataset.tab; location.hash = current; editing = null; note = ''; await refresh(); return; }
     if (el.dataset.status) { status = el.dataset.status; editing = null; await refresh(); return; }
     const { action, id } = el.dataset; if (!action) return;
-    if (action === 'edit') { editing = id; render(); return; }
+    if (action === 'remove-pic') { editPic = null; document.getElementById('epic')?.remove(); return; }
+    if (action === 'edit') { editing = id; const q = subs.find(x => x.id === id)?.question; editPic = q?.image ? { image: q.image, zoom: q.zoom ?? 3, focusX: q.focusX ?? 50, focusY: q.focusY ?? 50 } : null; render(); return; }
     if (action === 'cancel') { editing = null; render(); return; }
     if (action === 'delete' && !confirm('למחוק? · Delete?')) return;
     if (action === 'remove-samples') {
@@ -103,7 +132,7 @@
       let body = {};
       if (['approve-edited', 'save', 'update'].includes(action)) {
         const v = x => document.getElementById(x).value;
-        body = { question: { text: v('eqe'), textHe: v('eqh'), answers: [0, 1, 2, 3].map(i => v(`ee${i}`)), answersHe: [0, 1, 2, 3].map(i => v(`eh${i}`)), correctIndex: Number(document.querySelector('input[name=ec]:checked')?.value ?? -1), seconds: Number(v('esec')), ...pictureOf(id) } };
+        body = { question: { text: v('eqe'), textHe: v('eqh'), answers: [0, 1, 2, 3].map(i => v(`ee${i}`)), answersHe: [0, 1, 2, 3].map(i => v(`eh${i}`)), correctIndex: Number(document.querySelector('input[name=ec]:checked')?.value ?? -1), seconds: Number(v('esec')), ...pictureOf() } };
       }
       const result = await api(`/api/admin/submissions/${id}/${action === 'approve-edited' ? 'approve' : action}`, body);
       editing = null;
