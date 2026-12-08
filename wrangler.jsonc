@@ -1,0 +1,27 @@
+// Cloudflare deployment of the Rosenthal Channukah quiz.
+// Deploy: npx wrangler deploy   (secrets: see CLOUD.md)
+{
+  "name": "kosherkahoot",
+  "main": "cloud/worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/games", "/admin", "/admin/", "/login", "/g/*", "/api/*", "/uploads/*", "/play-image/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "GameRoom" },
+      { "name": "HUB", "class_name": "Hub" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Hub"] }
+  ],
+  "vars": {
+    "ADMIN_PASSWORD": "1212",
+    "PHONE_GAME": "rosenthal"
+  },
+  "observability": { "enabled": true }
+}
