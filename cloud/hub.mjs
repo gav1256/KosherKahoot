@@ -170,6 +170,14 @@ export class Hub extends DurableObject {
       this.sql.exec(`UPDATE submissions SET data = ?, decided_at = ? WHERE id = ?`, JSON.stringify(question), Date.now(), id);
       return { ok: true, updated: true };
     }
+    if (action === 'unapprove') {
+      // Take an approved question back out of the game and put it back in the waiting list.
+      requireThat(row.status === 'approved' && row.question_id, 'Only questions approved here can be moved back.', 409);
+      const response = await this.room(row.slug).fetch('https://room/internal/remove-question', { method: 'POST', body: JSON.stringify({ id: row.question_id }) });
+      if (!response.ok) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not remove the question from the game.', response.status);
+      this.sql.exec(`UPDATE submissions SET status = 'pending', decided_at = NULL, question_id = NULL WHERE id = ?`, id);
+      return { ok: true };
+    }
     if (action === 'reject') { this.sql.exec(`UPDATE submissions SET status = 'rejected', decided_at = ? WHERE id = ?`, Date.now(), id); return { ok: true }; }
     requireThat(action === 'approve', 'Unknown action.');
     requireThat(row.status !== 'approved', 'This question is already in the game.', 409);
@@ -248,7 +256,7 @@ export class Hub extends DurableObject {
       }
       if (path === '/submissions' && method === 'GET') await this.linkOldApprovals().catch(() => {});
       if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status')) });
-      if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update)$/.exec(path)) && method === 'POST') {
+      if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update|unapprove)$/.exec(path)) && method === 'POST') {
         return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({}))));
       }
       if ((match = /^\/images\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path))) {

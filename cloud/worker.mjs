@@ -28,6 +28,12 @@ async function hmac(env, text) {
   return Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))).toString('base64url');
 }
 async function isAdmin(request, env) {
+  // Maintenance access for Claude (a long random Worker secret, MAINT_KEY), sent as a header.
+  const key = request.headers.get('x-maint-key');
+  if (env.MAINT_KEY && key) {
+    const a = new TextEncoder().encode(key), b = new TextEncoder().encode(env.MAINT_KEY);
+    return a.length === b.length && crypto.subtle.timingSafeEqual(a, b);
+  }
   const value = request.headers.get('cookie')?.split(';').map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   const [expires, signature] = value?.split('.') ?? [];
   if (!/^\d{10,13}$/.test(expires ?? '') || Number(expires) < Date.now() || !signature) return false;
@@ -105,7 +111,7 @@ async function handle(request, env) {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     return hubOf(env).fetch(`https://hub/submissions${url.search}`);
   }
-  if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update)$/.exec(path)) && method === 'POST') {
+  if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update|unapprove)$/.exec(path)) && method === 'POST') {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     const body = request.headers.get('content-type')?.startsWith('application/json') ? await readJson(request, 64 * 1024) : {};
     return hubOf(env).fetch(`https://hub/submissions/${match[1]}/${match[2]}`, { method: 'POST', body: JSON.stringify(body) });

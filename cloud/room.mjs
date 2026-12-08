@@ -151,6 +151,7 @@ export class GameRoom extends DurableObject {
       if (path === '/internal/summary') return json(200, this.summary());
       if (path === '/internal/remove-samples' && method === 'POST') return json(200, this.removeSamples());
       if (path === '/internal/link-submissions' && method === 'POST') return json(200, this.linkSubmissions((await request.json()).items));
+      if (path === '/internal/remove-question' && method === 'POST') { const { id } = await request.json(); return json(200, this.removeQuestion(id)); }
       if (path === '/internal/edit-question' && method === 'POST') { const { id, question } = await request.json(); return json(200, this.editQuestion(id, question)); }
       if (path === '/internal/add-question' && method === 'POST') return json(200, this.addQuestion(await request.json()));
       if (path === '/internal/update' && method === 'POST') return json(200, this.updateInfo(await request.json()));
@@ -311,6 +312,18 @@ export class GameRoom extends DurableObject {
     return { links };
   }
 
+  removeQuestion(id) {
+    let quiz;
+    this.store.transact(d => {
+      const rest = d.quiz.questions.filter(q => q.id !== id);
+      requireThat(rest.length < d.quiz.questions.length, 'This question is no longer in the game.', 404);
+      requireThat(rest.length > 0, 'The game needs at least one question.', 409);
+      quiz = validateQuiz({ ...d.quiz, questions: rest });
+      d.quiz = quiz;
+    });
+    this.push();
+    return { questionCount: quiz.questions.length };
+  }
   editQuestion(id, question) {
     // An approved question was edited on the admin page: change the game's saved copy.
     let quiz;
