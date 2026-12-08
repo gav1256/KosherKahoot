@@ -4,6 +4,7 @@
 // web layer are different here.
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
+const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx } from '../lib/telnyx.mjs';
 import { Event } from '../lib/event.mjs';
@@ -43,7 +44,18 @@ export class GameRoom extends DurableObject {
     this.event = new Event(this.store, { env: phoneEnv, trustSaved: true, onDisable: id => { this.telnyx.endManagedCalls(id); this.background(); } });
     this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, event: this.event });
     void this.event.ready.catch(() => {});
-    this.translate = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
+    const google = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
+    // Online: Google Translate when a credential is set, otherwise Cloudflare Workers AI.
+    this.translate = env.GOOGLE_TRANSLATION_CREDENTIALS || !env.AI ? google : async input => {
+      requireThat(Array.isArray(input?.items) && input.items.length >= 1 && input.items.length <= 6, 'Send between one and six quiz fields.');
+      return Promise.all(input.items.map(async item => {
+        requireThat(['en', 'he'].includes(item?.source) && typeof item.text === 'string' && item.text.trim() && item.text.length <= 2000, 'Provide English or Hebrew text for each quiz field.');
+        const result = await env.AI.run('@cf/meta/m2m100-1.2b', { text: item.text.trim(), source_lang: item.source, target_lang: item.source === 'en' ? 'he' : 'en' });
+        const text = String(result?.translated_text ?? '').trim();
+        requireThat(text, 'Translation returned nothing. Please try again.', 502);
+        return text;
+      }));
+    };
     this.demoEnabled = env.DEMO_MODE !== 'false';
   }
 
@@ -137,6 +149,7 @@ export class GameRoom extends DurableObject {
       if (origin && origin !== this.cloud.origin && !/^http:\/\/(localhost|127\.)/.test(origin)) this.store.transact(d => { d.cloud.origin = origin; });
 
       if (path === '/internal/summary') return json(200, this.summary());
+      if (path === '/internal/remove-samples' && method === 'POST') return json(200, this.removeSamples());
       if (path === '/internal/link-submissions' && method === 'POST') return json(200, this.linkSubmissions((await request.json()).items));
       if (path === '/internal/edit-question' && method === 'POST') { const { id, question } = await request.json(); return json(200, this.editQuestion(id, question)); }
       if (path === '/internal/add-question' && method === 'POST') return json(200, this.addQuestion(await request.json()));
@@ -255,7 +268,19 @@ export class GameRoom extends DurableObject {
   }
   summary() {
     const d = this.store.data, g = d.game;
-    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame };
+    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame };
+  }
+  removeSamples() {
+    // Drop the example questions every new game starts with (only if real ones remain).
+    let quiz;
+    this.store.transact(d => {
+      const rest = d.quiz.questions.filter(q => !SAMPLE_IDS.includes(q.id));
+      requireThat(rest.length > 0, 'Add or approve at least one question before removing the samples.', 409);
+      quiz = validateQuiz({ ...d.quiz, questions: rest });
+      d.quiz = quiz;
+    });
+    this.push();
+    return { questionCount: quiz.questions.length };
   }
   addQuestion(question) {
     // The approved question joins the game's saved quiz. A game already in

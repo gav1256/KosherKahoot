@@ -85,7 +85,7 @@ async function handle(request, env) {
   if (path === '/api/games' && method === 'GET') {
     const { games } = await (await hubOf(env).fetch('https://hub/games')).json();
     const admin = await isAdmin(request, env);
-    return json(200, { admin, games: games.map(g => ({ slug: g.slug, title: g.title, titleHe: g.titleHe, questionCount: g.questionCount, phase: g.phase, players: g.players, gamesPlayed: g.gamesPlayed, phone: g.phone, ...(admin ? { pending: g.pending } : {}) })) });
+    return json(200, { admin, games: games.map(g => ({ slug: g.slug, title: g.title, titleHe: g.titleHe, questionCount: g.questionCount, phase: g.phase, players: g.players, gamesPlayed: g.gamesPlayed, phone: g.phone, ...(admin ? { pending: g.pending, samples: g.samples } : {}) })) });
   }
   if (path === '/api/admin/games' && method === 'POST') {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
@@ -93,6 +93,10 @@ async function handle(request, env) {
     return hubOf(env).fetch('https://hub/games', { method: 'POST', body: JSON.stringify({ slug: input.slug, title: input.title, titleHe: input.titleHe, origin }) });
   }
   let match;
+  if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
+    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
+    return hubOf(env).fetch(`https://hub/games/${match[1]}/remove-samples`, { method: 'POST' });
+  }
   if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     return hubOf(env).fetch(`https://hub/games/${match[1]}`, { method: 'PATCH', body: JSON.stringify(await readJson(request, 4096)) });

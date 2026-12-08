@@ -20,7 +20,7 @@
     if (editing === s.id) return editForm(s);
     const when = new Date(s.createdAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
     return `<article class="card aq" id="s-${esc(s.id)}">
-      <div class="aq-meta"><span class="badge ${s.status}">${bi(...statusNames[s.status])}</span><span>${esc(s.author || 'ללא שם · no name')}</span><span>${esc(when)}</span><span>${q.seconds} שניות · ${q.seconds}s</span></div>
+      <div class="aq-meta"><span class="badge ${s.status}">${bi(...statusNames[s.status])}</span><span>${esc(s.author || 'ללא שם · no name')}</span><span>${esc(when)}</span><span>${q.seconds} שניות · ${q.seconds}s</span>${q.translated && s.status === 'pending' ? `<span class="badge tr">${bi('תורגם אוטומטית – כדאי לבדוק', 'Auto-translated, check it')}</span>` : ''}</div>
       <div class="aq-q">${text(q.textHe, q.text)}</div>
       ${q.image ? picture(q) : ''}
       <ol class="aq-answers">${q.answers.map((a, i) => `<li class="${i === q.correctIndex ? 'right' : ''}"><span class="aq-mark">${i === q.correctIndex ? '✓' : i + 1}</span>${text(q.answersHe[i], a)}</li>`).join('')}</ol>
@@ -58,7 +58,7 @@
       ${row('הצטרפות שחקנים', 'Players join', `/g/${g.slug}/join`)}
       ${row('מסך המנחה', 'Host screen', `/g/${g.slug}/`)}
       ${row('לוח למקרן', 'Projector board', `/g/${g.slug}/board`)}
-    </details>`;
+    </details>${g.samples ? `<div class="card samples"><span>${bi(`במשחק יש עוד ${g.samples} שאלות לדוגמה (לחם, טבעות, דבש, כינור, אוקיינוס).`, `The game still has ${g.samples} sample questions (bread, rings, honey, violin, ocean).`)}</span>${button('remove-samples', g.slug, 'הסרת שאלות הדוגמה', 'Remove sample questions', 'bad')}</div>` : ''}`;
   }
   function newGame() {
     return `<form class="card" id="new"><h2>${bi('משחק חדש', 'New game')}</h2>
@@ -91,6 +91,13 @@
     if (action === 'edit') { editing = id; render(); return; }
     if (action === 'cancel') { editing = null; render(); return; }
     if (action === 'delete' && !confirm('למחוק? · Delete?')) return;
+    if (action === 'remove-samples') {
+      if (!confirm('להסיר את שאלות הדוגמה מהמשחק? · Remove the sample questions from the game?')) return;
+      el.disabled = true;
+      try { const r = await api(`/api/admin/games/${encodeURIComponent(id)}/remove-samples`, {}); note = `<div class="card msg ok">${bi(`שאלות הדוגמה הוסרו. במשחק יש עכשיו ${r.questionCount} שאלות.`, `Sample questions removed. The game now has ${r.questionCount} questions.`)}</div>`; }
+      catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
+      await refresh(); return;
+    }
     el.disabled = true; note = '';
     try {
       let body = {};

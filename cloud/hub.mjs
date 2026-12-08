@@ -30,6 +30,29 @@ export function submittedQuestion(input) {
   return result;
 }
 
+// Fills in whichever language is missing (Hebrew <-> English) with Cloudflare
+// Workers AI. Best effort: anything that fails stays blank for the host to fill.
+export async function translateMissing(ai, q) {
+  if (!ai) return q;
+  const run = async (text, from, to) => {
+    const result = await ai.run('@cf/meta/m2m100-1.2b', { text, source_lang: from, target_lang: to });
+    return String(result?.translated_text ?? '').trim().slice(0, 300);
+  };
+  const fill = async (en, he, max) => {
+    try {
+      if (en && !he) return [en, (await run(en, 'en', 'he')).slice(0, max), true];
+      if (he && !en) return [(await run(he, 'he', 'en')).slice(0, max), he, true];
+    } catch { /* leave it blank */ }
+    return [en, he, false];
+  };
+  const [text, answers] = await Promise.all([
+    fill(q.text, q.textHe, 2000),
+    Promise.all(q.answers.map((answer, i) => fill(answer, q.answersHe[i], 300)))
+  ]);
+  const translated = text[2] || answers.some(a => a[2]);
+  return { ...q, text: text[0], textHe: text[1], answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
+}
+
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -79,7 +102,7 @@ export class Hub extends DurableObject {
     return Promise.all(this.games().map(async game => {
       const response = await this.room(game.slug).fetch('https://room/internal/summary');
       const summary = response.ok ? await response.json() : {};
-      return { ...game, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', players: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, phone: Boolean(summary.phone), pending: pending[game.slug] ?? 0 };
+      return { ...game, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', players: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, phone: Boolean(summary.phone), pending: pending[game.slug] ?? 0 };
     }));
   }
 
@@ -99,7 +122,7 @@ export class Hub extends DurableObject {
     const rows = [...this.sql.exec(`SELECT * FROM submissions WHERE (?1 IS NULL OR slug = ?1) AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC LIMIT 500`, slug ?? null, status ?? null)];
     return rows.map(r => ({ id: r.id, slug: r.slug, status: r.status, createdAt: r.created_at, decidedAt: r.decided_at, author: r.author, question: JSON.parse(r.data) }));
   }
-  submit(slug, input, ip) {
+  async submit(slug, input, ip) {
     requireThat(this.games().some(g => g.slug === slug), 'This game does not exist.', 404);
     requireThat(input && typeof input === 'object', 'A question is required.');
     // One send can hold many questions; each becomes its own submission to approve or reject.
@@ -116,8 +139,9 @@ export class Hub extends DurableObject {
       }
     });
     const author = typeof input.author === 'string' ? input.author.trim().slice(0, 60) : '';
+    const translatedQuestions = await Promise.all(questions.map(q => translateMissing(this.env.AI, q)));
     const now = Date.now();
-    const ids = questions.map((question, index) => {
+    const ids = translatedQuestions.map((question, index) => {
       const id = crypto.randomUUID();
       this.sql.exec(`INSERT INTO submissions (id, slug, status, created_at, author, data) VALUES (?, ?, 'pending', ?, ?, ?)`, id, slug, now - index, author, JSON.stringify(question));
       return id;
@@ -183,13 +207,24 @@ export class Hub extends DurableObject {
         return json(200, { ok: true });
       }
       if (path === '/ensure-default' && method === 'POST') { await this.ensureDefault((await request.json()).origin); return json(200, { ok: true }); }
-      if (path === '/games' && method === 'GET') return json(200, { games: await this.listGames() });
+      if (path === '/games' && method === 'GET') {
+        // gav asked (8 Dec 2026) to remove the 5 sample questions from the Rosenthal game: done once.
+        if (!this.ctx.storage.kv.get('rosenthal-samples-removed') && this.games().some(g => g.slug === 'rosenthal')) {
+          const response = await this.room('rosenthal').fetch('https://room/internal/remove-samples', { method: 'POST' });
+          if (response.ok) this.ctx.storage.kv.put('rosenthal-samples-removed', true);
+        }
+        return json(200, { games: await this.listGames() });
+      }
       if (path === '/games' && method === 'POST') return json(201, await this.createGame(await request.json()));
       let match;
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') {
         const game = this.games().find(g => g.slug === match[1]);
         requireThat(game, 'This game does not exist.', 404);
         return json(200, { game });
+      }
+      if ((match = /^\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
+        requireThat(this.games().some(g => g.slug === match[1]), 'This game does not exist.', 404);
+        return this.room(match[1]).fetch('https://room/internal/remove-samples', { method: 'POST' });
       }
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
         const input = await request.json(), games = this.games(), game = games.find(g => g.slug === match[1]);
@@ -209,7 +244,7 @@ export class Hub extends DurableObject {
       }
       if ((match = /^\/submit\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
         const { input, ip } = await request.json();
-        return json(201, this.submit(match[1], input, ip));
+        return json(201, await this.submit(match[1], input, ip));
       }
       if (path === '/submissions' && method === 'GET') await this.linkOldApprovals().catch(() => {});
       if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status')) });
