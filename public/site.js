@@ -14,5 +14,12 @@ window.Site = (() => {
     return `<header class="top"><a class="brand" href="/"><span class="he" lang="he">חנוכה של רוזנטל</span><span class="en" lang="en">Rosenthal Channukah</span></a><nav>${links}</nav></header>`;
   }
   const navLink = (href, he, en) => `<a href="${esc(href)}"><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></a>`;
+  // − / + buttons next to a zoom slider: step it and let the page react as if dragged.
+  document.addEventListener('click', event => {
+    const button = event.target.closest('.zstep'); if (!button) return;
+    const range = button.parentElement.querySelector('input[type=range]'); if (!range) return;
+    const next = Math.min(Number(range.max), Math.max(Number(range.min), Number(range.value) + Number(button.dataset.step)));
+    range.value = next; range.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   return { esc, bi, api, top, navLink };
 })();

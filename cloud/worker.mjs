@@ -28,6 +28,12 @@ async function hmac(env, text) {
   return Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))).toString('base64url');
 }
 async function isAdmin(request, env) {
+  // Maintenance access for Claude (a long random Worker secret, MAINT_KEY), sent as a header.
+  const key = request.headers.get('x-maint-key');
+  if (env.MAINT_KEY && key) {
+    const a = new TextEncoder().encode(key), b = new TextEncoder().encode(env.MAINT_KEY);
+    return a.length === b.length && crypto.subtle.timingSafeEqual(a, b);
+  }
   const value = request.headers.get('cookie')?.split(';').map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   const [expires, signature] = value?.split('.') ?? [];
   if (!/^\d{10,13}$/.test(expires ?? '') || Number(expires) < Date.now() || !signature) return false;
@@ -81,11 +87,17 @@ async function handle(request, env) {
     return json(200, { ok: true }, { 'Set-Cookie': cookie(`${expires}.${await hmac(env, `admin.${expires}`)}`, SESSION_SECONDS, url.protocol === 'https:') });
   }
   if (path === '/api/logout' && method === 'POST') return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
+  if (path === '/api/admin/telnyx-check' && method === 'GET') {
+    // Diagnostics: what Telnyx answers for the configured number and game application (no secrets returned).
+    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
+    const get = async resource => { try { const r = await fetch(`https://api.telnyx.com/v2/${resource}`, { headers: { Authorization: `Bearer ${env.TELNYX_API_KEY}` } }); const body = await r.json().catch(() => ({})); return { status: r.status, errors: body.errors, data: body.data && { phone_number: body.data.phone_number, connection_id: body.data.connection_id, application_name: body.data.application_name, webhook_event_url: body.data.webhook_event_url, webhook_api_version: body.data.webhook_api_version, active: body.data.active } }; } catch (error) { return { error: String(error) }; } };
+    return json(200, { number: await get(`phone_numbers/${encodeURIComponent(env.TELNYX_PHONE_NUMBER_ID)}`), app: await get(`call_control_applications/${encodeURIComponent(env.TELNYX_GAME_CONNECTION_ID)}`), restoreId: env.TELNYX_RESTORE_CONNECTION_ID, gameId: env.TELNYX_GAME_CONNECTION_ID, phone: env.TELNYX_PHONE_NUMBER });
+  }
   if (path === '/api/me') return json(200, { admin: await isAdmin(request, env) });
   if (path === '/api/games' && method === 'GET') {
     const { games } = await (await hubOf(env).fetch('https://hub/games')).json();
     const admin = await isAdmin(request, env);
-    return json(200, { admin, games: games.map(g => ({ slug: g.slug, title: g.title, titleHe: g.titleHe, questionCount: g.questionCount, phase: g.phase, players: g.players, gamesPlayed: g.gamesPlayed, phone: g.phone, ...(admin ? { pending: g.pending } : {}) })) });
+    return json(200, { admin, games: games.map(g => ({ slug: g.slug, title: g.title, titleHe: g.titleHe, questionCount: g.questionCount, phase: g.phase, players: g.players, gamesPlayed: g.gamesPlayed, phone: g.phone, ...(admin ? { pending: g.pending, samples: g.samples } : {}) })) });
   }
   if (path === '/api/admin/games' && method === 'POST') {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
@@ -93,6 +105,10 @@ async function handle(request, env) {
     return hubOf(env).fetch('https://hub/games', { method: 'POST', body: JSON.stringify({ slug: input.slug, title: input.title, titleHe: input.titleHe, origin }) });
   }
   let match;
+  if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
+    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
+    return hubOf(env).fetch(`https://hub/games/${match[1]}/remove-samples`, { method: 'POST' });
+  }
   if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     return hubOf(env).fetch(`https://hub/games/${match[1]}`, { method: 'PATCH', body: JSON.stringify(await readJson(request, 4096)) });
@@ -101,7 +117,7 @@ async function handle(request, env) {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     return hubOf(env).fetch(`https://hub/submissions${url.search}`);
   }
-  if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete)$/.exec(path)) && method === 'POST') {
+  if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update|unapprove)$/.exec(path)) && method === 'POST') {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     const body = request.headers.get('content-type')?.startsWith('application/json') ? await readJson(request, 64 * 1024) : {};
     return hubOf(env).fetch(`https://hub/submissions/${match[1]}/${match[2]}`, { method: 'POST', body: JSON.stringify(body) });
@@ -109,6 +125,12 @@ async function handle(request, env) {
   if ((match = /^\/api\/submit\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
     const input = await readJson(request, 32 * 1024);
     return hubOf(env).fetch(`https://hub/submit/${match[1]}`, { method: 'POST', body: JSON.stringify({ input, ip }) });
+  }
+  if ((match = /^\/api\/submit\/([a-z0-9-]+)\/image$/.exec(path)) && method === 'POST') {
+    // Pictures for submitted questions: anyone with the link, limited per hour.
+    const check = await hubOf(env).fetch(`https://hub/submit-image-ok/${match[1]}`, { method: 'POST', body: JSON.stringify({ ip }) });
+    if (!check.ok) return check;
+    return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024)));
   }
   if ((match = /^\/(?:uploads|play-image)\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path)) && method === 'GET') {
     return hubOf(env).fetch(`https://hub/images/${match[1]}`);

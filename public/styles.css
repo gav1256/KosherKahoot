@@ -1181,3 +1181,15 @@ body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),lin
 .board-answer .answer-text { font-size: clamp(20px, 2.3vw, 34px) !important; }
 .board-answer { min-height: 110px; }
 .board-answer .answer-digit { width: 44px; height: 46px; font-size: 28px; }
+.board-author{display:inline-flex;gap:14px;font-size:18px;font-weight:700;opacity:.95}
+.board-author>span{display:inline-block}
+/* Phones: brand on its own line, the 4 sections as an even row of buttons. */
+@media(max-width:560px){.sidebar{flex-wrap:wrap;padding:8px 10px;gap:6px}
+.sidebar .brand-text{font-size:21px}
+.nav{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.nav button{width:auto;height:auto;min-height:52px;flex-direction:column;justify-content:center;gap:2px;padding:5px 2px;font-size:14px;line-height:1.1;text-align:center;white-space:normal}
+.content{padding-inline:8px}
+}
+html,body{max-width:100%;overflow-x:hidden}
+.button.delete-question{background:#fde8e6;color:#b42318;border-color:#f6c9c4}
+@media(max-width:560px){.question-list{display:grid;max-height:40vh;overflow:auto}.question-item{min-width:0;width:100%;flex-shrink:1}}

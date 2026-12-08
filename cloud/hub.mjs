@@ -21,9 +21,38 @@ export function submittedQuestion(input) {
   const correct = keep.findIndex(([, , index]) => index === input.correctIndex);
   requireThat(correct >= 0, 'Choose which answer is correct.');
   const seconds = input.seconds === undefined || input.seconds === null || input.seconds === '' ? 20 : Number(input.seconds);
-  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(([en]) => en), answersHe: keep.map(([, he]) => he), correctIndex: correct, seconds }] }).questions;
+  // A picture question: an uploaded image that starts zoomed in on a chosen spot.
+  const picture = input.image ? { image: input.image, zoom: Number(input.zoom ?? 3), focusX: Number(input.focusX ?? 50), focusY: Number(input.focusY ?? 50) } : {};
+  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(([en]) => en), answersHe: keep.map(([, he]) => he), correctIndex: correct, seconds, ...picture }] }).questions;
   delete q.id;
-  return { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+  const result = { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+  if (q.image) Object.assign(result, { image: q.image, zoom: q.zoom, focusX: q.focusX, focusY: q.focusY });
+  return result;
+}
+
+// Fills in whichever language is missing (Hebrew <-> English) with Cloudflare
+// Workers AI. Best effort: anything that fails stays blank for the host to fill.
+export async function translateMissing(ai, q) {
+  if (!ai) return q;
+  const run = async (text, from, to) => {
+    const result = await ai.run('@cf/meta/m2m100-1.2b', { text, source_lang: from, target_lang: to });
+    return String(result?.translated_text ?? '').trim().slice(0, 300);
+  };
+  const fill = async (en, he, max) => {
+    // Numbers (and other text that reads the same in both) are shown once: no translation.
+    if (/^[\d\s.,:%+\-/]+$/.test(en || he)) return [en, he, false];
+    try {
+      if (en && !he) return [en, (await run(en, 'en', 'he')).slice(0, max), true];
+      if (he && !en) return [(await run(he, 'he', 'en')).slice(0, max), he, true];
+    } catch { /* leave it blank */ }
+    return [en, he, false];
+  };
+  const [text, answers] = await Promise.all([
+    fill(q.text, q.textHe, 2000),
+    Promise.all(q.answers.map((answer, i) => fill(answer, q.answersHe[i], 300)))
+  ]);
+  const translated = text[2] || answers.some(a => a[2]);
+  return { ...q, text: text[0], textHe: text[1], answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
 }
 
 export class Hub extends DurableObject {
@@ -31,6 +60,7 @@ export class Hub extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, slug TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER, author TEXT, data TEXT NOT NULL)`);
+    try { this.sql.exec(`ALTER TABLE submissions ADD COLUMN question_id TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
     this.attempts = new Map();
   }
@@ -74,37 +104,90 @@ export class Hub extends DurableObject {
     return Promise.all(this.games().map(async game => {
       const response = await this.room(game.slug).fetch('https://room/internal/summary');
       const summary = response.ok ? await response.json() : {};
-      return { ...game, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', players: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, phone: Boolean(summary.phone), pending: pending[game.slug] ?? 0 };
+      return { ...game, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', players: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, phone: Boolean(summary.phone), pending: pending[game.slug] ?? 0 };
     }));
   }
 
+  async linkOldApprovals() {
+    // Questions approved before 8 Dec 2026 evening have no game question id or name in the game.
+    if (this.ctx.storage.kv.get('linked-v1')) return;
+    const rows = [...this.sql.exec(`SELECT id, slug, author, data FROM submissions WHERE status = 'approved' AND question_id IS NULL`)];
+    for (const slug of new Set(rows.map(r => r.slug))) {
+      const items = rows.filter(r => r.slug === slug).map(r => ({ key: r.id, author: r.author, ...JSON.parse(r.data) }));
+      const response = await this.room(slug).fetch('https://room/internal/link-submissions', { method: 'POST', body: JSON.stringify({ items }) });
+      if (!response.ok) continue;
+      for (const [id, questionId] of Object.entries((await response.json()).links ?? {})) this.sql.exec(`UPDATE submissions SET question_id = ? WHERE id = ?`, questionId, id);
+    }
+    this.ctx.storage.kv.put('linked-v1', true);
+  }
   submissions(slug, status) {
     const rows = [...this.sql.exec(`SELECT * FROM submissions WHERE (?1 IS NULL OR slug = ?1) AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC LIMIT 500`, slug ?? null, status ?? null)];
     return rows.map(r => ({ id: r.id, slug: r.slug, status: r.status, createdAt: r.created_at, decidedAt: r.decided_at, author: r.author, question: JSON.parse(r.data) }));
   }
-  submit(slug, input, ip) {
+  async submit(slug, input, ip) {
     requireThat(this.games().some(g => g.slug === slug), 'This game does not exist.', 404);
+    requireThat(input && typeof input === 'object', 'A question is required.');
+    // One send can hold many questions; each becomes its own submission to approve or reject.
+    const list = Array.isArray(input.questions) ? input.questions : [input];
+    requireThat(list.length >= 1, 'Add at least one question.');
+    requireThat(list.length <= 50, 'Up to 50 questions in one send. Please send the rest separately.');
     requireThat(this.limit(`submit:${ip}`, 40, 3600000), 'Too many questions from here in one hour. Please try again later.', 429);
     const pendingCount = this.sql.exec(`SELECT COUNT(*) AS n FROM submissions WHERE slug = ? AND status = 'pending'`, slug).one().n;
-    requireThat(pendingCount < 1000, 'This game has too many questions waiting. Please try again later.', 429);
-    const question = submittedQuestion(input);
+    requireThat(pendingCount + list.length <= 1000, 'This game has too many questions waiting. Please try again later.', 429);
+    const questions = list.map((item, index) => {
+      try { return submittedQuestion(item); } catch (error) {
+        if (list.length > 1 && error instanceof AppError) throw new AppError(`שאלה ${index + 1} · Question ${index + 1}: ${error.message}`, error.status ?? 400);
+        throw error;
+      }
+    });
     const author = typeof input.author === 'string' ? input.author.trim().slice(0, 60) : '';
-    const id = crypto.randomUUID();
-    this.sql.exec(`INSERT INTO submissions (id, slug, status, created_at, author, data) VALUES (?, ?, 'pending', ?, ?, ?)`, id, slug, Date.now(), author, JSON.stringify(question));
-    return { id };
+    const translatedQuestions = await Promise.all(questions.map(q => translateMissing(this.env.AI, q)));
+    const now = Date.now();
+    const ids = translatedQuestions.map((question, index) => {
+      const id = crypto.randomUUID();
+      this.sql.exec(`INSERT INTO submissions (id, slug, status, created_at, author, data) VALUES (?, ?, 'pending', ?, ?, ?)`, id, slug, now - index, author, JSON.stringify(question));
+      return id;
+    });
+    return { id: ids[0], ids, count: ids.length, translated: translatedQuestions.filter(q => q.translated).length };
   }
   async decide(id, action, input) {
     const row = [...this.sql.exec(`SELECT * FROM submissions WHERE id = ?`, id)][0];
     requireThat(row, 'Submission not found.', 404);
     if (action === 'delete') { this.sql.exec(`DELETE FROM submissions WHERE id = ?`, id); return { ok: true }; }
+    if (action === 'save') {
+      // Edit a question that is waiting (or was rejected) without approving it.
+      requireThat(row.status !== 'approved', 'This question is already in the game.', 409);
+      const question = submittedQuestion(input?.question);
+      this.sql.exec(`UPDATE submissions SET data = ? WHERE id = ?`, JSON.stringify(question), id);
+      return { ok: true, saved: true };
+    }
+    if (action === 'update') {
+      // Edit a question that was already approved: the game's copy changes too.
+      requireThat(row.status === 'approved', 'Approve this question first.', 409);
+      requireThat(row.question_id, 'This question was approved before editing here was possible. Edit it on the host screen.', 409);
+      const question = submittedQuestion(input?.question);
+      const response = await this.room(row.slug).fetch('https://room/internal/edit-question', { method: 'POST', body: JSON.stringify({ id: row.question_id, question: row.author ? { ...question, author: row.author } : question }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new AppError(result.error || 'Could not change the question.', response.status);
+      this.sql.exec(`UPDATE submissions SET data = ?, decided_at = ? WHERE id = ?`, JSON.stringify(question), Date.now(), id);
+      return { ok: true, updated: true };
+    }
+    if (action === 'unapprove') {
+      // Take an approved question back out of the game and put it back in the waiting list.
+      requireThat(row.status === 'approved' && row.question_id, 'Only questions approved here can be moved back.', 409);
+      const response = await this.room(row.slug).fetch('https://room/internal/remove-question', { method: 'POST', body: JSON.stringify({ id: row.question_id }) });
+      if (!response.ok) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not remove the question from the game.', response.status);
+      this.sql.exec(`UPDATE submissions SET status = 'pending', decided_at = NULL, question_id = NULL WHERE id = ?`, id);
+      return { ok: true };
+    }
     if (action === 'reject') { this.sql.exec(`UPDATE submissions SET status = 'rejected', decided_at = ? WHERE id = ?`, Date.now(), id); return { ok: true }; }
     requireThat(action === 'approve', 'Unknown action.');
     requireThat(row.status !== 'approved', 'This question is already in the game.', 409);
     const question = input?.question ? submittedQuestion(input.question) : JSON.parse(row.data);
-    const response = await this.room(row.slug).fetch('https://room/internal/add-question', { method: 'POST', body: JSON.stringify(question) });
+    const response = await this.room(row.slug).fetch('https://room/internal/add-question', { method: 'POST', body: JSON.stringify(row.author ? { ...question, author: row.author } : question) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new AppError(result.error || 'Could not add the question.', response.status);
-    this.sql.exec(`UPDATE submissions SET status = 'approved', decided_at = ?, data = ? WHERE id = ?`, Date.now(), JSON.stringify(question), id);
+    this.sql.exec(`UPDATE submissions SET status = 'approved', decided_at = ?, data = ?, question_id = ? WHERE id = ?`, Date.now(), JSON.stringify(question), result.questionId ?? null, id);
     return { ok: true, questionCount: result.questionCount };
   }
 
@@ -134,13 +217,24 @@ export class Hub extends DurableObject {
         return json(200, { ok: true });
       }
       if (path === '/ensure-default' && method === 'POST') { await this.ensureDefault((await request.json()).origin); return json(200, { ok: true }); }
-      if (path === '/games' && method === 'GET') return json(200, { games: await this.listGames() });
+      if (path === '/games' && method === 'GET') {
+        // gav asked (8 Dec 2026) to remove the 5 sample questions from the Rosenthal game: done once.
+        if (!this.ctx.storage.kv.get('rosenthal-samples-removed') && this.games().some(g => g.slug === 'rosenthal')) {
+          const response = await this.room('rosenthal').fetch('https://room/internal/remove-samples', { method: 'POST' });
+          if (response.ok) this.ctx.storage.kv.put('rosenthal-samples-removed', true);
+        }
+        return json(200, { games: await this.listGames() });
+      }
       if (path === '/games' && method === 'POST') return json(201, await this.createGame(await request.json()));
       let match;
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') {
         const game = this.games().find(g => g.slug === match[1]);
         requireThat(game, 'This game does not exist.', 404);
         return json(200, { game });
+      }
+      if ((match = /^\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
+        requireThat(this.games().some(g => g.slug === match[1]), 'This game does not exist.', 404);
+        return this.room(match[1]).fetch('https://room/internal/remove-samples', { method: 'POST' });
       }
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
         const input = await request.json(), games = this.games(), game = games.find(g => g.slug === match[1]);
@@ -152,12 +246,19 @@ export class Hub extends DurableObject {
         await this.room(game.slug).fetch('https://room/internal/update', { method: 'POST', body: JSON.stringify({ title, titleHe }) });
         return json(200, { game });
       }
+      if ((match = /^\/submit-image-ok\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
+        const { ip } = await request.json();
+        requireThat(this.games().some(g => g.slug === match[1]), 'This game does not exist.', 404);
+        requireThat(this.limit(`image:${ip}`, 60, 3600000), 'Too many pictures from here in one hour. Please try again later.', 429);
+        return json(200, { ok: true });
+      }
       if ((match = /^\/submit\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
         const { input, ip } = await request.json();
-        return json(201, this.submit(match[1], input, ip));
+        return json(201, await this.submit(match[1], input, ip));
       }
+      if (path === '/submissions' && method === 'GET') await this.linkOldApprovals().catch(() => {});
       if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status')) });
-      if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete)$/.exec(path)) && method === 'POST') {
+      if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update|unapprove)$/.exec(path)) && method === 'POST') {
         return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({}))));
       }
       if ((match = /^\/images\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path))) {
