@@ -137,6 +137,7 @@ export class GameRoom extends DurableObject {
       if (origin && origin !== this.cloud.origin && !/^http:\/\/(localhost|127\.)/.test(origin)) this.store.transact(d => { d.cloud.origin = origin; });
 
       if (path === '/internal/summary') return json(200, this.summary());
+      if (path === '/internal/link-submissions' && method === 'POST') return json(200, this.linkSubmissions((await request.json()).items));
       if (path === '/internal/edit-question' && method === 'POST') { const { id, question } = await request.json(); return json(200, this.editQuestion(id, question)); }
       if (path === '/internal/add-question' && method === 'POST') return json(200, this.addQuestion(await request.json()));
       if (path === '/internal/update' && method === 'POST') return json(200, this.updateInfo(await request.json()));
@@ -266,6 +267,23 @@ export class GameRoom extends DurableObject {
     });
     this.push();
     return { questionCount: quiz.questions.length, questionId: quiz.questions.at(-1).id };
+  }
+
+  linkSubmissions(items) {
+    // One-time repair: questions approved before names were kept get their
+    // sender's name, matched by question and answer text. Returns key -> question id.
+    const same = (a, b) => JSON.stringify([a.text ?? '', a.textHe ?? '', a.answers, a.answersHe ?? []]) === JSON.stringify([b.text ?? '', b.textHe ?? '', b.answers, b.answersHe ?? []]);
+    const links = {};
+    this.store.transact(d => {
+      for (const item of items) {
+        const q = d.quiz.questions.find(x => !Object.values(links).includes(x.id) && same(x, item));
+        if (!q) continue;
+        links[item.key] = q.id;
+        if (item.author && !q.author) q.author = String(item.author).trim().slice(0, 60);
+      }
+    });
+    this.push();
+    return { links };
   }
 
   editQuestion(id, question) {

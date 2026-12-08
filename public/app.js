@@ -157,7 +157,9 @@
   let busy = false;
   let pollBusy = false;
   let clockOffset = 0;
-  let draft = null;
+  let draft = null, draftBase = '';
+  // The editor's copy of the quiz; draftBase remembers the saved quiz it came from.
+  function setDraft(quiz) { draft = cloneQuiz(quiz); draftBase = JSON.stringify(quiz); }
   let translationBusy = false;
   let dirty = false;
   let selectedQuestion = 0;
@@ -438,7 +440,7 @@
   }
 
   function renderEditor() {
-    if (!draft) draft = cloneQuiz(state.quiz);
+    if (!draft) setDraft(state.quiz);
     selectedQuestion = Math.min(selectedQuestion,Math.max(0,draft.questions.length-1));
     const q = draft.questions[selectedQuestion];
     const bilingualField = (id,label,key,value,lang,area=false) => `<div class="field"><label class="field-label" for="${id}">${h(label)} <span lang="${lang}" dir="${lang === 'he' ? 'rtl' : 'ltr'}">${lang === 'he' ? h('Hebrew') : h('English')}</span></label>${area ? `<textarea id="${id}" class="input" lang="${lang}" dir="${lang === 'he' ? 'rtl' : 'ltr'}" data-q-field="${key}" maxlength="2000">${e(value)}</textarea>` : `<input id="${id}" class="input" lang="${lang}" dir="${lang === 'he' ? 'rtl' : 'ltr'}" data-quiz-field="${key}" value="${e(value)}" maxlength="120">`}</div>`;
@@ -547,7 +549,7 @@
       const response = await fetch('/api/quiz/file',{method:'POST',headers:{'Content-Type':'application/x-ndjson'},body:file});
       const result = await response.json();
       if (!response.ok) { const error = new Error(result.error); error.server = true; throw error; }
-      draft = cloneQuiz(result.quiz);
+      setDraft(result.quiz);
       state.quiz = cloneQuiz(result.quiz);
       selectedQuestion = 0;
       dirty = false;
@@ -655,6 +657,17 @@
         else if (view === 'studio') updateStudio();
         else if (view === 'results' && previousHistory !== JSON.stringify(state.history)) renderResults();
         else if (view === 'setup') updateSetup();
+        else if (view === 'editor' && draft && !busy && JSON.stringify(state.quiz) !== draftBase) {
+          // The saved quiz changed elsewhere (e.g. a question approved on the admin page).
+          if (!dirty) setDraft(state.quiz);
+          else {
+            const known = new Set([...JSON.parse(draftBase).questions, ...draft.questions].map(q => q.id));
+            draft.questions.push(...cloneQuiz(state.quiz).questions.filter(q => !known.has(q.id)));
+            draftBase = JSON.stringify(state.quiz);
+          }
+          selectedQuestion = Math.min(selectedQuestion, Math.max(0, draft.questions.length - 1));
+          renderEditor();
+        }
         else if (view === 'editor') {
           $('#editor-fields').disabled = liveGame() || busy;
           $('#save-quiz').disabled = liveGame() || busy;
@@ -682,7 +695,7 @@
     if (busy) { toast(t('Just a moment - finishing your last action.')); return; }
     if (next === view && index === undefined) return;
     if (view === 'editor' && dirty && !window.confirm(t('Leave the editor with unsaved changes? Your changes will remain in this tab until you reload.'))) return;
-    if (next === 'editor' && !dirty) draft = cloneQuiz(state.quiz);
+    if (next === 'editor' && !dirty) setDraft(state.quiz);
     view = next;
     if (index !== undefined) selectedQuestion = index;
     renderView();
@@ -758,7 +771,7 @@
       if(selector){selectedQuestion=index;renderEditor();toast(t(key,{number:index+1}),true);$(selector)?.focus();return;}
     }
     busy=true;$('#editor-fields').disabled=true;$('#save-quiz').disabled=true;
-    try{const result=await api('/api/quiz',draft,'PUT');draft=cloneQuiz(result.quiz);state.quiz=cloneQuiz(result.quiz);dirty=false;await refresh();toast(t('Quiz saved. Ready for its big moment.'));}catch(error){toastError(error);}finally{busy=false;renderEditor();}
+    try{const result=await api('/api/quiz',draft,'PUT');setDraft(result.quiz);state.quiz=cloneQuiz(result.quiz);dirty=false;await refresh();toast(t('Quiz saved. Ready for its big moment.'));}catch(error){toastError(error);}finally{busy=false;renderEditor();}
   }
   function editorAction(action, answerIndex) {
     if (liveGame() || busy) return;

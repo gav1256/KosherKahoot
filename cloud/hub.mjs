@@ -83,6 +83,18 @@ export class Hub extends DurableObject {
     }));
   }
 
+  async linkOldApprovals() {
+    // Questions approved before 8 Dec 2026 evening have no game question id or name in the game.
+    if (this.ctx.storage.kv.get('linked-v1')) return;
+    const rows = [...this.sql.exec(`SELECT id, slug, author, data FROM submissions WHERE status = 'approved' AND question_id IS NULL`)];
+    for (const slug of new Set(rows.map(r => r.slug))) {
+      const items = rows.filter(r => r.slug === slug).map(r => ({ key: r.id, author: r.author, ...JSON.parse(r.data) }));
+      const response = await this.room(slug).fetch('https://room/internal/link-submissions', { method: 'POST', body: JSON.stringify({ items }) });
+      if (!response.ok) continue;
+      for (const [id, questionId] of Object.entries((await response.json()).links ?? {})) this.sql.exec(`UPDATE submissions SET question_id = ? WHERE id = ?`, questionId, id);
+    }
+    this.ctx.storage.kv.put('linked-v1', true);
+  }
   submissions(slug, status) {
     const rows = [...this.sql.exec(`SELECT * FROM submissions WHERE (?1 IS NULL OR slug = ?1) AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC LIMIT 500`, slug ?? null, status ?? null)];
     return rows.map(r => ({ id: r.id, slug: r.slug, status: r.status, createdAt: r.created_at, decidedAt: r.decided_at, author: r.author, question: JSON.parse(r.data) }));
@@ -199,6 +211,7 @@ export class Hub extends DurableObject {
         const { input, ip } = await request.json();
         return json(201, this.submit(match[1], input, ip));
       }
+      if (path === '/submissions' && method === 'GET') await this.linkOldApprovals().catch(() => {});
       if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status')) });
       if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update)$/.exec(path)) && method === 'POST') {
         return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({}))));
