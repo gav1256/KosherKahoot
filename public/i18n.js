@@ -199,6 +199,7 @@
     'Choose a whole number of seconds from 20 to 60.':'בחרו מספר שלם בין 20 ל־60 שניות.', 'Animal choice window saved.':'זמן בחירת החיה נשמר.',
     'Available animals':'חיות פנויות', '{available} available - {pending} players choosing':'{available} חיות פנויות - {pending} משתתפים בוחרים',
     'Greek Soldiers':'חיילים יוונים', 'Hashmonayim':'חשמונאים',
+    'Animals':'חיות', 'Phone call-in comes with a membership or a game pass':'הצטרפות בטלפון מגיעה עם מנוי או כרטיס משחק', 'Each new lobby gets a new random join code.':'כל לובי חדש מקבל קוד הצטרפות חדש.', 'Save questions as a zip file':'שמירת השאלות כקובץ zip', 'Open a zip file':'פתיחת קובץ zip', 'Or go to {site} and enter the code':'או היכנסו ל-{site} והקלידו את הקוד', 'Join the game':'הצטרפות למשחק',
     'Codes {first}-{last}':'מספרים {first}–{last}', '{count} available':'{count} פנויים',
     'No animals left in this group.':'לא נותרו חיות פנויות בקבוצה הזאת.',
     'Both groups are shown. More available numbers appear as animals are taken.':'שתי הקבוצות מוצגות. מספרים פנויים נוספים יופיעו ככל שייבחרו חיות.',

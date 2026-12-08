@@ -1,7 +1,9 @@
 'use strict';
 // Admin: review the questions people sent and approve them into each game.
 (async () => {
-  const { esc, bi, api, top, navLink } = window.Site;
+  const { esc, bi, api, top, navLink, money } = window.Site;
+  let isAdmin = false, extra = {};
+  const special = { _users: ['חשבונות', 'Accounts'], _prices: ['מחירים', 'Prices'], _phone: ['קו הטלפון', 'Phone line'], _orders: ['תשלומים', 'Payments'] };
   const page = document.getElementById('page');
   let games = [], subs = [], current = location.hash.slice(1), status = 'pending', editing = null, note = '';
   const statusNames = { pending: ['ממתינות', 'Waiting'], approved: ['אושרו', 'Approved'], rejected: ['נדחו', 'Rejected'] };
@@ -13,9 +15,16 @@
   let editPic = null;
   const pictureOf = () => editPic ? { ...editPic } : {};
   async function load() {
-    games = (await api('/api/games')).games;
-    if (!games.some(g => g.slug === current) && current !== 'new') current = games[0]?.slug ?? 'new';
-    subs = current === 'new' ? [] : (await api(`/api/admin/submissions?slug=${encodeURIComponent(current)}&status=${status}`)).submissions;
+    const data = await api('/api/games');
+    games = data.games; isAdmin = data.admin;
+    const ok = games.some(g => g.slug === current) || (isAdmin && (current === 'new' || special[current]));
+    if (!ok) current = games[0]?.slug ?? (isAdmin ? 'new' : '');
+    subs = []; extra = {};
+    if (current === '_users') extra.users = (await api('/api/admin/users')).users;
+    else if (current === '_prices') extra.pricing = (await api('/api/pricing')).pricing;
+    else if (current === '_orders') extra.orders = (await api('/api/admin/orders')).orders;
+    else if (current === '_phone') extra.line = await api('/api/admin/phone-line').catch(error => ({ error: error.message }));
+    else if (current && current !== 'new') subs = (await api(`/api/admin/submissions?slug=${encodeURIComponent(current)}&status=${status}`)).submissions;
   }
   function question(s) {
     const q = s.question;
@@ -96,13 +105,43 @@
       <p class="hint">${bi('המשחק מתחיל עם 5 שאלות לדוגמה. אפשר למחוק אותן במסך המנחה.', 'The game starts with 5 sample questions. Remove them on the host screen.')}</p>
       <div class="actions"><button class="btn" type="submit"><span lang="he">יצירת משחק</span><span class="en" lang="en">Create game</span></button></div></form>`;
   }
+  // ----- site admin pages -----
+  const day = t => t ? new Date(t).toLocaleDateString('he-IL') : '—';
+  function usersPage() {
+    return `<div class="card"><h2>${bi('חשבונות', 'Accounts')}</h2>${extra.users.length ? extra.users.map(u => `<div class="user-row"><div><strong dir="ltr">${esc(u.email)}</strong>${u.name ? ` · ${esc(u.name)}` : ''}</div>
+      <div class="hint">${esc(`${u.games} משחקים · ${u.memberUntil > Date.now() ? `מנוי עד ${day(u.memberUntil)}` : 'חינם'}${u.isAdmin ? ' · מנהל' : ''}`)} · ${esc(`${u.games} games · ${u.memberUntil > Date.now() ? 'member' : 'free'}`)}</div>
+      <div class="actions">${button('member30', u.id, '+30 ימי מנוי', '+30 member days', 'small ok')}${u.memberUntil > Date.now() ? button('member0', u.id, 'ביטול מנוי', 'End membership', 'small bad') : ''}${button('setpass', u.id, 'סיסמה חדשה', 'New password', 'small alt')}</div></div>`).join('') : bi('עדיין אין חשבונות', 'No accounts yet')}</div>`;
+  }
+  function pricesPage() {
+    const p = extra.pricing, n = (id, v, step = '1') => `<input id="${id}" type="number" min="0" step="${step}" value="${esc(v)}" style="width:110px" dir="ltr">`;
+    return `<form class="card" id="prices"><h2>${bi('מחירים ומגבלות', 'Prices and limits')}</h2>
+      <label>${bi('מטבע', 'Currency')} <input id="pcur" maxlength="3" value="${esc(p.currency)}" style="width:90px" dir="ltr"></label>
+      <h3>${bi('חינם ואורחים', 'Free and guests')}</h3><label>${bi('שחקנים', 'Players')} ${n('pfree', p.free.players)}</label>
+      <h3>${bi('מנוי', 'Membership')}</h3><label>${bi('מחיר', 'Price')} ${n('pmp', p.member.price, '0.01')}</label> <label>${bi('ימים', 'Days')} ${n('pmd', p.member.days)}</label> <label>${bi('שחקנים', 'Players')} ${n('pmn', p.member.players)}</label>
+      <label>${bi('הנחת מנוי על כרטיסים (%)', 'Member discount on passes (%)')} ${n('pdisc', p.memberDiscountPercent)}</label>
+      <h3>${bi('כרטיסים למשחק אחד', 'One-game passes')}</h3><label>${bi('ימים', 'Days')} ${n('pdays', p.passDays)}</label>
+      ${p.passes.map((x, i) => `<div class="row"><label>${bi('שחקנים', 'Players')} ${n(`pp${i}`, x.players)}</label> <label>${bi('מחיר', 'Price')} ${n(`pr${i}`, x.price, '0.01')}</label></div>`).join('')}
+      <div class="actions"><button class="btn" type="submit">${bi('שמירה', 'Save')}</button></div></form>`;
+  }
+  function phonePage() {
+    const l = extra.line;
+    if (l.error) return `<div class="card msg err">${esc(l.error)}</div>`;
+    return `<div class="card"><h2>${bi('קו הטלפון המשותף', 'Shared phone line')}</h2>
+      <p class="phone-big" dir="ltr">${esc(l.number || '—')}</p>
+      <p>${l.online ? bi('השיחות מגיעות לאתר. מתקשרים מקישים את קוד המשחק.', 'Calls come to this website. Callers type the game code.') : l.pc ? bi('השיחות הולכות למחשב (התוכנה המקומית).', 'Calls go to the PC (the local program).') : bi('השיחות לא מגיעות לאתר כרגע.', 'Calls are not coming to this website now.')}</p>
+      <div class="actions">${button('line-online', '', 'להעביר את השיחות לאתר', 'Send calls to this website', l.online ? 'alt' : 'ok')}${button('line-pc', '', 'להחזיר את המספר למחשב', 'Give the number back to the PC', 'alt')}</div></div>`;
+  }
+  function ordersPage() {
+    return `<div class="card"><h2>${bi('תשלומים', 'Payments')}</h2>${extra.orders.length ? extra.orders.map(o => `<div class="al"><span class="al-name">${esc(day(o.created_at))} · <span dir="ltr">${esc(o.email ?? '')}</span> · ${esc(o.kind === 'member' ? 'מנוי · member' : `כרטיס ${o.players} · pass ${o.players}`)} · ${esc(money(o.amount, o.currency))}</span><span class="badge ${o.status === 'paid' ? 'approved' : 'pending'}">${esc(o.status)}</span></div>`).join('') : bi('עדיין אין תשלומים', 'No payments yet')}</div>`;
+  }
   function render() {
     const g = games.find(x => x.slug === current);
-    const tabs = games.map(x => `<button type="button" data-tab="${esc(x.slug)}" class="${x.slug === current ? 'on' : ''}">${bi(x.titleHe || x.title, x.titleHe ? x.title : '')}${x.pending ? `<span class="count">${x.pending}</span>` : ''}</button>`).join('') + `<button type="button" data-tab="new" class="${current === 'new' ? 'on' : ''}">${bi('+ משחק חדש', 'New game')}</button>`;
+    // The site admin sees every game on "My games"; here only the site's own games (and the open one).
+    const tabs = games.filter(x => !isAdmin || x.owner === 'admin' || x.slug === current).map(x => `<button type="button" data-tab="${esc(x.slug)}" class="${x.slug === current ? 'on' : ''}">${bi(x.titleHe || x.title, x.titleHe ? x.title : '')}${x.pending ? `<span class="count">${x.pending}</span>` : ''}</button>`).join('') + (isAdmin ? `<button type="button" data-tab="new" class="${current === 'new' ? 'on' : ''}">${bi('+ משחק חדש', 'New game')}</button>` + Object.entries(special).map(([k, [he, en]]) => `<button type="button" data-tab="${k}" class="${current === k ? 'on' : ''}">${bi(he, en)}</button>`).join('') : '');
     const filters = Object.entries(statusNames).map(([key, [he, en]]) => `<button type="button" data-status="${key}" class="${key === status ? 'on' : ''}">${bi(he, en)}${key === 'pending' && g?.pending ? `<span class="count">${g.pending}</span>` : ''}</button>`).join('');
     const empty = `<div class="card empty">${bi(status === 'pending' ? 'אין שאלות שממתינות לאישור' : 'אין כאן שאלות', status === 'pending' ? 'No questions waiting' : 'No questions here')}</div>`;
-    const body = current === 'new' ? newGame() : `${links(g)}<div class="tabs seg">${filters}</div>${subs.length ? subs.map(question).join('') : empty}`;
-    page.innerHTML = `${top(navLink('/', 'כל המשחקים', 'All games') + '<button type="button" id="logout"><span lang="he">יציאה</span><span class="en" lang="en">Sign out</span></button>')}<main class="admin-page"><h1>${bi('ניהול שאלות', 'Question admin')}</h1>${note}${games.length > 0 ? `<div class="tabs">${tabs}</div>` : ''}${body}</main>`;
+    const body = current === 'new' ? newGame() : current === '_users' ? usersPage() : current === '_prices' ? pricesPage() : current === '_phone' ? phonePage() : current === '_orders' ? ordersPage() : !g ? `<div class="card empty">${bi('אין לכם עדיין משחקים', 'You have no games yet')}</div>` : `${links(g)}<div class="tabs seg">${filters}</div>${subs.length ? subs.map(question).join('') : empty}`;
+    page.innerHTML = `${top()}<main class="admin-page"><h1>${bi(isAdmin ? 'ניהול' : 'שאלות שנשלחו', isAdmin ? 'Admin' : 'Sent questions')}</h1>${note}${tabs ? `<div class="tabs">${tabs}</div>` : ''}${body}</main>`;
   }
   async function refresh() {
     try { await load(); }
@@ -119,6 +158,15 @@
     if (action === 'remove-pic') { editPic = null; document.getElementById('epic')?.remove(); return; }
     if (action === 'edit') { editing = id; const q = subs.find(x => x.id === id)?.question; editPic = q?.image ? { image: q.image, zoom: q.zoom ?? 3, focusX: q.focusX ?? 50, focusY: q.focusY ?? 50 } : null; render(); return; }
     if (action === 'cancel') { editing = null; render(); return; }
+    if (['member30', 'member0', 'setpass', 'line-online', 'line-pc'].includes(action)) {
+      try {
+        if (action === 'member30') await api(`/api/admin/users/${id}`, { memberDays: 30 });
+        if (action === 'member0' && confirm('לבטל את המנוי? · End the membership?')) await api(`/api/admin/users/${id}`, { memberDays: 0 });
+        if (action === 'setpass') { const pw = prompt('סיסמה חדשה (לפחות 6 תווים) · New password (6+ characters)'); if (pw) { await api(`/api/admin/users/${id}`, { password: pw }); note = `<div class="card msg ok">${bi('הסיסמה נקבעה', 'Password set')}</div>`; } }
+        if (action === 'line-online' || action === 'line-pc') { el.disabled = true; await api('/api/admin/phone-line', { target: action === 'line-online' ? 'online' : 'pc' }); }
+      } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
+      await refresh(); return;
+    }
     if (action === 'delete' && !confirm('למחוק? · Delete?')) return;
     if (action === 'remove-samples') {
       if (!confirm('להסיר את שאלות הדוגמה מהמשחק? · Remove the sample questions from the game?')) return;
@@ -143,6 +191,15 @@
     await refresh();
   });
   page.addEventListener('submit', async event => {
+    if (event.target.id === 'prices') {
+      event.preventDefault();
+      const v = id => document.getElementById(id).value, p = extra.pricing;
+      try {
+        await api('/api/admin/pricing', { currency: v('pcur').toUpperCase(), free: { players: v('pfree') }, member: { price: v('pmp'), days: v('pmd'), players: v('pmn') }, memberDiscountPercent: v('pdisc'), passDays: v('pdays'), passes: p.passes.map((x, i) => ({ id: x.id, players: v(`pp${i}`), price: v(`pr${i}`) })) }, 'PUT');
+        note = `<div class="card msg ok">${bi('המחירים נשמרו', 'Prices saved')}</div>`;
+      } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
+      await refresh(); return;
+    }
     if (event.target.id !== 'new') return;
     event.preventDefault();
     const v = x => document.getElementById(x).value.trim();
@@ -150,5 +207,6 @@
     catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
     await refresh();
   });
+  window.addEventListener('hashchange', async () => { const next = location.hash.slice(1); if (next && next !== current) { current = next; editing = null; note = ''; await refresh(); } });
   await refresh();
 })();

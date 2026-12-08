@@ -57,7 +57,7 @@
   const serverTime = () => Date.now() + clockOffset;
   const remaining = () => Math.max(0, Math.ceil((Number(state?.endsAt) - serverTime()) / 1000)) || 0;
   const revealed = () => ['reveal', 'leaderboard', 'finished'].includes(state?.phase) && Number.isInteger(state?.correctIndex) && state.correctIndex >= 0 && state.correctIndex < 4;
-  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 50 ? value : null;
+  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 150 ? value : null;
   const animalPending = value => Boolean(value?.self && (value.self.animalPending || validAvatar(value.self.avatar) === null));
   const choiceUntilStart = () => state?.phase === 'lobby';
   const animalRemaining = () => choiceUntilStart() ? Infinity : Math.max(0, Math.ceil((Number(state?.self.animalChoiceEndsAt) - serverTime()) / 1000)) || 0;
@@ -153,6 +153,7 @@
       else if (animalClaim?.status === 'checking' && started >= animalClaim.checkAt) { animalClaim = null; if (animalError === 'checking') animalError = 'retry'; }
       if (locked && locked.key !== nextKey) { locked = null; answerPending = false; }
       state = next; connected = true; lastSuccess = Date.now();
+      window.PartyCharacters?.setup?.({ theme: next?.animalChoices?.theme, count: next?.animalChoices?.count });
       if (next.self.answered && nextKey && Number.isInteger(next.self.answer)) locked = { key: nextKey, answer: next.self.answer, confirmed: true };
       if (!locked || locked.confirmed || state.phase !== 'question') { errorKey = ''; serverDetail = ''; }
       render();
@@ -397,13 +398,16 @@
     const available = availableAnimals();
     const groups = { greek: [], chashmonai: [] };
     available.forEach(id => { const group = animalDescription(id).costume; if (groups[group]) groups[group].push(id); });
+    // Outside Hanukkah the characters are plain animals: no teams to filter by.
+    const teams = state.animalChoices?.theme !== 'animals';
+    if (!teams) animalGroup = null;
     const filters = element('div', 'costume-filters'); filters.setAttribute('role', 'group');
-    for (const group of ['greek', 'chashmonai']) {
+    for (const group of teams ? ['greek', 'chashmonai'] : []) {
       const filter = button('', `costume-filter ${animalGroup === group ? 'active' : ''}`, () => { animalGroup = animalGroup === group ? null : group; animalLimit = 12; render(true); });
       filter.id = `animal-group-${group}`; filter.dataset.costume = group; filter.setAttribute('aria-pressed', String(animalGroup === group));
       filter.append(local(costumeText.en[group], costumeText.he[group]), element('strong', 'costume-count', number(groups[group].length))); filters.append(filter);
     }
-    card.append(filters, element('p', 'costume-hint', costumeText[language].hint));
+    if (teams) card.append(filters, element('p', 'costume-hint', costumeText[language].hint));
     let shown = animalGroup ? groups[animalGroup].slice(0, animalLimit) : groups.greek.slice(0, Math.min(6, animalLimit / 2)).concat(groups.chashmonai.slice(0, Math.min(6, animalLimit / 2)));
     if (!animalGroup) { const target = Math.min(animalLimit, available.length); shown = shown.concat(available.filter(id => !shown.includes(id)).slice(0, target - shown.length)).sort((left, right) => left - right); }
     const grid = element('div', 'animal-grid'); grid.id = 'animal-grid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', a('title'));
@@ -425,7 +429,7 @@
     if (!shown.length) grid.append(element('p', 'empty', a('empty')));
     card.append(grid);
     const groupCount = animalGroup ? groups[animalGroup].length : available.length;
-    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 50; render(true); }));
+    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 150; render(true); }));
     root.append(card);
   }
   function partyArt(finished = false) {
@@ -530,9 +534,11 @@
     renderedPicker = animalPending(state) ? { gameId: state.gameId, group: animalGroup } : null;
     renderKey = fingerprint; root.replaceChildren(); root.setAttribute('aria-busy', String(joining || Boolean(token && !state)));
     document.documentElement.lang = language; document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr';
-    document.title = language === 'he' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
+    const quizName = state?.quiz?.[language === 'he' ? 'titleHe' : 'title'] || state?.quiz?.title || '';
+    document.title = window.KK_CLOUD ? `${quizName || (language === 'he' ? 'חידון פארטי' : 'Party Quiz')}` : language === 'he' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
     languageButton.textContent = language === 'he' ? 'English' : 'עברית'; languageButton.lang = language === 'he' ? 'en' : 'he'; languageButton.dir = language === 'he' ? 'ltr' : 'rtl';
-    document.getElementById('footer').textContent = t('footer');
+    if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && brandName.textContent !== 'Party Quiz') { brandName.innerHTML = '<span>Party</span> <span>Quiz</span>'; brandName.parentElement.setAttribute('aria-label', 'Party Quiz'); } }
+    document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'he' ? 'חידון פארטי' : 'Party Quiz') : t('footer');
     const message = notice(); if (message) root.append(message);
     if (!token) { joinScreen(); return; }
     if (!state) { root.append(element('p', 'loading', t('connecting'))); return; }

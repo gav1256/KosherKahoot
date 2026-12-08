@@ -1193,3 +1193,8 @@ body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),lin
 html,body{max-width:100%;overflow-x:hidden}
 .button.delete-question{background:#fde8e6;color:#b42318;border-color:#f6c9c4}
 @media(max-width:560px){.question-list{display:grid;max-height:40vh;overflow:auto}.question-item{min-width:0;width:100%;flex-shrink:1}}
+/* Online: the lobby's random join code, big enough to read from the back of the room */
+.lobby-site-code{margin-top:6px}
+.lobby-big-code{font-size:64px;font-weight:900;letter-spacing:.12em;color:var(--royal);line-height:1.05}
+.lobby-access-code{font-size:26px}
+.preview-join-card .lobby-big-code{font-size:22px}
