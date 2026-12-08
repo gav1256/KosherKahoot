@@ -146,7 +146,7 @@ export class Hub extends DurableObject {
       this.sql.exec(`INSERT INTO submissions (id, slug, status, created_at, author, data) VALUES (?, ?, 'pending', ?, ?, ?)`, id, slug, now - index, author, JSON.stringify(question));
       return id;
     });
-    return { id: ids[0], ids, count: ids.length };
+    return { id: ids[0], ids, count: ids.length, translated: translatedQuestions.filter(q => q.translated).length };
   }
   async decide(id, action, input) {
     const row = [...this.sql.exec(`SELECT * FROM submissions WHERE id = ?`, id)][0];
