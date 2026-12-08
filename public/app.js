@@ -4,7 +4,7 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const setHTML = (node, html) => { if (node.dataset.rendered !== html) { node.innerHTML = html; node.dataset.rendered = html; } };
   const app = $('#app');
-  const isBoard = location.pathname.replace(/\/$/, '') === '/board';
+  const isBoard = /(^|\/)board$/.test(location.pathname.replace(/\/$/, ''));
   const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   let locale = 'he';
   try { const saved = localStorage.getItem('partyline-locale'); if (saved === 'he' || saved === 'en') locale = saved; } catch { /* Language preference is optional. */ }

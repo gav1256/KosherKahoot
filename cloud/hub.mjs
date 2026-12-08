@@ -1,0 +1,172 @@
+// The one shared place for everything that is not a single live game:
+// the list of games, question submissions waiting for approval, uploaded
+// pictures and the host sign-in check.
+import { DurableObject } from 'cloudflare:workers';
+import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
+import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
+
+const CHUNK = 1024 * 1024;
+const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+
+export const DEFAULT_GAME = {
+  slug: 'rosenthal', title: 'Rosenthal Channukah', titleHe: 'חנוכה של רוזנטל'
+};
+
+export function submittedQuestion(input) {
+  requireThat(input && typeof input === 'object', 'A question is required.');
+  const answers = Array.isArray(input.answers) ? input.answers : [], answersHe = Array.isArray(input.answersHe) ? input.answersHe : [];
+  requireThat(answers.length === answersHe.length, 'Every answer needs a Hebrew and an English box.');
+  // Answers left completely blank in both languages are dropped.
+  const keep = answers.map((answer, index) => [String(answer ?? '').trim(), String(answersHe[index] ?? '').trim(), index]).filter(([en, he]) => en || he);
+  const correct = keep.findIndex(([, , index]) => index === input.correctIndex);
+  requireThat(correct >= 0, 'Choose which answer is correct.');
+  const seconds = input.seconds === undefined || input.seconds === null || input.seconds === '' ? 20 : Number(input.seconds);
+  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(([en]) => en), answersHe: keep.map(([, he]) => he), correctIndex: correct, seconds }] }).questions;
+  delete q.id;
+  return { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+}
+
+export class Hub extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, slug TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER, author TEXT, data TEXT NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
+    this.attempts = new Map();
+  }
+  room(slug) { return this.env.ROOM.get(this.env.ROOM.idFromName(slug)); }
+  games() { return this.ctx.storage.kv.get('games') ?? []; }
+
+  secret() {
+    let secret = this.ctx.storage.kv.get('secret');
+    if (!secret) {
+      secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+      this.ctx.storage.kv.put('secret', secret);
+    }
+    return secret;
+  }
+
+  limit(key, max, windowMs) {
+    const now = Date.now();
+    for (const [k, v] of this.attempts) if (now - v.start > windowMs * 2) this.attempts.delete(k);
+    let entry = this.attempts.get(key);
+    if (!entry || now - entry.start > windowMs) { entry = { start: now, count: 0 }; this.attempts.set(key, entry); }
+    return ++entry.count <= max;
+  }
+
+  async createGame({ slug, title, titleHe = '', origin = '', quiz }) {
+    requireThat(typeof slug === 'string' && SLUG.test(slug), 'The game link name can use small English letters, numbers and dashes.');
+    const [en, he] = [typeof title === 'string' ? title.trim() : '', typeof titleHe === 'string' ? titleHe.trim() : ''];
+    requireThat((en || he) && en.length <= 120 && he.length <= 120, 'Give the game a name in Hebrew or English.');
+    requireThat(!this.games().some(g => g.slug === slug), 'A game with this link name already exists.', 409);
+    const startQuiz = quiz ?? { ...sampleQuiz(), title: en || he, titleHe: he };
+    const response = await this.room(slug).fetch('https://room/internal/init', { method: 'POST', body: JSON.stringify({ slug, title: en, titleHe: he, origin, quiz: startQuiz }) });
+    if (!response.ok && response.status !== 409) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not create the game.', response.status);
+    this.ctx.storage.kv.put('games', [...this.games(), { slug, title: en, titleHe: he, createdAt: Date.now() }]);
+    return { slug };
+  }
+  async ensureDefault(origin) {
+    if (this.games().length) return;
+    await this.createGame({ ...DEFAULT_GAME, origin, quiz: { ...sampleQuiz(), title: DEFAULT_GAME.title, titleHe: DEFAULT_GAME.titleHe } });
+  }
+  async listGames() {
+    const pending = Object.fromEntries([...this.sql.exec(`SELECT slug, COUNT(*) AS n FROM submissions WHERE status = 'pending' GROUP BY slug`)].map(r => [r.slug, r.n]));
+    return Promise.all(this.games().map(async game => {
+      const response = await this.room(game.slug).fetch('https://room/internal/summary');
+      const summary = response.ok ? await response.json() : {};
+      return { ...game, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', players: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, phone: Boolean(summary.phone), pending: pending[game.slug] ?? 0 };
+    }));
+  }
+
+  submissions(slug, status) {
+    const rows = [...this.sql.exec(`SELECT * FROM submissions WHERE (?1 IS NULL OR slug = ?1) AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC LIMIT 500`, slug ?? null, status ?? null)];
+    return rows.map(r => ({ id: r.id, slug: r.slug, status: r.status, createdAt: r.created_at, decidedAt: r.decided_at, author: r.author, question: JSON.parse(r.data) }));
+  }
+  submit(slug, input, ip) {
+    requireThat(this.games().some(g => g.slug === slug), 'This game does not exist.', 404);
+    requireThat(this.limit(`submit:${ip}`, 40, 3600000), 'Too many questions from here in one hour. Please try again later.', 429);
+    const pendingCount = this.sql.exec(`SELECT COUNT(*) AS n FROM submissions WHERE slug = ? AND status = 'pending'`, slug).one().n;
+    requireThat(pendingCount < 1000, 'This game has too many questions waiting. Please try again later.', 429);
+    const question = submittedQuestion(input);
+    const author = typeof input.author === 'string' ? input.author.trim().slice(0, 60) : '';
+    const id = crypto.randomUUID();
+    this.sql.exec(`INSERT INTO submissions (id, slug, status, created_at, author, data) VALUES (?, ?, 'pending', ?, ?, ?)`, id, slug, Date.now(), author, JSON.stringify(question));
+    return { id };
+  }
+  async decide(id, action, input) {
+    const row = [...this.sql.exec(`SELECT * FROM submissions WHERE id = ?`, id)][0];
+    requireThat(row, 'Submission not found.', 404);
+    if (action === 'delete') { this.sql.exec(`DELETE FROM submissions WHERE id = ?`, id); return { ok: true }; }
+    if (action === 'reject') { this.sql.exec(`UPDATE submissions SET status = 'rejected', decided_at = ? WHERE id = ?`, Date.now(), id); return { ok: true }; }
+    requireThat(action === 'approve', 'Unknown action.');
+    requireThat(row.status !== 'approved', 'This question is already in the game.', 409);
+    const question = input?.question ? submittedQuestion(input.question) : JSON.parse(row.data);
+    const response = await this.room(row.slug).fetch('https://room/internal/add-question', { method: 'POST', body: JSON.stringify(question) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new AppError(result.error || 'Could not add the question.', response.status);
+    this.sql.exec(`UPDATE submissions SET status = 'approved', decided_at = ?, data = ? WHERE id = ?`, Date.now(), JSON.stringify(question), id);
+    return { ok: true, questionCount: result.questionCount };
+  }
+
+  putImage(name, type, bytes) {
+    requireThat(/^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(name) && bytes.length > 0 && bytes.length <= MAX_IMAGE_BYTES, 'Invalid image.');
+    for (let i = 0, idx = 0; i < bytes.length; i += CHUNK, idx++) {
+      this.sql.exec(`INSERT OR REPLACE INTO images (name, idx, type, data) VALUES (?, ?, ?, ?)`, name, idx, type, bytes.subarray(i, i + CHUNK));
+    }
+  }
+  getImage(name) {
+    const rows = [...this.sql.exec(`SELECT type, data FROM images WHERE name = ? ORDER BY idx`, name)];
+    if (!rows.length) return null;
+    const parts = rows.map(r => new Uint8Array(r.data)), size = parts.reduce((n, p) => n + p.length, 0), out = new Uint8Array(size);
+    let offset = 0; for (const p of parts) { out.set(p, offset); offset += p.length; }
+    return { type: rows[0].type, bytes: out };
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url), path = url.pathname, method = request.method;
+    try {
+      if (path === '/secret') return json(200, { secret: this.secret() });
+      if (path === '/login' && method === 'POST') {
+        const { password, ip } = await request.json();
+        requireThat(this.limit(`login:${ip}`, 10, 600000), 'Too many wrong passwords. Wait 10 minutes and try again.', 429);
+        requireThat(typeof password === 'string' && password === String(this.env.ADMIN_PASSWORD ?? '1212'), 'That password is not right.', 403);
+        this.attempts.delete(`login:${ip}`);
+        return json(200, { ok: true });
+      }
+      if (path === '/ensure-default' && method === 'POST') { await this.ensureDefault((await request.json()).origin); return json(200, { ok: true }); }
+      if (path === '/games' && method === 'GET') return json(200, { games: await this.listGames() });
+      if (path === '/games' && method === 'POST') return json(201, await this.createGame(await request.json()));
+      let match;
+      if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') {
+        const game = this.games().find(g => g.slug === match[1]);
+        requireThat(game, 'This game does not exist.', 404);
+        return json(200, { game });
+      }
+      if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
+        const input = await request.json(), games = this.games(), game = games.find(g => g.slug === match[1]);
+        requireThat(game, 'This game does not exist.', 404);
+        const title = String(input.title ?? game.title).trim().slice(0, 120), titleHe = String(input.titleHe ?? game.titleHe).trim().slice(0, 120);
+        requireThat(title || titleHe, 'Give the game a name in Hebrew or English.');
+        Object.assign(game, { title, titleHe });
+        this.ctx.storage.kv.put('games', games);
+        await this.room(game.slug).fetch('https://room/internal/update', { method: 'POST', body: JSON.stringify({ title, titleHe }) });
+        return json(200, { game });
+      }
+      if ((match = /^\/submit\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
+        const { input, ip } = await request.json();
+        return json(201, this.submit(match[1], input, ip));
+      }
+      if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status')) });
+      if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete)$/.exec(path)) && method === 'POST') {
+        return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({}))));
+      }
+      if ((match = /^\/images\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path))) {
+        if (method === 'PUT') { this.putImage(match[1], request.headers.get('content-type') || 'application/octet-stream', new Uint8Array(await request.arrayBuffer())); return json(201, { ok: true }); }
+        const image = this.getImage(match[1]);
+        requireThat(image, 'Image not found.', 404);
+        return new Response(image.bytes, { headers: { 'Content-Type': image.type, 'Cache-Control': 'public, max-age=31536000, immutable' } });
+      }
+      throw new AppError('Route not found.', 404);
+    } catch (error) { return errorResponse(error); }
+  }
+}
