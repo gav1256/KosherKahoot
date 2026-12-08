@@ -133,3 +133,25 @@ h1 .bi .en{color:#dbeafe}
 .alinks[open] summary::before{content:"▾"}
 .alinks summary::-webkit-details-marker{display:none}
 .alinks summary{list-style:none}
+
+/* Picture questions */
+.sp{margin-top:8px}
+.sp .add-pic{width:100%}
+.sp-frames{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.sp-frames figure{margin:0}
+.sp-frames figcaption{font-size:15px;font-weight:800;margin-bottom:3px}
+.sp-frames figcaption .bi{display:inline-flex;flex-direction:row;gap:5px;align-items:baseline}
+.sp-frame{position:relative;aspect-ratio:12/5;overflow:hidden;border-radius:10px;background:#e9eef5}
+.sp-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.sp-full{cursor:crosshair}
+.sp-dot{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #fff;background:var(--gold);box-shadow:0 0 0 2px var(--ink);pointer-events:none}
+.sp-zoom{display:flex;align-items:center;gap:10px;margin:4px 0 8px}
+.sp-zoom input{flex:1;padding:0}
+.sp-zoom output{font-weight:900;min-width:42px}
+.pic-remove{margin-top:2px}
+.aq-pic{margin:4px 0 8px}
+@media (max-width:620px){.sp-frames{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+.sa{grid-template-columns:44px 1fr 1fr 34px}
+.sa-x{width:34px;height:34px;border:0;border-radius:50%;background:#fde8e6;color:var(--bad);font-size:17px;font-weight:900;cursor:pointer;padding:0}
+@media (max-width:620px){.sa{grid-template-columns:44px 1fr 34px}.sa input[lang=en]{grid-column:2}.sa-x{grid-column:3;grid-row:1}}

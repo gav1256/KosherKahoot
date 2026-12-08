@@ -17,6 +17,7 @@
     <label class="ok-pick" title="התשובה הנכונה · Correct answer"><input type="radio" name="correct-${k}" value="${i}" ${i === 0 ? 'checked' : ''}><span>✓</span></label>
     <input lang="he" dir="rtl" data-f="ah" maxlength="300" placeholder="תשובה ${i + 1}">
     <input lang="en" dir="ltr" data-f="ae" maxlength="300" placeholder="Answer ${i + 1} (optional)">
+    <button type="button" class="sa-x" title="הסרת התשובה · Remove answer" aria-label="Remove answer">✕</button>
   </div>`;
   const questionBlock = () => {
     const k = nextKey++;
@@ -29,6 +30,20 @@
       </div>
       <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>
       <div class="sa-list">${[0, 1].map(i => answerRow(k, i)).join('')}</div>
+      <div class="sp" data-image="">
+        <button type="button" class="btn alt small add-pic"><span lang="he">📷 הוספת תמונה (לא חובה)</span><span class="en" lang="en">Add a picture (optional)</span></button>
+        <input type="file" class="pic-file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+        <div class="sp-body" hidden>
+          <p class="hint">${bi('על המסך התמונה מתחילה מוגדלת ולאט מתרחקת. לחצו על התמונה כדי לבחור מה רואים קודם.', 'On the board the picture starts zoomed in and slowly zooms out. Tap the picture to choose what shows first.')}</p>
+          <div class="sp-frames">
+            <figure><figcaption>${bi('לחצו לבחירת נקודה', 'Tap to choose the spot')}</figcaption><div class="sp-frame sp-full"><img alt=""><span class="sp-dot"></span></div></figure>
+            <figure><figcaption>${bi('מה רואים בהתחלה', 'What shows first')}</figcaption><div class="sp-frame sp-start"><img alt=""></div></figure>
+          </div>
+          <label class="sp-zoom">${bi('כמה מוגדל בהתחלה', 'Starting zoom')}<input type="range" min="1" max="10" step="0.5" value="3" data-f="zoom"><output>3×</output></label>
+          <button type="button" class="sq-remove pic-remove"><span lang="he">הסרת התמונה</span><span lang="en">Remove picture</span></button>
+        </div>
+        <div class="sp-status"></div>
+      </div>
       <div class="sq-foot">
         <button type="button" class="btn alt small add-answer"><span lang="he">+ תשובה</span><span class="en" lang="en">Add answer</span></button>
         <label class="sec">${bi('שניות', 'Seconds')}<select data-f="sec">${[10, 15, 20, 30, 45, 60].map(s => `<option ${s === 20 ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
@@ -41,7 +56,15 @@
     blocks.forEach((b, i) => {
       b.querySelector('.sq-num').innerHTML = bi(`שאלה ${i + 1}`, `Question ${i + 1}`);
       b.querySelector('.sq-remove').hidden = blocks.length === 1;
-      b.querySelector('.add-answer').hidden = b.querySelectorAll('.sa').length >= MAX_ANSWERS;
+      const rows = [...b.querySelectorAll('.sa')];
+      b.querySelector('.add-answer').hidden = rows.length >= MAX_ANSWERS;
+      rows.forEach((row, n) => {
+        row.querySelector('.sa-x').hidden = rows.length === 1;
+        row.querySelector('input[type=radio]').value = n;
+        row.querySelector('[data-f=ah]').placeholder = `תשובה ${n + 1}`;
+        row.querySelector('[data-f=ae]').placeholder = `Answer ${n + 1} (optional)`;
+      });
+      if (!rows.some(row => row.querySelector('input[type=radio]').checked)) rows[0].querySelector('input[type=radio]').checked = true;
     });
     const many = blocks.length > 1;
     document.getElementById('sendHe').textContent = many ? `שליחת ${blocks.length} השאלות` : 'שליחת השאלה';
@@ -78,6 +101,16 @@
     document.getElementById('add').addEventListener('click', () => addQuestion(true));
     document.getElementById('qs').addEventListener('click', event => {
       const block = event.target.closest('.sq');
+      if (event.target.closest('.pic-remove')) { setPicture(block, ''); return; }
+      if (event.target.closest('.add-pic')) { block.querySelector('.pic-file').click(); return; }
+      const full = event.target.closest('.sp-full');
+      if (full) {
+        const box = full.getBoundingClientRect(), sp = block.querySelector('.sp');
+        sp.dataset.fx = Math.round(Math.min(100, Math.max(0, (event.clientX - box.left) / box.width * 100)));
+        sp.dataset.fy = Math.round(Math.min(100, Math.max(0, (event.clientY - box.top) / box.height * 100)));
+        updatePicture(block); return;
+      }
+      if (event.target.closest('.sa-x')) { event.target.closest('.sa').remove(); renumber(); return; }
       if (event.target.closest('.sq-remove')) { block.remove(); renumber(); return; }
       if (event.target.closest('.add-answer')) {
         const list = block.querySelector('.sa-list'), count = list.querySelectorAll('.sa').length;
@@ -85,7 +118,57 @@
         renumber();
       }
     });
+    document.getElementById('qs').addEventListener('change', event => {
+      if (event.target.classList.contains('pic-file') && event.target.files[0]) { uploadPicture(event.target.closest('.sq'), event.target.files[0]); event.target.value = ''; }
+    });
+    document.getElementById('qs').addEventListener('input', event => {
+      if (event.target.dataset.f === 'zoom') updatePicture(event.target.closest('.sq'));
+    });
     addQuestion(false);
+  }
+
+  // ----- pictures -----
+  function setPicture(block, url) {
+    const sp = block.querySelector('.sp');
+    sp.dataset.image = url; sp.dataset.fx = 50; sp.dataset.fy = 50;
+    sp.querySelector('[data-f=zoom]').value = 3;
+    sp.querySelector('.sp-body').hidden = !url;
+    sp.querySelector('.add-pic').hidden = Boolean(url);
+    sp.querySelectorAll('img').forEach(img => { if (url) img.src = url; else img.removeAttribute('src'); });
+    updatePicture(block);
+  }
+  function updatePicture(block) {
+    const sp = block.querySelector('.sp'), zoom = Number(sp.querySelector('[data-f=zoom]').value), fx = sp.dataset.fx ?? 50, fy = sp.dataset.fy ?? 50;
+    sp.querySelector('output').textContent = `${zoom}×`;
+    const start = sp.querySelector('.sp-start img');
+    start.style.transformOrigin = `${fx}% ${fy}%`; start.style.transform = `scale(${zoom})`;
+    const dot = sp.querySelector('.sp-dot'); dot.style.left = `${fx}%`; dot.style.top = `${fy}%`;
+  }
+  // Big photos from phones are shrunk before upload (GIFs are sent as they are).
+  async function shrink(file) {
+    if (file.type === 'image/gif') return file;
+    const bitmap = await createImageBitmap(file).catch(() => null);
+    if (!bitmap) return file;
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 1.5 * 1024 * 1024) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise(resolve => canvas.toBlob(blob => resolve(blob || file), 'image/jpeg', 0.85));
+  }
+  async function uploadPicture(block, file) {
+    const status = block.querySelector('.sp-status');
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) { status.innerHTML = `<div class="msg err">${bi('בחרו תמונה מסוג JPG, PNG, WebP או GIF.', 'Choose a JPG, PNG, WebP or GIF picture.')}</div>`; return; }
+    status.innerHTML = `<div class="hint">${bi('מעלה את התמונה…', 'Uploading the picture…')}</div>`;
+    try {
+      const small = await shrink(file);
+      if (small.size > 8 * 1024 * 1024) throw new Error('התמונה גדולה מדי (עד 8MB) · The picture is too large (up to 8 MB).');
+      const data = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1]); r.onerror = () => reject(new Error('Could not read that picture.')); r.readAsDataURL(small); });
+      const { url } = await api(`/api/submit/${slug}/image`, { type: small.type || file.type, data });
+      status.innerHTML = '';
+      setPicture(block, url);
+    } catch (error) { status.innerHTML = `<div class="msg err">${esc(error.message)}</div>`; }
   }
 
   const filled = v => v.trim() !== '';
@@ -96,14 +179,15 @@
     }));
     const text = v('qe'), textHe = v('qh');
     const answers = rows.filter(r => filled(r.he) || filled(r.en));
-    if (!filled(text) && !filled(textHe) && !answers.length) return null; // empty box: skip
+    if (!filled(text) && !filled(textHe) && !answers.length && !block.querySelector('.sp').dataset.image) return null; // empty box: skip
     const label = `שאלה ${number} · Question ${number}`;
     if (!filled(text) && !filled(textHe)) throw new Error(`${label}: כתבו את השאלה · write the question.`);
     if (!answers.length) throw new Error(`${label}: כתבו לפחות תשובה אחת · write at least one answer.`);
     let correctIndex = answers.findIndex(r => r.correct);
     if (correctIndex < 0 && answers.length === 1) correctIndex = 0;
     if (correctIndex < 0) throw new Error(`${label}: סמנו ✓ ליד התשובה הנכונה · tap ✓ next to the correct answer.`);
-    return { text, textHe, answers: answers.map(r => r.en), answersHe: answers.map(r => r.he), correctIndex, seconds: Number(v('sec')) };
+    const sp = block.querySelector('.sp'), picture = sp.dataset.image ? { image: sp.dataset.image, zoom: Number(v('zoom')), focusX: Number(sp.dataset.fx ?? 50), focusY: Number(sp.dataset.fy ?? 50) } : {};
+    return { text, textHe, answers: answers.map(r => r.en), answersHe: answers.map(r => r.he), correctIndex, seconds: Number(v('sec')), ...picture };
   }
 
   async function send(event) {

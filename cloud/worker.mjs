@@ -101,7 +101,7 @@ async function handle(request, env) {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     return hubOf(env).fetch(`https://hub/submissions${url.search}`);
   }
-  if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete)$/.exec(path)) && method === 'POST') {
+  if ((match = /^\/api\/admin\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update)$/.exec(path)) && method === 'POST') {
     requireThat(await isAdmin(request, env), 'Sign in first.', 401);
     const body = request.headers.get('content-type')?.startsWith('application/json') ? await readJson(request, 64 * 1024) : {};
     return hubOf(env).fetch(`https://hub/submissions/${match[1]}/${match[2]}`, { method: 'POST', body: JSON.stringify(body) });
@@ -109,6 +109,12 @@ async function handle(request, env) {
   if ((match = /^\/api\/submit\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
     const input = await readJson(request, 32 * 1024);
     return hubOf(env).fetch(`https://hub/submit/${match[1]}`, { method: 'POST', body: JSON.stringify({ input, ip }) });
+  }
+  if ((match = /^\/api\/submit\/([a-z0-9-]+)\/image$/.exec(path)) && method === 'POST') {
+    // Pictures for submitted questions: anyone with the link, limited per hour.
+    const check = await hubOf(env).fetch(`https://hub/submit-image-ok/${match[1]}`, { method: 'POST', body: JSON.stringify({ ip }) });
+    if (!check.ok) return check;
+    return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024)));
   }
   if ((match = /^\/(?:uploads|play-image)\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path)) && method === 'GET') {
     return hubOf(env).fetch(`https://hub/images/${match[1]}`);

@@ -9,6 +9,7 @@
 
   // Show whichever language is there; when only English exists, it gets the big line.
   const text = (he, en) => he ? bi(he, en) : `<span class="bi"><span class="he" lang="en" dir="ltr">${esc(en)}</span></span>`;
+  const pictureOf = id => { const q = subs.find(x => x.id === id)?.question; return q?.image ? { image: q.image, zoom: q.zoom, focusX: q.focusX, focusY: q.focusY } : {}; };
   async function load() {
     games = (await api('/api/games')).games;
     if (!games.some(g => g.slug === current) && current !== 'new') current = games[0]?.slug ?? 'new';
@@ -21,14 +22,20 @@
     return `<article class="card aq" id="s-${esc(s.id)}">
       <div class="aq-meta"><span class="badge ${s.status}">${bi(...statusNames[s.status])}</span><span>${esc(s.author || 'ללא שם · no name')}</span><span>${esc(when)}</span><span>${q.seconds} שניות · ${q.seconds}s</span></div>
       <div class="aq-q">${text(q.textHe, q.text)}</div>
+      ${q.image ? picture(q) : ''}
       <ol class="aq-answers">${q.answers.map((a, i) => `<li class="${i === q.correctIndex ? 'right' : ''}"><span class="aq-mark">${i === q.correctIndex ? '✓' : i + 1}</span>${text(q.answersHe[i], a)}</li>`).join('')}</ol>
       <div class="aq-actions">
         ${s.status !== 'approved' ? button('approve', s.id, 'אישור', 'Approve', 'ok wide') : ''}
-        ${s.status !== 'approved' ? button('edit', s.id, 'עריכה', 'Edit', 'alt') : ''}
+        ${button('edit', s.id, 'עריכה', 'Edit', 'alt')}
         ${s.status === 'pending' ? button('reject', s.id, 'דחייה', 'Reject', 'bad') : ''}
         ${s.status !== 'pending' ? button('delete', s.id, 'מחיקה', 'Delete', 'bad') : ''}
       </div></article>`;
   }
+  // Picture questions: what the board shows first, and the whole picture.
+  const picture = q => `<div class="sp-frames aq-pic">
+      <figure><figcaption>${bi('מה רואים בהתחלה', 'What shows first')} · ${q.zoom}×</figcaption><div class="sp-frame"><img src="${esc(q.image)}" alt="" style="transform-origin:${q.focusX}% ${q.focusY}%;transform:scale(${q.zoom})"></div></figure>
+      <figure><figcaption>${bi('התמונה המלאה', 'Whole picture')}</figcaption><div class="sp-frame"><img src="${esc(q.image)}" alt=""></div></figure>
+    </div>`;
   function editForm(s) {
     const q = s.question, rows = [0, 1, 2, 3].map(i => `<div class="sa">
       <label class="ok-pick" title="התשובה הנכונה · Correct answer"><input type="radio" name="ec" value="${i}" ${i === q.correctIndex ? 'checked' : ''}><span>✓</span></label>
@@ -36,9 +43,13 @@
       <input lang="en" dir="ltr" id="ee${i}" maxlength="300" placeholder="Answer ${i + 1}" value="${esc(q.answers[i] ?? '')}"></div>`).join('');
     return `<article class="card aq editing">
       <div class="sq-text"><textarea lang="he" dir="rtl" id="eqh" rows="2" placeholder="השאלה">${esc(q.textHe)}</textarea><textarea lang="en" dir="ltr" id="eqe" rows="2" placeholder="Question in English">${esc(q.text)}</textarea></div>
+      ${q.image ? picture(q) : ''}
       <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>${rows}
       <div class="sq-foot"><label class="sec">${bi('שניות', 'Seconds')}<input id="esec" type="number" min="5" max="300" value="${q.seconds}" style="width:90px"></label></div>
-      <div class="aq-actions">${button('approve-edited', s.id, 'שמירה ואישור', 'Save and approve', 'ok wide')}${button('cancel', s.id, 'ביטול', 'Cancel', 'alt')}</div></article>`;
+      ${s.status === 'approved' ? `<p class="hint">${bi('השינוי יעודכן גם במשחק.', 'The change is saved in the game too.')}</p>` : ''}
+      <div class="aq-actions">${s.status === 'approved'
+        ? button('update', s.id, 'שמירת השינויים', 'Save changes', 'ok wide')
+        : button('approve-edited', s.id, 'שמירה ואישור', 'Save and approve', 'ok wide') + button('save', s.id, 'שמירה בלי לאשר', 'Save only', 'alt')}${button('cancel', s.id, 'ביטול', 'Cancel', 'alt')}</div></article>`;
   }
   function links(g) {
     const origin = location.origin, row = (he, en, path) => `<div class="al"><span class="al-name">${bi(he, en)}</span><a class="al-url" href="${esc(path)}" target="_blank" dir="ltr">${esc(origin.replace(/^https?:\/\//, '') + path)}</a><button class="btn small alt" type="button" data-copy="${esc(origin + path)}"><span lang="he">העתקה</span><span class="en" lang="en">Copy</span></button></div>`;
@@ -83,12 +94,14 @@
     el.disabled = true; note = '';
     try {
       let body = {};
-      if (action === 'approve-edited') {
+      if (['approve-edited', 'save', 'update'].includes(action)) {
         const v = x => document.getElementById(x).value;
-        body = { question: { text: v('eqe'), textHe: v('eqh'), answers: [0, 1, 2, 3].map(i => v(`ee${i}`)), answersHe: [0, 1, 2, 3].map(i => v(`eh${i}`)), correctIndex: Number(document.querySelector('input[name=ec]:checked')?.value ?? -1), seconds: Number(v('esec')) } };
+        body = { question: { text: v('eqe'), textHe: v('eqh'), answers: [0, 1, 2, 3].map(i => v(`ee${i}`)), answersHe: [0, 1, 2, 3].map(i => v(`eh${i}`)), correctIndex: Number(document.querySelector('input[name=ec]:checked')?.value ?? -1), seconds: Number(v('esec')), ...pictureOf(id) } };
       }
       const result = await api(`/api/admin/submissions/${id}/${action === 'approve-edited' ? 'approve' : action}`, body);
       editing = null;
+      if (result.saved) note = `<div class="card msg ok">${bi('השינויים נשמרו. השאלה עדיין ממתינה.', 'Saved. The question is still waiting.')}</div>`;
+      if (result.updated) note = `<div class="card msg ok">${bi('השאלה עודכנה במשחק.', 'The question was updated in the game.')}</div>`;
       if (result.questionCount) note = `<div class="card msg ok">${bi(`השאלה נוספה. במשחק יש עכשיו ${result.questionCount} שאלות.`, `Added. The game now has ${result.questionCount} questions.`)}</div>`;
     } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
     await refresh();

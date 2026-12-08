@@ -21,9 +21,13 @@ export function submittedQuestion(input) {
   const correct = keep.findIndex(([, , index]) => index === input.correctIndex);
   requireThat(correct >= 0, 'Choose which answer is correct.');
   const seconds = input.seconds === undefined || input.seconds === null || input.seconds === '' ? 20 : Number(input.seconds);
-  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(([en]) => en), answersHe: keep.map(([, he]) => he), correctIndex: correct, seconds }] }).questions;
+  // A picture question: an uploaded image that starts zoomed in on a chosen spot.
+  const picture = input.image ? { image: input.image, zoom: Number(input.zoom ?? 3), focusX: Number(input.focusX ?? 50), focusY: Number(input.focusY ?? 50) } : {};
+  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(([en]) => en), answersHe: keep.map(([, he]) => he), correctIndex: correct, seconds, ...picture }] }).questions;
   delete q.id;
-  return { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+  const result = { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+  if (q.image) Object.assign(result, { image: q.image, zoom: q.zoom, focusX: q.focusX, focusY: q.focusY });
+  return result;
 }
 
 export class Hub extends DurableObject {
@@ -31,6 +35,7 @@ export class Hub extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, slug TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER, author TEXT, data TEXT NOT NULL)`);
+    try { this.sql.exec(`ALTER TABLE submissions ADD COLUMN question_id TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
     this.attempts = new Map();
   }
@@ -111,6 +116,24 @@ export class Hub extends DurableObject {
     const row = [...this.sql.exec(`SELECT * FROM submissions WHERE id = ?`, id)][0];
     requireThat(row, 'Submission not found.', 404);
     if (action === 'delete') { this.sql.exec(`DELETE FROM submissions WHERE id = ?`, id); return { ok: true }; }
+    if (action === 'save') {
+      // Edit a question that is waiting (or was rejected) without approving it.
+      requireThat(row.status !== 'approved', 'This question is already in the game.', 409);
+      const question = submittedQuestion(input?.question);
+      this.sql.exec(`UPDATE submissions SET data = ? WHERE id = ?`, JSON.stringify(question), id);
+      return { ok: true, saved: true };
+    }
+    if (action === 'update') {
+      // Edit a question that was already approved: the game's copy changes too.
+      requireThat(row.status === 'approved', 'Approve this question first.', 409);
+      requireThat(row.question_id, 'This question was approved before editing here was possible. Edit it on the host screen.', 409);
+      const question = submittedQuestion(input?.question);
+      const response = await this.room(row.slug).fetch('https://room/internal/edit-question', { method: 'POST', body: JSON.stringify({ id: row.question_id, question }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new AppError(result.error || 'Could not change the question.', response.status);
+      this.sql.exec(`UPDATE submissions SET data = ?, decided_at = ? WHERE id = ?`, JSON.stringify(question), Date.now(), id);
+      return { ok: true, updated: true };
+    }
     if (action === 'reject') { this.sql.exec(`UPDATE submissions SET status = 'rejected', decided_at = ? WHERE id = ?`, Date.now(), id); return { ok: true }; }
     requireThat(action === 'approve', 'Unknown action.');
     requireThat(row.status !== 'approved', 'This question is already in the game.', 409);
@@ -118,7 +141,7 @@ export class Hub extends DurableObject {
     const response = await this.room(row.slug).fetch('https://room/internal/add-question', { method: 'POST', body: JSON.stringify(question) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new AppError(result.error || 'Could not add the question.', response.status);
-    this.sql.exec(`UPDATE submissions SET status = 'approved', decided_at = ?, data = ? WHERE id = ?`, Date.now(), JSON.stringify(question), id);
+    this.sql.exec(`UPDATE submissions SET status = 'approved', decided_at = ?, data = ?, question_id = ? WHERE id = ?`, Date.now(), JSON.stringify(question), result.questionId ?? null, id);
     return { ok: true, questionCount: result.questionCount };
   }
 
@@ -166,12 +189,18 @@ export class Hub extends DurableObject {
         await this.room(game.slug).fetch('https://room/internal/update', { method: 'POST', body: JSON.stringify({ title, titleHe }) });
         return json(200, { game });
       }
+      if ((match = /^\/submit-image-ok\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
+        const { ip } = await request.json();
+        requireThat(this.games().some(g => g.slug === match[1]), 'This game does not exist.', 404);
+        requireThat(this.limit(`image:${ip}`, 60, 3600000), 'Too many pictures from here in one hour. Please try again later.', 429);
+        return json(200, { ok: true });
+      }
       if ((match = /^\/submit\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
         const { input, ip } = await request.json();
         return json(201, this.submit(match[1], input, ip));
       }
       if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status')) });
-      if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete)$/.exec(path)) && method === 'POST') {
+      if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update)$/.exec(path)) && method === 'POST') {
         return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({}))));
       }
       if ((match = /^\/images\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path))) {

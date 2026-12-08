@@ -137,6 +137,7 @@ export class GameRoom extends DurableObject {
       if (origin && origin !== this.cloud.origin && !/^http:\/\/(localhost|127\.)/.test(origin)) this.store.transact(d => { d.cloud.origin = origin; });
 
       if (path === '/internal/summary') return json(200, this.summary());
+      if (path === '/internal/edit-question' && method === 'POST') { const { id, question } = await request.json(); return json(200, this.editQuestion(id, question)); }
       if (path === '/internal/add-question' && method === 'POST') return json(200, this.addQuestion(await request.json()));
       if (path === '/internal/update' && method === 'POST') return json(200, this.updateInfo(await request.json()));
 
@@ -265,6 +266,21 @@ export class GameRoom extends DurableObject {
     });
     this.push();
     return { questionCount: quiz.questions.length, questionId: quiz.questions.at(-1).id };
+  }
+
+  editQuestion(id, question) {
+    // An approved question was edited on the admin page: change the game's saved copy.
+    let quiz;
+    this.store.transact(d => {
+      const index = d.quiz.questions.findIndex(q => q.id === id);
+      requireThat(index >= 0, 'This question is no longer in the game. It may have been deleted on the host screen.', 404);
+      const questions = [...d.quiz.questions];
+      questions[index] = { ...question, id };
+      quiz = validateQuiz({ ...d.quiz, questions });
+      d.quiz = quiz;
+    });
+    this.push();
+    return { questionCount: quiz.questions.length };
   }
 
   // ----- quiz backup file (same format as the Windows version) -----
