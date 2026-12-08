@@ -1181,3 +1181,5 @@ body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),lin
 .board-answer .answer-text { font-size: clamp(20px, 2.3vw, 34px) !important; }
 .board-answer { min-height: 110px; }
 .board-answer .answer-digit { width: 44px; height: 46px; font-size: 28px; }
+.board-author{display:inline-flex;gap:14px;font-size:18px;font-weight:700;opacity:.95}
+.board-author>span{display:inline-block}

@@ -128,7 +128,7 @@ export class Hub extends DurableObject {
       requireThat(row.status === 'approved', 'Approve this question first.', 409);
       requireThat(row.question_id, 'This question was approved before editing here was possible. Edit it on the host screen.', 409);
       const question = submittedQuestion(input?.question);
-      const response = await this.room(row.slug).fetch('https://room/internal/edit-question', { method: 'POST', body: JSON.stringify({ id: row.question_id, question }) });
+      const response = await this.room(row.slug).fetch('https://room/internal/edit-question', { method: 'POST', body: JSON.stringify({ id: row.question_id, question: row.author ? { ...question, author: row.author } : question }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new AppError(result.error || 'Could not change the question.', response.status);
       this.sql.exec(`UPDATE submissions SET data = ?, decided_at = ? WHERE id = ?`, JSON.stringify(question), Date.now(), id);
@@ -138,7 +138,7 @@ export class Hub extends DurableObject {
     requireThat(action === 'approve', 'Unknown action.');
     requireThat(row.status !== 'approved', 'This question is already in the game.', 409);
     const question = input?.question ? submittedQuestion(input.question) : JSON.parse(row.data);
-    const response = await this.room(row.slug).fetch('https://room/internal/add-question', { method: 'POST', body: JSON.stringify(question) });
+    const response = await this.room(row.slug).fetch('https://room/internal/add-question', { method: 'POST', body: JSON.stringify(row.author ? { ...question, author: row.author } : question) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new AppError(result.error || 'Could not add the question.', response.status);
     this.sql.exec(`UPDATE submissions SET status = 'approved', decided_at = ?, data = ?, question_id = ? WHERE id = ?`, Date.now(), JSON.stringify(question), result.questionId ?? null, id);
