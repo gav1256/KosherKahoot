@@ -84,14 +84,28 @@ export class Hub extends DurableObject {
   }
   submit(slug, input, ip) {
     requireThat(this.games().some(g => g.slug === slug), 'This game does not exist.', 404);
+    requireThat(input && typeof input === 'object', 'A question is required.');
+    // One send can hold many questions; each becomes its own submission to approve or reject.
+    const list = Array.isArray(input.questions) ? input.questions : [input];
+    requireThat(list.length >= 1, 'Add at least one question.');
+    requireThat(list.length <= 50, 'Up to 50 questions in one send. Please send the rest separately.');
     requireThat(this.limit(`submit:${ip}`, 40, 3600000), 'Too many questions from here in one hour. Please try again later.', 429);
     const pendingCount = this.sql.exec(`SELECT COUNT(*) AS n FROM submissions WHERE slug = ? AND status = 'pending'`, slug).one().n;
-    requireThat(pendingCount < 1000, 'This game has too many questions waiting. Please try again later.', 429);
-    const question = submittedQuestion(input);
+    requireThat(pendingCount + list.length <= 1000, 'This game has too many questions waiting. Please try again later.', 429);
+    const questions = list.map((item, index) => {
+      try { return submittedQuestion(item); } catch (error) {
+        if (list.length > 1 && error instanceof AppError) throw new AppError(`שאלה ${index + 1} · Question ${index + 1}: ${error.message}`, error.status ?? 400);
+        throw error;
+      }
+    });
     const author = typeof input.author === 'string' ? input.author.trim().slice(0, 60) : '';
-    const id = crypto.randomUUID();
-    this.sql.exec(`INSERT INTO submissions (id, slug, status, created_at, author, data) VALUES (?, ?, 'pending', ?, ?, ?)`, id, slug, Date.now(), author, JSON.stringify(question));
-    return { id };
+    const now = Date.now();
+    const ids = questions.map((question, index) => {
+      const id = crypto.randomUUID();
+      this.sql.exec(`INSERT INTO submissions (id, slug, status, created_at, author, data) VALUES (?, ?, 'pending', ?, ?, ?)`, id, slug, now - index, author, JSON.stringify(question));
+      return id;
+    });
+    return { id: ids[0], ids, count: ids.length };
   }
   async decide(id, action, input) {
     const row = [...this.sql.exec(`SELECT * FROM submissions WHERE id = ?`, id)][0];
