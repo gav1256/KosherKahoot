@@ -39,6 +39,8 @@ export async function translateMissing(ai, q) {
     return String(result?.translated_text ?? '').trim().slice(0, 300);
   };
   const fill = async (en, he, max) => {
+    // Numbers (and other text that reads the same in both) are shown once: no translation.
+    if (/^[\d\s.,:%+\-/]+$/.test(en || he)) return [en, he, false];
     try {
       if (en && !he) return [en, (await run(en, 'en', 'he')).slice(0, max), true];
       if (he && !en) return [(await run(he, 'he', 'en')).slice(0, max), he, true];

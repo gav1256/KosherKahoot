@@ -12,7 +12,7 @@
   const h = (key, values) => e(t(key,values));
   const isolate = (value, direction = 'auto') => `<bdi dir="${direction}">${e(value)}</bdi>`;
   // Hebrew leads; a language left blank in the editor is simply not shown.
-  const paired = (english, hebrew) => { const he = String(hebrew ?? '').trim(), en = String(english ?? '').trim(); return `<span class="bilingual">${he ? `<span class="lang-he" lang="he" dir="rtl">${e(he)}</span>` : ''}${en ? `<span class="lang-en" lang="en" dir="ltr">${e(en)}</span>` : ''}</span>`; };
+  const paired = (english, hebrew) => { const he = String(hebrew ?? '').trim(), en = String(english ?? '').trim(); return `<span class="bilingual">${he ? `<span class="lang-he" lang="he" dir="rtl">${e(he)}</span>` : ''}${en && en !== he ? `<span class="lang-en" lang="en" dir="ltr">${e(en)}</span>` : ''}</span>`; };
   const number = value => Number(value || 0).toLocaleString(locale === 'he' ? 'he-IL' : 'en-US');
   const languageToggle = () => `<div class="language-toggle" role="group" aria-label="${h('Interface language')}"><button type="button" data-locale="he" lang="he" dir="rtl" aria-pressed="${locale === 'he'}">עברית</button><button type="button" data-locale="en" lang="en" dir="ltr" aria-pressed="${locale === 'en'}">English</button></div>`;
   function serverText(message) { return locale === 'he' && !globalThis.PartyLineI18n.has(message) ? t('Service message in English: {message}',{message}) : t(message); }
