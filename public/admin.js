@@ -7,6 +7,8 @@
   const statusNames = { pending: ['ממתינות', 'Waiting'], approved: ['אושרו', 'Approved'], rejected: ['נדחו', 'Rejected'] };
   const button = (action, id, he, en, cls = '') => `<button class="btn small ${cls}" type="button" data-action="${action}" data-id="${esc(id)}"><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></button>`;
 
+  // Show whichever language is there; when only English exists, it gets the big line.
+  const text = (he, en) => he ? bi(he, en) : `<span class="bi"><span class="he" lang="en" dir="ltr">${esc(en)}</span></span>`;
   async function load() {
     games = (await api('/api/games')).games;
     if (!games.some(g => g.slug === current) && current !== 'new') current = games[0]?.slug ?? 'new';
@@ -15,35 +17,37 @@
   function question(s) {
     const q = s.question;
     if (editing === s.id) return editForm(s);
-    return `<div class="sub" id="s-${esc(s.id)}">
-      <div class="row"><span class="badge ${s.status}">${bi(...statusNames[s.status])}</span><span class="hint">${esc(s.author || 'ללא שם · no name')} · ${esc(new Date(s.createdAt).toLocaleString('he-IL'))} · ${q.seconds}s</span></div>
-      <div class="q">${bi(q.textHe, q.text)}</div>
-      <ol>${q.answers.map((a, i) => `<li class="${i === q.correctIndex ? 'right' : ''}">${bi(q.answersHe[i], a)}</li>`).join('')}</ol>
-      <div class="row">
-        ${s.status !== 'approved' ? button('approve', s.id, 'אישור והוספה למשחק', 'Approve into game', 'ok') : ''}
+    const when = new Date(s.createdAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return `<article class="card aq" id="s-${esc(s.id)}">
+      <div class="aq-meta"><span class="badge ${s.status}">${bi(...statusNames[s.status])}</span><span>${esc(s.author || 'ללא שם · no name')}</span><span>${esc(when)}</span><span>${q.seconds} שניות · ${q.seconds}s</span></div>
+      <div class="aq-q">${text(q.textHe, q.text)}</div>
+      <ol class="aq-answers">${q.answers.map((a, i) => `<li class="${i === q.correctIndex ? 'right' : ''}"><span class="aq-mark">${i === q.correctIndex ? '✓' : i + 1}</span>${text(q.answersHe[i], a)}</li>`).join('')}</ol>
+      <div class="aq-actions">
+        ${s.status !== 'approved' ? button('approve', s.id, 'אישור', 'Approve', 'ok wide') : ''}
         ${s.status !== 'approved' ? button('edit', s.id, 'עריכה', 'Edit', 'alt') : ''}
         ${s.status === 'pending' ? button('reject', s.id, 'דחייה', 'Reject', 'bad') : ''}
         ${s.status !== 'pending' ? button('delete', s.id, 'מחיקה', 'Delete', 'bad') : ''}
-      </div></div>`;
+      </div></article>`;
   }
   function editForm(s) {
-    const q = s.question, rows = [0, 1, 2, 3].map(i => `<div class="answer">
-      <label class="pick"><input type="radio" name="ec" value="${i}" ${i === q.correctIndex ? 'checked' : ''}><span class="num">${i + 1}</span></label>
-      <input lang="he" dir="rtl" id="eh${i}" maxlength="300" value="${esc(q.answersHe[i] ?? '')}">
-      <input lang="en" dir="ltr" id="ee${i}" maxlength="300" value="${esc(q.answers[i] ?? '')}"></div>`).join('');
-    return `<div class="sub"><div class="pair"><textarea lang="he" dir="rtl" id="eqh">${esc(q.textHe)}</textarea><textarea lang="en" dir="ltr" id="eqe">${esc(q.text)}</textarea></div>${rows}
-      <label for="esec">${bi('שניות', 'Seconds')}</label><input id="esec" type="number" min="5" max="300" value="${q.seconds}">
-      <div class="row" style="margin-top:6px">${button('approve-edited', s.id, 'שמירה ואישור', 'Save and approve', 'ok')}${button('cancel', s.id, 'ביטול', 'Cancel', 'alt')}</div></div>`;
+    const q = s.question, rows = [0, 1, 2, 3].map(i => `<div class="sa">
+      <label class="ok-pick" title="התשובה הנכונה · Correct answer"><input type="radio" name="ec" value="${i}" ${i === q.correctIndex ? 'checked' : ''}><span>✓</span></label>
+      <input lang="he" dir="rtl" id="eh${i}" maxlength="300" placeholder="תשובה ${i + 1}" value="${esc(q.answersHe[i] ?? '')}">
+      <input lang="en" dir="ltr" id="ee${i}" maxlength="300" placeholder="Answer ${i + 1}" value="${esc(q.answers[i] ?? '')}"></div>`).join('');
+    return `<article class="card aq editing">
+      <div class="sq-text"><textarea lang="he" dir="rtl" id="eqh" rows="2" placeholder="השאלה">${esc(q.textHe)}</textarea><textarea lang="en" dir="ltr" id="eqe" rows="2" placeholder="Question in English">${esc(q.text)}</textarea></div>
+      <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>${rows}
+      <div class="sq-foot"><label class="sec">${bi('שניות', 'Seconds')}<input id="esec" type="number" min="5" max="300" value="${q.seconds}" style="width:90px"></label></div>
+      <div class="aq-actions">${button('approve-edited', s.id, 'שמירה ואישור', 'Save and approve', 'ok wide')}${button('cancel', s.id, 'ביטול', 'Cancel', 'alt')}</div></article>`;
   }
   function links(g) {
-    const origin = location.origin, row = (he, en, path) => `<label>${bi(he, en)}</label><div class="linkbox"><input readonly value="${esc(origin + path)}"><button class="btn small alt" type="button" data-copy="${esc(origin + path)}"><span lang="he">העתקה</span><span class="en" lang="en">Copy</span></button></div>`;
-    return `<section class="card"><h2>${bi(g.titleHe, g.title)}</h2>
-      <div class="meta">${bi(`${g.questionCount} שאלות במשחק`, `${g.questionCount} questions in the game`)}</div>
-      ${row('קישור לשליחת שאלות', 'Question submission link', `/g/${g.slug}/submit`)}
-      ${row('קישור לשחקנים', 'Player join link', `/g/${g.slug}/join`)}
-      ${row('מסך המנחה (סיסמה)', 'Host screen (password)', `/g/${g.slug}/`)}
-      ${row('לוח למקרן (סיסמה)', 'Projector board (password)', `/g/${g.slug}/board`)}
-    </section>`;
+    const origin = location.origin, row = (he, en, path) => `<div class="al"><span class="al-name">${bi(he, en)}</span><a class="al-url" href="${esc(path)}" target="_blank" dir="ltr">${esc(origin.replace(/^https?:\/\//, '') + path)}</a><button class="btn small alt" type="button" data-copy="${esc(origin + path)}"><span lang="he">העתקה</span><span class="en" lang="en">Copy</span></button></div>`;
+    return `<details class="card alinks"${subs.length ? '' : ' open'}><summary>${bi('קישורים למשחק', 'Game links')}<span class="hint">${g.questionCount} שאלות במשחק · ${g.questionCount} questions in the game</span></summary>
+      ${row('שליחת שאלות', 'Send questions', `/g/${g.slug}/submit`)}
+      ${row('הצטרפות שחקנים', 'Players join', `/g/${g.slug}/join`)}
+      ${row('מסך המנחה', 'Host screen', `/g/${g.slug}/`)}
+      ${row('לוח למקרן', 'Projector board', `/g/${g.slug}/board`)}
+    </details>`;
   }
   function newGame() {
     return `<form class="card" id="new"><h2>${bi('משחק חדש', 'New game')}</h2>
@@ -55,10 +59,11 @@
   }
   function render() {
     const g = games.find(x => x.slug === current);
-    const tabs = games.map(x => `<button type="button" data-tab="${esc(x.slug)}" class="${x.slug === current ? 'on' : ''}">${bi(`${x.titleHe || x.title}${x.pending ? ` (${x.pending})` : ''}`, x.titleHe ? x.title : '')}</button>`).join('') + `<button type="button" data-tab="new" class="${current === 'new' ? 'on' : ''}">${bi('+ משחק חדש', 'New game')}</button>`;
-    const filters = Object.entries(statusNames).map(([key, [he, en]]) => `<button type="button" data-status="${key}" class="${key === status ? 'on' : ''}">${bi(he, en)}</button>`).join('');
-    const body = current === 'new' ? newGame() : `${links(g)}<div class="tabs">${filters}</div><section class="card">${subs.length ? subs.map(question).join('') : bi('אין כאן שאלות', 'No questions here')}</section>`;
-    page.innerHTML = `${top(navLink('/', 'כל המשחקים', 'All games') + '<button type="button" id="logout"><span lang="he">יציאה</span><span class="en" lang="en">Sign out</span></button>')}<main><h1>${bi('ניהול שאלות', 'Question admin')}</h1>${note}<div class="tabs">${tabs}</div>${body}</main>`;
+    const tabs = games.map(x => `<button type="button" data-tab="${esc(x.slug)}" class="${x.slug === current ? 'on' : ''}">${bi(x.titleHe || x.title, x.titleHe ? x.title : '')}${x.pending ? `<span class="count">${x.pending}</span>` : ''}</button>`).join('') + `<button type="button" data-tab="new" class="${current === 'new' ? 'on' : ''}">${bi('+ משחק חדש', 'New game')}</button>`;
+    const filters = Object.entries(statusNames).map(([key, [he, en]]) => `<button type="button" data-status="${key}" class="${key === status ? 'on' : ''}">${bi(he, en)}${key === 'pending' && g?.pending ? `<span class="count">${g.pending}</span>` : ''}</button>`).join('');
+    const empty = `<div class="card empty">${bi(status === 'pending' ? 'אין שאלות שממתינות לאישור' : 'אין כאן שאלות', status === 'pending' ? 'No questions waiting' : 'No questions here')}</div>`;
+    const body = current === 'new' ? newGame() : `${links(g)}<div class="tabs seg">${filters}</div>${subs.length ? subs.map(question).join('') : empty}`;
+    page.innerHTML = `${top(navLink('/', 'כל המשחקים', 'All games') + '<button type="button" id="logout"><span lang="he">יציאה</span><span class="en" lang="en">Sign out</span></button>')}<main class="admin-page"><h1>${bi('ניהול שאלות', 'Question admin')}</h1>${note}${games.length > 0 ? `<div class="tabs">${tabs}</div>` : ''}${body}</main>`;
   }
   async function refresh() {
     try { await load(); }
