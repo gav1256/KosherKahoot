@@ -41,7 +41,7 @@ export class GameRoom extends DurableObject {
     };
     this.web.setShare = () => { throw new AppError('The join link is set automatically online.', 409); };
     this.phoneNumber = phone ? env.TELNYX_PHONE_NUMBER ?? '' : '';
-    this.event = new Event(this.store, { env: phoneEnv, trustSaved: true, timeoutMs: 10000, onDisable: id => { this.telnyx.endManagedCalls(id); this.background(); } });
+    this.event = new Event(this.store, { env: phoneEnv, trustSaved: true, timeoutMs: 10000, adoptGameAssignment: true, onDisable: id => { this.telnyx.endManagedCalls(id); this.background(); } });
     this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, event: this.event });
     void this.event.ready.catch(() => {});
     const google = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });

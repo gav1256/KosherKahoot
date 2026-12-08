@@ -87,6 +87,12 @@ async function handle(request, env) {
     return json(200, { ok: true }, { 'Set-Cookie': cookie(`${expires}.${await hmac(env, `admin.${expires}`)}`, SESSION_SECONDS, url.protocol === 'https:') });
   }
   if (path === '/api/logout' && method === 'POST') return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
+  if (path === '/api/admin/telnyx-check' && method === 'GET') {
+    // Diagnostics: what Telnyx answers for the configured number and game application (no secrets returned).
+    requireThat(await isAdmin(request, env), 'Sign in first.', 401);
+    const get = async resource => { try { const r = await fetch(`https://api.telnyx.com/v2/${resource}`, { headers: { Authorization: `Bearer ${env.TELNYX_API_KEY}` } }); const body = await r.json().catch(() => ({})); return { status: r.status, errors: body.errors, data: body.data && { phone_number: body.data.phone_number, connection_id: body.data.connection_id, application_name: body.data.application_name, webhook_event_url: body.data.webhook_event_url, webhook_api_version: body.data.webhook_api_version, active: body.data.active } }; } catch (error) { return { error: String(error) }; } };
+    return json(200, { number: await get(`phone_numbers/${encodeURIComponent(env.TELNYX_PHONE_NUMBER_ID)}`), app: await get(`call_control_applications/${encodeURIComponent(env.TELNYX_GAME_CONNECTION_ID)}`), restoreId: env.TELNYX_RESTORE_CONNECTION_ID, gameId: env.TELNYX_GAME_CONNECTION_ID, phone: env.TELNYX_PHONE_NUMBER });
+  }
   if (path === '/api/me') return json(200, { admin: await isAdmin(request, env) });
   if (path === '/api/games' && method === 'GET') {
     const { games } = await (await hubOf(env).fetch('https://hub/games')).json();
