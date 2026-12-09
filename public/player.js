@@ -23,16 +23,16 @@
     he: { title: 'בוחרים את חיית המסיבה שלך', intro: 'בוחרים חיה פנויה. היא תלווה אותך במשחק הזה.', untilStart: 'אפשר לבחור עד שהמנחה מתחיל את המשחק.', automatic: 'כשהזמן ייגמר, נשמור לך חיה פנויה באופן אוטומטי.', time: 'זמן לבחירה', assigning: 'שומרים לך חיה…', pending: 'בוחרים חיה', more: 'להציג חיות נוספות', available: 'פנויות', choose: 'לבחור', taken: 'החיה כבר נבחרה, או שזמן הבחירה נגמר. אם נשאר זמן, אפשר לבחור חיה פנויה אחרת.', checking: 'בודקים את הבחירה… כדאי להשאיר את העמוד פתוח.', retry: 'החיה שלך עדיין לא נשמרה. אפשר לבחור חיה פנויה ולנסות שוב.', empty: 'מרעננים את רשימת החיות הפנויות…', questionTime: 'הזמן שנותר לשאלה', podium: 'מקום על דוכן המנצחים. כל הכבוד!', thanks: 'תודה שהצטרפת לחגיגה!' }
   };
   const festivalText = {
-    en: { candles: 'candles lit', title: 'Eight bright answers!', bonus: 'Menorah Bonus +800', explain: 'Each correct answer lights a candle. Reach eight in a row for an extra 800 points, once per streak. After a miss, a new run of eight can earn it again.', incorrect: 'Incorrect answer' },
-    he: { candles: 'נרות דולקים', title: 'שמונה תשובות מאירות!', bonus: 'בונוס חנוכייה: 800+ נקודות', explain: 'כל תשובה נכונה מדליקה נר. שמונה תשובות ברצף מזכות ב־800 נקודות נוספות, פעם אחת בכל רצף. אחרי טעות, אפשר לזכות שוב ברצף חדש של שמונה.', incorrect: 'תשובה שגויה' }
+    en: { inRow: 'in a row', candles: 'candles lit', title: 'Eight bright answers!', bonus: 'Menorah Bonus +800', explain: 'Each correct answer lights a candle. Reach eight in a row for an extra 800 points, once per streak. After a miss, a new run of eight can earn it again.', incorrect: 'Incorrect answer' },
+    he: { inRow: 'ברצף', candles: 'נרות דולקים', title: 'שמונה תשובות מאירות!', bonus: 'בונוס חנוכייה: 800+ נקודות', explain: 'כל תשובה נכונה מדליקה נר. שמונה תשובות ברצף מזכות ב־800 נקודות נוספות, פעם אחת בכל רצף. אחרי טעות, אפשר לזכות שוב ברצף חדש של שמונה.', incorrect: 'תשובה שגויה' }
   };
   const costumeText = {
     en: { greek: 'Greek Soldiers', chashmonai: 'Hashmonayim', hint: 'Pick either team. Tap a team again to see both.' },
     he: { greek: 'חיילים יוונים', chashmonai: 'חשמונאים', hint: 'אפשר לבחור משני המחנות. לחיצה נוספת על המחנה מציגה שוב את שניהם.' }
   };
   const resultText = {
-    en: { correct: 'Yes! Light it up!', wrong: 'Oops! A fresh start.', growing: 'Another right answer. Another bright candle.', full: 'All eight lights are glowing. Keep it going!', restart: 'Zero lights. Your next right answer starts a fresh streak.' },
-    he: { correct: 'יש! מדליקים עוד נר!', wrong: 'אופס! מתחילים מחדש.', growing: 'עוד תשובה נכונה, עוד נר מאיר.', full: 'כל שמונת הנרות דולקים. ממשיכים להאיר!', restart: 'אפס נרות דולקים. התשובה הנכונה הבאה פותחת רצף חדש.' }
+    en: { correct: 'Yes! Light it up!', wrong: 'Oops! A fresh start.', growing: 'Another right answer. Another bright candle.', full: 'All eight lights are glowing. Keep it going!', restart: 'Zero lights. Your next right answer starts a fresh streak.', correctPlain: 'Yes! Correct!', streak: 'Keep the streak going for bonus points.', reset: 'Streak reset. Your next right answer starts a new one.' },
+    he: { correct: 'יש! מדליקים עוד נר!', wrong: 'אופס! מתחילים מחדש.', growing: 'עוד תשובה נכונה, עוד נר מאיר.', full: 'כל שמונת הנרות דולקים. ממשיכים להאיר!', restart: 'אפס נרות דולקים. התשובה הנכונה הבאה פותחת רצף חדש.', correctPlain: 'יש! תשובה נכונה!', streak: 'ממשיכים ברצף ומקבלים נקודות בונוס.', reset: 'הרצף התאפס. התשובה הנכונה הבאה פותחת רצף חדש.' }
   };
   const characterCache = new Map();
   const storage = {
@@ -57,7 +57,7 @@
   const serverTime = () => Date.now() + clockOffset;
   const remaining = () => Math.max(0, Math.ceil((Number(state?.endsAt) - serverTime()) / 1000)) || 0;
   const revealed = () => ['reveal', 'leaderboard', 'finished'].includes(state?.phase) && Number.isInteger(state?.correctIndex) && state.correctIndex >= 0 && state.correctIndex < 4;
-  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 50 ? value : null;
+  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 150 ? value : null;
   const animalPending = value => Boolean(value?.self && (value.self.animalPending || validAvatar(value.self.avatar) === null));
   const choiceUntilStart = () => state?.phase === 'lobby';
   const animalRemaining = () => choiceUntilStart() ? Infinity : Math.max(0, Math.ceil((Number(state?.self.animalChoiceEndsAt) - serverTime()) / 1000)) || 0;
@@ -153,6 +153,7 @@
       else if (animalClaim?.status === 'checking' && started >= animalClaim.checkAt) { animalClaim = null; if (animalError === 'checking') animalError = 'retry'; }
       if (locked && locked.key !== nextKey) { locked = null; answerPending = false; }
       state = next; connected = true; lastSuccess = Date.now();
+      window.PartyCharacters?.setup?.({ theme: next?.animalChoices?.theme, count: next?.animalChoices?.count });
       if (next.self.answered && nextKey && Number.isInteger(next.self.answer)) locked = { key: nextKey, answer: next.self.answer, confirmed: true };
       if (!locked || locked.confirmed || state.phase !== 'question') { errorKey = ''; serverDetail = ''; }
       render();
@@ -240,17 +241,19 @@
     const lights = element('div', 'streak-lights');
     lights.append(menorahIndicator(state.self.streak, 'self-menorah', 'streak-menorah'));
     const caption = element('div', 'streak-light-copy');
-    caption.append(element('strong', '', `${number(litCandles(state.self.streak))}/8 ${festivalText[language].candles}`));
+    caption.append(element('strong', '', streakCaption(state.self.streak)));
     lights.append(caption); strip.append(lights); return strip;
   }
   let festivalCache = null;
+  function animalsTheme() { return state?.animalChoices?.theme === 'animals'; }
+  function streakCaption(streak) { return animalsTheme() ? `${number(Number.isInteger(streak) ? Math.max(0, streak) : 0)} ${festivalText[language].inRow}` : `${number(litCandles(streak))}/8 ${festivalText[language].candles}`; }
   function litCandles(streak) { return Number.isInteger(streak) ? Math.max(0, Math.min(8, streak)) : 0; }
   function menorahIndicator(streak, slot, className) {
-    const candles = litCandles(streak);
+    const candles = animalsTheme() ? (Number.isInteger(streak) ? Math.max(0, Math.min(999, streak)) : 0) : litCandles(streak);
     let cached = characterCache.get(slot);
     if (!cached) { cached = { node: element('span'), signature: '' }; characterCache.set(slot, cached); }
     cached.node.className = `${className}${slot === 'self-menorah' && ownMoment(state.self) === 'first' ? ' player-first-light' : ''}`;
-    cached.node.setAttribute('role', 'img'); cached.node.setAttribute('aria-label', `${number(candles)}/8 ${festivalText[language].candles}`);
+    cached.node.setAttribute('role', 'img'); cached.node.setAttribute('aria-label', streakCaption(candles));
     if (cached.signature !== String(candles)) {
       cached.startedAt = Date.now();
       if (typeof window.PartyCharacters?.menorah === 'function') cached.node.innerHTML = window.PartyCharacters.menorah(candles);
@@ -286,7 +289,7 @@
   function resultPop() {
     if (!confirmedResult()) return null;
     const correct = state.self.answer === state.correctIndex;
-    const count = correct ? litCandles(state.self.streak) : 0;
+    const count = correct ? (animalsTheme() ? Math.max(0, state.self.streak || 0) : litCandles(state.self.streak)) : 0;
     const key = `${state.gameId}:${state.questionIndex}:${state.self.id}:${state.self.answer}:${state.correctIndex}:${state.self.streak}:${state.self.festivalBonus}`;
     if (!resultPopCache || resultPopCache.key !== key) resultPopCache = { key, node: element('section'), startedAt: Date.now(), language: '' };
     const cached = resultPopCache, pop = cached.node;
@@ -296,7 +299,7 @@
     pop.style.setProperty('--character-delay', elapsed);
     const bonus = earnedFestivalBonus(state.self) ? festivalBanner() : null;
     if (cached.language !== language) {
-      const title = correct ? 'correct' : 'wrong';
+      const title = correct ? (animalsTheme() ? 'correctPlain' : 'correct') : 'wrong';
       pop.replaceChildren(local(resultText.en[title], resultText.he[title], 'result-pop-title'));
       if (bonus) pop.append(bonus);
       else {
@@ -311,8 +314,8 @@
         }
         pop.append(visual);
       }
-      const message = correct ? state.self.streak >= 8 ? 'full' : 'growing' : 'restart';
-      pop.append(element('p', 'result-pop-count', `${number(count)}/8 ${festivalText[language].candles}`), element('p', 'result-pop-copy', resultText[language][message]));
+      const message = animalsTheme() ? (correct ? 'streak' : 'reset') : correct ? state.self.streak >= 8 ? 'full' : 'growing' : 'restart';
+      pop.append(element('p', 'result-pop-count', streakCaption(correct ? state.self.streak : 0)), element('p', 'result-pop-copy', resultText[language][message]));
       cached.language = language;
     }
     if (cached.actor && !bonus) cached.actor = character(state.self, 'self-result', 'result-character result-pop-character');
@@ -397,13 +400,16 @@
     const available = availableAnimals();
     const groups = { greek: [], chashmonai: [] };
     available.forEach(id => { const group = animalDescription(id).costume; if (groups[group]) groups[group].push(id); });
+    // Outside Hanukkah the characters are plain animals: no teams to filter by.
+    const teams = state.animalChoices?.theme !== 'animals';
+    if (!teams) animalGroup = null;
     const filters = element('div', 'costume-filters'); filters.setAttribute('role', 'group');
-    for (const group of ['greek', 'chashmonai']) {
+    for (const group of teams ? ['greek', 'chashmonai'] : []) {
       const filter = button('', `costume-filter ${animalGroup === group ? 'active' : ''}`, () => { animalGroup = animalGroup === group ? null : group; animalLimit = 12; render(true); });
       filter.id = `animal-group-${group}`; filter.dataset.costume = group; filter.setAttribute('aria-pressed', String(animalGroup === group));
       filter.append(local(costumeText.en[group], costumeText.he[group]), element('strong', 'costume-count', number(groups[group].length))); filters.append(filter);
     }
-    card.append(filters, element('p', 'costume-hint', costumeText[language].hint));
+    if (teams) card.append(filters, element('p', 'costume-hint', costumeText[language].hint));
     let shown = animalGroup ? groups[animalGroup].slice(0, animalLimit) : groups.greek.slice(0, Math.min(6, animalLimit / 2)).concat(groups.chashmonai.slice(0, Math.min(6, animalLimit / 2)));
     if (!animalGroup) { const target = Math.min(animalLimit, available.length); shown = shown.concat(available.filter(id => !shown.includes(id)).slice(0, target - shown.length)).sort((left, right) => left - right); }
     const grid = element('div', 'animal-grid'); grid.id = 'animal-grid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', a('title'));
@@ -425,7 +431,7 @@
     if (!shown.length) grid.append(element('p', 'empty', a('empty')));
     card.append(grid);
     const groupCount = animalGroup ? groups[animalGroup].length : available.length;
-    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 50; render(true); }));
+    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 150; render(true); }));
     root.append(card);
   }
   function partyArt(finished = false) {
@@ -530,9 +536,11 @@
     renderedPicker = animalPending(state) ? { gameId: state.gameId, group: animalGroup } : null;
     renderKey = fingerprint; root.replaceChildren(); root.setAttribute('aria-busy', String(joining || Boolean(token && !state)));
     document.documentElement.lang = language; document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr';
-    document.title = language === 'he' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
+    const quizName = state?.quiz?.[language === 'he' ? 'titleHe' : 'title'] || state?.quiz?.title || '';
+    document.title = window.KK_CLOUD ? `${quizName || (language === 'he' ? 'חידון פארטי' : 'Party Quiz')}` : language === 'he' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
     languageButton.textContent = language === 'he' ? 'English' : 'עברית'; languageButton.lang = language === 'he' ? 'en' : 'he'; languageButton.dir = language === 'he' ? 'ltr' : 'rtl';
-    document.getElementById('footer').textContent = t('footer');
+    if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && brandName.textContent !== 'Party Quiz') { brandName.innerHTML = '<span>Party</span> <span>Quiz</span>'; brandName.parentElement.setAttribute('aria-label', 'Party Quiz'); } }
+    document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'he' ? 'חידון פארטי' : 'Party Quiz') : t('footer');
     const message = notice(); if (message) root.append(message);
     if (!token) { joinScreen(); return; }
     if (!state) { root.append(element('p', 'loading', t('connecting'))); return; }

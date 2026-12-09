@@ -111,6 +111,6 @@ test('Chanukah M1/M2 renderer preserves reaction hooks across every costume/stre
   for (let id = 0; id < 50; id++) for (const reaction of ['idle', 'fast', 'happy', 'sad', 'wrong']) for (const streak of [0, 1, 8, 16]) {
     const svg = art.html(id, reaction, streak); assert.match(svg, new RegExp(`reaction-${reaction}`)); assert.equal(svg.includes(' has-streak'), streak > 0); assert.equal(svg.includes(' has-festival-streak'), streak >= 8); assert.equal(svg.includes('character-menorah'), streak > 0); assert.doesNotMatch(svg, /character-flame/); balanced(svg);
   }
-  for (const id of [-1, 50, 1.5, null, '1', '<script>']) { const svg = art.html(id, 'happy', 8); assert.match(svg, /character-pending/); assert.doesNotMatch(svg, /has-festival-streak|<script/); }
+  for (const id of [-1, 150, 1.5, null, '1', '<script>']) { const svg = art.html(id, 'happy', 8); assert.match(svg, /character-pending/); assert.doesNotMatch(svg, /has-festival-streak|<script/); }
   assert.doesNotMatch(art.html(0, '\"><script>alert(1)</script>', '<script>'), /<script|alert\(/);
 });

@@ -172,3 +172,18 @@ h1 .bi .en{color:#dbeafe}
 .sa input,.sq-text textarea{min-width:0}
 .sp-frames>figure{min-width:0}
 .sp-zoom-row{direction:ltr}
+/* Home, my games, prices, admin pages (platform) */
+#acct{display:contents}
+.home{max-width:720px}
+.code-card h1{color:var(--ink)}
+.code-card h1 .en{color:var(--muted)}
+.code-input{font-size:54px;font-weight:800;text-align:center;letter-spacing:.18em;padding:10px;margin:4px 0 8px}
+.btn.wide{grid-column:1/-1;font-size:26px;padding:12px}
+.buy{margin:8px 0}
+.buy summary{cursor:pointer;font-weight:800;font-size:19px}
+.phone-big{font-size:40px;font-weight:800;margin:4px 0}
+.admin-page h3{margin:10px 0 2px;font-size:22px}
+.admin-page form label input[type=number],.admin-page form label input[maxlength="3"]{display:inline-block;width:auto}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.user-row{border-top:1px solid var(--line);padding:8px 0}
+.user-row:first-of-type{border-top:0}

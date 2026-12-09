@@ -179,7 +179,7 @@ export function createApp({ dataDir = defaultDataDir, quizDir = dataDir === defa
       }
       else if (req.method === 'POST' && url.pathname === '/api/upload') json(res, 201, upload(store, await readJson(req, 12 * 1024 * 1024)));
       else if (req.method === 'POST' && url.pathname === '/api/share') json(res, 200, { share: web.setShare((await readJson(req, 4096)).publicUrl) });
-      else if (req.method === 'POST' && url.pathname === '/api/settings') json(res, 200, { settings: game.configureAnimalSeconds((await readJson(req, 4096)).animalChoiceSeconds) });
+      else if (req.method === 'POST' && url.pathname === '/api/settings') { const input = await readJson(req, 4096); json(res, 200, { settings: input.auto ? game.configureAuto(input.auto) : game.configureAnimalSeconds(input.animalChoiceSeconds) }); }
       else if (req.method === 'GET' && url.pathname === '/api/share/qr') {
         const share = web.share(); requireThat(share.configured, 'Set the public join URL before creating a QR code.', 409);
         res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' }); res.end(qrSvg(share.url));

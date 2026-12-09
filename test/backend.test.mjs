@@ -356,7 +356,7 @@ test('M5 state contract, sample quiz, board and complete HTTP gameplay', async t
   assert.equal((await f.request('/board')).status, 200);
   const state = (await f.request('/api/state')).value;
   assert.equal(state.quiz.questions.length, 5); assert.equal(state.game.phase, 'idle'); assert.deepEqual(state.game.answerCounts, [0, 0, 0, 0]);
-  assert.deepEqual(state.settings, { phoneNumber: '', joinCode: '', animalChoiceSeconds: 30 }); assert.equal(state.status.telnyxConfigured, false); assert.equal(state.serverNow, f.now());
+  assert.deepEqual(state.settings, { phoneNumber: '', joinCode: '', animalChoiceSeconds: 30, auto: { on: false, resultsSeconds: 8, leaderboardSeconds: 8 } }); assert.equal(state.status.telnyxConfigured, false); assert.equal(state.serverNow, f.now());
   await f.request('/api/game', { method: 'POST', data: { action: 'lobby' } });
   const playerId = (await f.request('/api/demo/join', { method: 'POST', data: { name: '<script>Example</script>' } })).value.playerId;
   await f.request('/api/game', { method: 'POST', data: { action: 'start' } });
