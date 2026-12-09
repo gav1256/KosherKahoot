@@ -108,7 +108,7 @@ test('Phone: an answer key counts even if the question prompt had not reached th
   key(f, call(1), '2', { client_state: undefined });
   assert.equal(f.store.data.game.submissions[playerFor(f, call(1)).id].answer, 1);
   // A key tagged with an older question is still refused.
-  const old = roundState(f.store.data.game); f.game.action('next'); key(f, call(1), '1', { client_state: old });
+  const old = roundState(f.store.data.game); f.game.action('next'); f.game.action('next'); f.game.action('next'); key(f, call(1), '1', { client_state: old });
   assert.equal(Object.keys(f.store.data.game.submissions).length, 0);
 });
 test('Phone: a caller who joins mid-game gets a timed character pick, then plays the next question', t => {
@@ -116,7 +116,7 @@ test('Phone: a caller who joins mid-game gets a timed character pick, then plays
   f.connect('late', phone(7)); const late = playerFor(f, 'late'); assert.equal(late.avatar, null);
   assert.match(f.store.data.commands.findLast(c => c.callId === 'late' && c.action === 'gather_using_speak').body.payload, /seconds remaining/);
   f.add(31000); f.game.tick(); assert.ok(Number.isInteger(playerFor(f, 'late').avatar));
-  f.game.action('next'); f.bridge.announce(); key(f, 'late', '1'); assert.ok(f.store.data.game.submissions[late.id]);
+  assert.equal(f.store.data.game.phase, 'reveal'); f.game.action('next'); f.game.action('next'); f.bridge.announce(); key(f, 'late', '1'); assert.ok(f.store.data.game.submissions[late.id]);
 });
 test('Phone: a caller who rings before the lobby opens is kept when the host opens it', t => {
   const f = fixture(t); f.connect(call(1), phone(1));

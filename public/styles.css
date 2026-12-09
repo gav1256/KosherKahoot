@@ -1198,3 +1198,9 @@ html,body{max-width:100%;overflow-x:hidden}
 .lobby-big-code{font-size:64px;font-weight:900;letter-spacing:.12em;color:var(--royal);line-height:1.05}
 .lobby-access-code{font-size:26px}
 .preview-join-card .lobby-big-code{font-size:22px}
+.auto-settings-form,.auto-settings-card .animal-settings-form{flex-wrap:wrap;align-items:flex-end}
+.auto-toggle{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;padding-bottom:12px;cursor:pointer}
+.auto-toggle input{width:22px;height:22px}
+.auto-settings-card .animal-settings-form .field{flex:0 1 180px}
+.board-next-bottom{display:flex;justify-content:center;margin-top:18px}
+.board-next-bottom .board-next{font-size:24px;padding:14px 34px}

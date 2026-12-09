@@ -72,6 +72,7 @@ export class GameRoom extends DurableObject {
   nextDeadline() {
     const d = this.store.data, g = d.game, now = Date.now(), times = [];
     if (g.phase === 'question') times.push(g.endsAt);
+    const auto = this.game.autoAt(); if (auto !== null) times.push(auto);
     if (g.phase !== 'lobby') for (const p of g.players) if (animalPending(p)) times.push(p.animalChoiceEndsAt);
     for (const c of d.commands) if (c.status === 'queued') times.push(c.retryAt ?? now);
     for (const c of Object.values(d.calls)) if (c.capacity && c.state === 'answered') times.push(c.capacityEndsAt);
@@ -244,7 +245,7 @@ export class GameRoom extends DurableObject {
     }
     if (method === 'POST' && path === '/api/paid-access') return json(200, { configured: false, unlocked: true });
     if (method === 'POST' && path === '/api/share') return json(200, { share: this.web.share() });
-    if (method === 'POST' && path === '/api/settings') return json(200, { settings: game.configureAnimalSeconds((await readJson(request, 4096)).animalChoiceSeconds) });
+    if (method === 'POST' && path === '/api/settings') { const input = await readJson(request, 4096); return json(200, { settings: input.auto ? game.configureAuto(input.auto) : game.configureAnimalSeconds(input.animalChoiceSeconds) }); }
     if (method === 'GET' && path === '/api/share/qr') return new Response(qrSvgFor(this.web.share().url), { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' } });
     if (method === 'POST' && path === '/api/event') throw new AppError('The phone line is shared by all games now. It is switched on the admin page.', 409);
     if (method === 'POST' && path === '/api/game') {
