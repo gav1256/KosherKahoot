@@ -43,6 +43,7 @@ export class PhoneLine extends DurableObject {
     const now = Date.now();
     for (const [key, value] of this.kv.list({ prefix: 'call:' })) if (now - (value.at ?? 0) > ROUTE_TTL) this.kv.delete(key);
     for (const [key, value] of this.kv.list({ prefix: 'route:' })) if (now - (value.at ?? 0) > ROUTE_TTL) this.kv.delete(key);
+    for (const [key, value] of this.kv.list({ prefix: 'event:' })) if (now - (value.at ?? 0) > 3600000) this.kv.delete(key);
   }
 
   async receive(request) {
@@ -63,6 +64,11 @@ export class PhoneLine extends DurableObject {
     }
 
     const key = `call:${callId}`, call = this.kv.get(key);
+    // Telnyx retries a webhook it thinks failed: handle each event once.
+    if (typeof event.id === 'string') {
+      if (this.kv.get(`event:${event.id}`)) return json(200, { duplicate: true });
+      this.kv.put(`event:${event.id}`, { at: Date.now() });
+    }
     if (type === 'call.initiated') {
       if (p.direction !== 'incoming' || call) return json(200, { ignored: true });
       const destination = typeof p.to === 'string' ? p.to.replace(/\D/g, '') : '';
@@ -83,6 +89,8 @@ export class PhoneLine extends DurableObject {
         const response = await this.hub().fetch(`https://hub/codes/${code}`);
         if (response.ok) found = await response.json();
       }
+      // The caller may have hung up while we looked the code up.
+      if (!this.kv.get(key)) return json(200, { ok: true });
       if (found?.slug && found.phone) {
         this.kv.delete(key);
         this.kv.put(`route:${callId}`, { slug: found.slug, at: Date.now() });

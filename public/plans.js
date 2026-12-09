@@ -9,6 +9,7 @@
   const params = new URLSearchParams(location.search);
   page.innerHTML = `${top()}<main><h1>${bi('מחירים', 'Prices')}</h1>
     ${params.get('paid') === '0' ? `<div class="card msg err">${bi('התשלום לא הושלם. לא חויבתם.', 'The payment was not finished. You were not charged.')}</div>` : ''}
+    ${params.get('paid') === 'pending' ? `<div class="card msg err">${bi('התשלום התקבל אבל עוד לא הופעל. נא לפנות למנהל האתר.', 'Your payment was received but is not on yet. Please contact the site admin.')}</div>` : ''}
     ${m.payments === 'sandbox' ? `<div class="card msg">${bi('מצב ניסיון: התשלומים לא אמיתיים.', 'Test mode: payments are not real.')}</div>` : ''}
     <div id="msg"></div>
     <div class="games">

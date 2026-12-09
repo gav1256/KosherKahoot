@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, MAX_PLAYERS } from './plans.mjs';
-import { hashPassword, checkPassword } from './auth.mjs';
+import { hashPassword, checkPassword, sameText } from './auth.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const GUEST_HOURS = 24;
@@ -112,9 +112,9 @@ export class Hub extends DurableObject {
 
   limit(key, max, windowMs) {
     const now = Date.now();
-    for (const [k, v] of this.attempts) if (now - v.start > windowMs * 2) this.attempts.delete(k);
+    for (const [k, v] of this.attempts) if (now - v.start > v.window * 2) this.attempts.delete(k);
     let entry = this.attempts.get(key);
-    if (!entry || now - entry.start > windowMs) { entry = { start: now, count: 0 }; this.attempts.set(key, entry); }
+    if (!entry || now - entry.start > windowMs) { entry = { start: now, count: 0, window: windowMs }; this.attempts.set(key, entry); }
     return ++entry.count <= max;
   }
 
@@ -136,7 +136,7 @@ export class Hub extends DurableObject {
     if (!response.ok && response.status !== 409) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not create the game.', response.status);
     this.saveGames([...this.games(), record]);
     await this.pushEntitlement(record);
-    if (owner === 'guest') await this.ctx.storage.setAlarm(Date.now() + 3600000);
+    if (owner === 'guest' && !(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 3600000);
     return { slug };
   }
   async ensureDefault(origin) {
@@ -303,7 +303,8 @@ export class Hub extends DurableObject {
     requireThat(game, 'This game does not exist.', 404);
     requireThat(Number.isInteger(players) && players >= 1 && players <= MAX_PLAYERS, `Players must be 1 to ${MAX_PLAYERS}.`);
     requireThat(Number.isInteger(days) && days >= 0 && days <= 366, 'Days must be 0 to 366.');
-    game.pass = days === 0 ? null : { players, until: Math.max(Date.now(), game.pass?.until ?? 0) + days * 86400000 };
+    const live = game.pass && game.pass.until > Date.now();
+    game.pass = days === 0 ? null : { players: live ? Math.max(players, game.pass.players) : players, until: Math.max(Date.now(), game.pass?.until ?? 0) + days * 86400000 };
     this.saveGames(games);
     return this.pushEntitlement(game);
   }
@@ -312,6 +313,9 @@ export class Hub extends DurableObject {
   createOrder({ uid, kind, slug, passId }) {
     const user = this.user(uid), pricing = this.pricing();
     requireThat(user, 'Sign in first.', 401);
+    requireThat(this.limit(`order:${uid}`, 20, 3600000), 'Too many purchases started. Try again later.', 429);
+    if (kind === 'member') { slug = null; passId = null; }
+    requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
     let amount, players = null, description;
     if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days`; }
     else {
@@ -332,11 +336,18 @@ export class Hub extends DurableObject {
     const row = this.order(id);
     requireThat(row, 'Order not found.', 404);
     if (row.status === 'paid') return { ok: true, already: true, kind: row.kind, slug: row.slug };
+    if (row.status === 'paid-not-given') return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     requireThat(Math.abs(Number(amount) - row.amount) < 0.01 && currency === row.currency, 'The paid amount does not match the order.', 409);
-    this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ? WHERE id = ?`, Date.now(), providerId ?? null, id);
     const pricing = this.pricing();
-    if (row.kind === 'member') await this.updateUser(row.user_id, { memberDays: pricing.member.days });
-    else await this.grantPass(row.slug, row.players, pricing.passDays);
+    try {
+      if (row.kind === 'member') await this.updateUser(row.user_id, { memberDays: pricing.member.days });
+      else await this.grantPass(row.slug, row.players, pricing.passDays);
+    } catch (error) {
+      // Money taken but nothing to give (the game was deleted): the admin sorts it out.
+      this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), id);
+      return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
+    }
+    this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ? WHERE id = ?`, Date.now(), providerId ?? null, id);
     return { ok: true, kind: row.kind, slug: row.slug };
   }
   listOrders() { return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id ORDER BY o.created_at DESC LIMIT 300`)]; }
@@ -346,8 +357,10 @@ export class Hub extends DurableObject {
     requireThat(game, 'This game does not exist.', 404);
     requireThat(slug !== DEFAULT_GAME.slug, 'The first game cannot be deleted here.', 409);
     if (game.code) this.ctx.storage.kv.delete(`code:${game.code}`);
-    await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' }).catch(() => {});
+    // Pictures only this game used go too (guest games especially).
+    const pictures = await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' }).then(r => r.json()).then(r => r.pictures).catch(() => []);
     this.sql.exec(`DELETE FROM submissions WHERE slug = ?`, slug);
+    for (const name of pictures ?? []) this.sql.exec(`DELETE FROM images WHERE name = ?`, name);
     this.saveGames(games.filter(g => g.slug !== slug));
     return { ok: true };
   }
@@ -379,8 +392,9 @@ export class Hub extends DurableObject {
       if (path === '/secret') return json(200, { secret: this.secret() });
       if (path === '/login' && method === 'POST') {
         const { password, ip } = await request.json();
-        requireThat(this.limit(`login:${ip}`, 10, 600000), 'Too many wrong passwords. Wait 10 minutes and try again.', 429);
-        requireThat(typeof password === 'string' && password === String(this.env.ADMIN_PASSWORD ?? '1212'), 'That password is not right.', 403);
+        requireThat(this.limit(`login:${ip}`, 10, 600000) && this.limit('login:all', 60, 600000), 'Too many wrong passwords. Wait 10 minutes and try again.', 429);
+        requireThat(this.env.ADMIN_PASSWORD, 'The site password is not set.', 503);
+        requireThat(typeof password === 'string' && sameText(password, String(this.env.ADMIN_PASSWORD)), 'That password is not right.', 403);
         this.attempts.delete(`login:${ip}`);
         return json(200, { ok: true });
       }
@@ -388,6 +402,8 @@ export class Hub extends DurableObject {
       const who = JSON.parse(request.headers.get('x-kk-who') || '{}');
       let m;
       if ((m = /^\/codes\/(\d{4,8})$/.exec(path)) && method === 'GET') {
+        const ip = url.searchParams.get('ip');
+        if (ip) requireThat(this.limit(`code:${ip}`, 30, 600000), 'Too many tries. Wait a few minutes.', 429);
         const found = this.findCode(m[1]);
         requireThat(found, 'No game has this code.', 404);
         return json(200, found);
@@ -406,6 +422,12 @@ export class Hub extends DurableObject {
         requireThat(who.admin, 'Admin only.', 403);
         const input = await request.json();
         return json(200, await this.grantPass(m[1], Number(input.players), Number(input.days)));
+      }
+      if (path === '/upload-ok' && method === 'POST') {
+        // Pictures and quiz files from hosts: guests get a smaller allowance.
+        const { ip } = await request.json();
+        requireThat(this.limit(`upload:${ip}`, who.uid || who.admin ? 200 : 40, 3600000), 'Too many pictures from here in one hour. Please try again later.', 429);
+        return json(200, { ok: true });
       }
       if (path === '/users/signup' && method === 'POST') return json(201, { user: await this.signup(await request.json()) });
       if (path === '/users/signin' && method === 'POST') return json(200, { user: await this.signin(await request.json()) });

@@ -42,9 +42,20 @@ export function makeZip(files) {
   return out;
 }
 
-async function inflateRaw(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+// Inflates one entry, stopping as soon as it grows past its declared size (zip bombs).
+async function inflateRaw(bytes, limit) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) { await reader.cancel().catch(() => {}); throw new Error('The zip file is damaged.'); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size); let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
 // Returns Map(name -> Uint8Array). Limits keep a bad file from using up memory.
@@ -68,10 +79,11 @@ export async function readZip(bytes, { maxFiles = 400, maxTotal = 60 * 1024 * 10
     if (total > maxTotal) throw new Error('The zip file is too large.');
     if (localAt + 30 > bytes.length || view.getUint32(localAt, true) !== 0x04034b50) throw new Error('The zip file is damaged.');
     const start = localAt + 30 + view.getUint16(localAt + 26, true) + view.getUint16(localAt + 28, true);
+    if (start + compSize > bytes.length) throw new Error('The zip file is damaged.');
     const raw = bytes.subarray(start, start + compSize);
     let data;
     if (method === 0) data = raw;
-    else if (method === 8) data = await inflateRaw(raw);
+    else if (method === 8) data = await inflateRaw(raw, size);
     else throw new Error('The zip uses a compression this site cannot open.');
     if (data.length !== size) throw new Error('The zip file is damaged.');
     files.set(name, data);

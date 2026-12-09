@@ -20,7 +20,7 @@ export { PhoneLine } from './phone.mjs';
 
 const ADMIN = 'kk_admin', USER = 'kk_user', GUEST = 'kk_guest';
 const SESSION_SECONDS = 30 * 24 * 3600, GUEST_SECONDS = 2 * 24 * 3600;
-let cachedSecret;
+let cachedSecret, defaultReady = false;
 
 const hubOf = env => env.HUB.get(env.HUB.idFromName('hub'));
 const roomOf = (env, slug) => env.ROOM.get(env.ROOM.idFromName(slug));
@@ -92,7 +92,7 @@ async function handle(request, env) {
     // Every call reaches the shared phone line first; it routes by game code.
     return phoneOf(env).fetch(new Request('https://phone/telnyx', { method: 'POST', headers: request.headers, body: request.body }));
   }
-  await hubOf(env).fetch('https://hub/ensure-default', { method: 'POST', body: JSON.stringify({ origin }) });
+  if (!defaultReady) { await hubOf(env).fetch('https://hub/ensure-default', { method: 'POST', body: JSON.stringify({ origin }) }); defaultReady = true; }
   let match;
 
   // ----- pages -----
@@ -106,7 +106,7 @@ async function handle(request, env) {
     return asset(request, env, 'admin.html');
   }
   if ((match = /^\/j\/(\d{4,8})\/?$/.exec(path))) {
-    const response = await hub(env, `/codes/${match[1]}`);
+    const response = await hub(env, `/codes/${match[1]}?ip=${encodeURIComponent(ip)}`);
     if (!response.ok) return redirect(`/?code=${match[1]}&missing=1`);
     return redirect(`/g/${(await response.json()).slug}/join`);
   }
@@ -120,10 +120,13 @@ async function handle(request, env) {
     if (order.status !== 'paid') {
       requireThat(order.provider_id, 'This order was not sent to PayPal.', 409);
       const result = await captureOrder(env, order.provider_id);
-      if (!result.paid || result.customId !== orderId) return redirect('/plans?paid=0');
+      if (result.customId !== orderId) return redirect('/plans?paid=0');
+      // Captured but not final yet (PayPal review): don't tell them they weren't charged.
+      if (!result.paid) return redirect('/plans?paid=pending');
       const marked = await hub(env, `/orders/${orderId}/paid`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, providerId: order.provider_id }) });
-      if (!marked.ok) return redirect('/plans?paid=0');
-    }
+      const outcome = await marked.json().catch(() => ({}));
+      if (!marked.ok || outcome.needsAdmin) return redirect('/plans?paid=pending');
+    } else if (order.status === 'paid-not-given') return redirect('/plans?paid=pending');
     return redirect(order.kind === 'pass' ? `/games?paid=${encodeURIComponent(order.slug)}` : '/games?paid=member');
   }
   if (path === '/pay/cancel') return redirect('/plans?paid=0');
@@ -155,6 +158,11 @@ async function handle(request, env) {
     const who = await whoIs(request, env);
     let user = null;
     if (who.uid) user = (await (await hub(env, `/users/${who.uid}`)).json()).user;
+    // A guest whose game was already cleaned up starts fresh.
+    if (who.guest && !(await hub(env, `/games/${who.guest}/access`, who).then(r => r.ok ? r.json() : {}).then(a => a.host).catch(() => false))) {
+      delete who.guest;
+      return new Response(JSON.stringify({ admin: Boolean(who.admin), guest: null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, payments: paypalReady(env) ? paypalMode(env) : null }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie(GUEST, '', 0, isSecure(url)) } });
+    }
     return json(200, { admin: Boolean(who.admin), guest: who.guest ?? null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, payments: paypalReady(env) ? paypalMode(env) : null });
   }
   if (path === '/api/guest' && method === 'POST') {
@@ -166,7 +174,7 @@ async function handle(request, env) {
     return json(201, { slug }, { 'Set-Cookie': cookie(GUEST, await signValue(await secret(env), 'guest', slug, GUEST_SECONDS), GUEST_SECONDS, isSecure(url)) });
   }
   if ((match = /^\/api\/code\/(\d{4,8})$/.exec(path)) && method === 'GET') {
-    const response = await hub(env, `/codes/${match[1]}`);
+    const response = await hub(env, `/codes/${match[1]}?ip=${encodeURIComponent(ip)}`);
     if (!response.ok) return response;
     return json(200, { slug: (await response.json()).slug });
   }
@@ -195,6 +203,8 @@ async function handle(request, env) {
     const who = await whoIs(request, env);
     requireThat(who.uid, 'Make an account or sign in first.', 401);
     requireThat(paypalReady(env), 'Payments are not set up yet. Ask the site admin.', 503);
+    // Test-mode PayPal money is not real: only the site admin may try it, so nobody gets a free plan.
+    requireThat(paypalMode(env) === 'live' || who.admin, 'Payments are in test mode. Only the site admin can try them for now.', 403);
     const input = await readJson(request, 2048);
     const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId }) });
     if (!created.ok) return created;
@@ -255,6 +265,14 @@ async function handle(request, env) {
   if ((match = /^\/g\/([a-z0-9-]+)(\/.*)?$/.exec(path))) {
     const slug = match[1], rest = match[2] ?? '';
     if (!rest) return redirect(`/g/${slug}/`);
+    // Players' requests skip the sign-in checks (they never need host rights), so a big
+    // game does not send every phone's poll through the shared Hub.
+    const playerApi = /^\/api\/web\/(join|state|answer|animal)$/.test(rest) || (rest === '/api/ws' && url.searchParams.get('view') === 'player');
+    if (playerApi) {
+      const headers = new Headers(request.headers); headers.set('x-kk-admin', '0'); headers.set('x-kk-origin', origin);
+      const forwardUrl = new URL(`https://room${rest}`); forwardUrl.search = url.search;
+      return roomOf(env, slug).fetch(new Request(forwardUrl, { method, headers, ...(['GET', 'HEAD'].includes(method) ? {} : { body: request.body }) }));
+    }
     const who = await whoIs(request, env);
     const access = await hub(env, `/games/${slug}/access`, who);
     if (!rest.startsWith('/api/')) {
@@ -269,8 +287,12 @@ async function handle(request, env) {
     }
     requireThat(access.ok, 'This game does not exist.', 404);
     const host = (await access.json()).host;
-    if (rest === '/api/upload' && method === 'POST') {
+    if ((rest === '/api/upload' || rest === '/api/quiz/file') && method === 'POST') {
       requireThat(host, 'Sign in as the host first.', 401);
+      const check = await hub(env, '/upload-ok', who, { method: 'POST', body: JSON.stringify({ ip }) });
+      if (!check.ok) return check;
+    }
+    if (rest === '/api/upload' && method === 'POST') {
       return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024)));
     }
     const forwardUrl = new URL(`https://room${rest}`); forwardUrl.search = url.search;

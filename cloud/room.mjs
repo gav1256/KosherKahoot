@@ -8,7 +8,7 @@ const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx } from '../lib/telnyx.mjs';
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
-import { animalPending } from '../lib/animals.mjs';
+import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
 import { createTranslator } from '../lib/translation.mjs';
 import { CloudStore, freshData } from './store.mjs';
 import { qrSvgFor, json, readJson, errorResponse, imageTypes, storeImage } from './common.mjs';
@@ -34,7 +34,8 @@ export class GameRoom extends DurableObject {
   boot() {
     const env = this.env, phone = this.isPhoneGame;
     this.game = new Game(this.store, { recover: false });
-    this.web = new WebPlayers(this.store, this.game, {});
+    // The game's plan (characterCount) limits players online, not a fixed web cap.
+    this.web = new WebPlayers(this.store, this.game, { maxPlayers: MAX_CHARACTERS });
     const baseLimit = this.web.limit.bind(this.web);
     // Pushing state to open screens is not a guest request; never rate limit it.
     this.web.limit = (...args) => { if (!this.pushing) baseLimit(...args); };
@@ -93,7 +94,7 @@ export class GameRoom extends DurableObject {
 
   // ----- live screens over websockets -----
   hostState(view) {
-    const state = { ...this.game.state({ phoneNumber: this.phoneNumber }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', owner: this.cloud.owner } };
+    const state = { ...this.game.state({ phoneNumber: this.phoneNumber }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto' } };
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }
@@ -146,10 +147,12 @@ export class GameRoom extends DurableObject {
     try {
       if (path === '/internal/init' && method === 'POST') return json(201, this.init(await request.json()));
       if (path === '/internal/destroy' && method === 'POST') {
+        const d = this.store.data, used = q => q.image ? [q.image.slice('/uploads/'.length)] : [];
+        const pictures = d ? [...new Set([...d.quiz.questions.flatMap(used), ...(d.game.quiz?.questions ?? []).flatMap(used)])] : [];
         for (const ws of this.ctx.getWebSockets()) try { ws.close(1000, 'deleted'); } catch { /* gone */ }
         await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll();
         this.store = new CloudStore(this.ctx.storage.kv);
-        return json(200, { ok: true });
+        return json(200, { ok: true, pictures });
       }
       requireThat(this.store.data, 'This game does not exist.', 404);
       const origin = request.headers.get('x-kk-origin');
@@ -287,7 +290,12 @@ export class GameRoom extends DurableObject {
       if (['hanukkah', 'animals'].includes(input.theme)) d.settings.theme = input.theme;
       if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(150, input.players));
       // Already-open lobbies take the new player limit at once (never below who is in).
-      if (d.game.phase === 'lobby' && Number.isInteger(input.players)) d.game.characterCount = Math.max(d.game.players.length, d.settings.characterCount, Math.max(-1, ...d.game.players.map(p => p.avatar ?? -1)) + 1);
+      if (d.game.phase === 'lobby' && Number.isInteger(input.players)) {
+        const next = Math.max(d.game.players.length, d.settings.characterCount);
+        const ids = new Set(characterIds({ ...d.game, characterCount: next }));
+        // Keep the old size only if someone already holds a character the new size would drop.
+        if (d.game.players.every(p => !Number.isInteger(p.avatar) || ids.has(p.avatar))) d.game.characterCount = next;
+      }
     });
     if (wasPhone !== this.isPhoneGame) this.boot();
     this.push();
