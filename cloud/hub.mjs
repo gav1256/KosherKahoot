@@ -372,6 +372,19 @@ export class Hub extends DurableObject {
     if (this.games().some(g => g.owner === 'guest')) await this.ctx.storage.setAlarm(now + 3600000);
   }
 
+  // The whole site in one file (games, accounts, orders, sent questions, pictures and
+  // every game's own data), to move it to another server: see host/restore.mjs.
+  async backup() {
+    const rows = table => [...this.sql.exec(`SELECT * FROM ${table}`)];
+    const images = rows('images').map(r => ({ ...r, data: Buffer.from(new Uint8Array(r.data)).toString('base64') }));
+    const rooms = {};
+    for (const game of this.games()) {
+      const response = await this.room(game.slug).fetch('https://room/internal/backup');
+      if (response.ok) rooms[game.slug] = (await response.json()).kv;
+    }
+    return { format: 'partyquiz-site-backup', version: 1, createdAt: Date.now(), hub: { kv: [...this.ctx.storage.kv.list()], tables: { submissions: rows('submissions'), users: rows('users'), orders: rows('orders'), images } }, rooms };
+  }
+
   putImage(name, type, bytes) {
     requireThat(/^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(name) && bytes.length > 0 && bytes.length <= MAX_IMAGE_BYTES, 'Invalid image.');
     for (let i = 0, idx = 0; i < bytes.length; i += CHUNK, idx++) {
@@ -434,6 +447,7 @@ export class Hub extends DurableObject {
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'GET') { const user = this.user(m[1]); requireThat(user, 'Account not found.', 404); return json(200, { user }); }
       if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }
+      if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, await this.backup()); }
       if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing() });
       if (path === '/pricing' && method === 'PUT') {
         requireThat(who.admin, 'Admin only.', 403);

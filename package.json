@@ -4,11 +4,19 @@
   "private": true,
   "description": "Local party quiz with Telnyx phone calls and touch-tone answers",
   "type": "module",
-  "engines": { "node": ">=22.9.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "node --test test/*.test.mjs scripts/*.test.mjs",
     "tunnel": "node --env-file-if-exists=.env scripts/tunnel.mjs",
-    "check": "node --check server.mjs && node --check public/app.js && node --check public/i18n.js && node --check public/characters.js && node --check public/player.js"
+    "check": "node --check server.mjs && node --check public/app.js && node --check public/i18n.js && node --check public/characters.js && node --check public/player.js",
+    "host": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env host/server.mjs",
+    "host:restore": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env host/restore.mjs",
+    "host:backup": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env host/backup.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
   }
 }

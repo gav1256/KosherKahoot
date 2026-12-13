@@ -230,6 +230,11 @@ async function handle(request, env) {
     }
     if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') return hub(env, `/games/${match[1]}`, who, { method: 'PATCH', body: JSON.stringify(await readJson(request, 4096)) });
     if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/pass$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/pass`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if (path === '/api/admin/backup' && method === 'GET') {
+      const response = await hub(env, '/backup', who);
+      if (!response.ok) return response;
+      return new Response(response.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="party-quiz-backup-${new Date().toISOString().slice(0, 10)}.json"` } });
+    }
     if (path === '/api/admin/users' && method === 'GET') return hub(env, '/users', who);
     if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
     if (path === '/api/admin/pricing' && method === 'PUT') return hub(env, '/pricing', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });

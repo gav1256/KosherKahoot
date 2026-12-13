@@ -13,3 +13,5 @@ coverage/
 Thumbs.db
 .wrangler/
 .dev.vars
+host-data/
+backups/

@@ -160,6 +160,8 @@ export class GameRoom extends DurableObject {
       if (origin && origin !== this.cloud.origin && !/^http:\/\/(localhost|127\.)/.test(origin)) this.store.transact(d => { d.cloud.origin = origin; });
 
       if (path === '/internal/summary') return json(200, this.summary());
+      // Everything this game keeps, for moving the site to another server (admin backup).
+      if (path === '/internal/backup') return json(200, { kv: [...this.ctx.storage.kv.list()] });
       if (path === '/internal/remove-samples' && method === 'POST') return json(200, this.removeSamples());
       if (path === '/internal/link-submissions' && method === 'POST') return json(200, this.linkSubmissions((await request.json()).items));
       if (path === '/internal/remove-question' && method === 'POST') { const { id } = await request.json(); return json(200, this.removeQuestion(id)); }

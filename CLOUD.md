@@ -87,3 +87,10 @@ npx wrangler@4 dev     # http://localhost:8787
 ```
 
 Put test secrets in `.dev.vars` (ignored by git).
+
+## Running it on your own server instead
+
+The same code also runs on plain Node (`host/server.mjs`) on any Linux VM, with
+Cloudflare Tunnel in front. Step-by-step for an Oracle Cloud free VM, moving the
+data over (`/api/admin/backup`) and the phone line: `deploy/oracle/README.md`.
+To try it on a PC: `Start-Server-Preview.bat`.

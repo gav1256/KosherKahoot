@@ -1,0 +1,23 @@
+[Unit]
+Description=Party Quiz (KosherKahoot) web server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kosherkahoot
+Group=kosherkahoot
+WorkingDirectory=/opt/kosherkahoot
+EnvironmentFile=/etc/kosherkahoot.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning host/server.mjs
+Restart=always
+RestartSec=3
+# Lock it down: it only needs its own data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/kosherkahoot
+
+[Install]
+WantedBy=multi-user.target
