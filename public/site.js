@@ -32,7 +32,7 @@ window.Site = (() => {
   // KavPop! wordmark: קו פופ! on top, KavPop! under it; the ! is teal like the logo.
   const logo = (size = '') => `<span class="kp-logo ${size}"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span>`;
   function top(links = '') {
-    return `<header class="top"><a class="brand kp-brand" href="/" aria-label="${BRAND.en}"><img class="kp-icon" src="/favicon.svg" alt="">${logo('kp-small')}</a><nav>${links}${languageSwitch()}<span id="acct"></span></nav></header>`;
+    return `<header class="top"><a class="brand kp-brand" href="/" aria-label="${BRAND.en}"><img class="kp-icon" src="/favicon.svg" alt="">${logo('kp-small')}</a><nav>${links}${languageSwitch()}${window.KavPopTheme ? window.KavPopTheme.button() : ''}<span id="acct"></span></nav></header>`;
   }
   // Fills the account corner of the top bar: sign in, or the signed-in email and sign out.
   let mePromise = null;

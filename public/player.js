@@ -89,7 +89,7 @@
   const serverTime = () => Date.now() + clockOffset;
   const remaining = () => Math.max(0, Math.ceil((Number(state?.endsAt) - serverTime()) / 1000)) || 0;
   const revealed = () => ['reveal', 'leaderboard', 'finished'].includes(state?.phase) && Number.isInteger(state?.correctIndex) && state.correctIndex >= 0 && state.correctIndex < 4;
-  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 150 ? value : null;
+  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 200 ? value : null;
   const animalPending = value => Boolean(value?.self && (value.self.animalPending || validAvatar(value.self.avatar) === null));
   const choiceUntilStart = () => state?.phase === 'lobby';
   const animalRemaining = () => choiceUntilStart() ? Infinity : Math.max(0, Math.ceil((Number(state?.self.animalChoiceEndsAt) - serverTime()) / 1000)) || 0;

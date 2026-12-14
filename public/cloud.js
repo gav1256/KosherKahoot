@@ -11,6 +11,14 @@
   const view = rest === '/join' ? 'player' : rest === '/board' ? 'board' : 'host';
   window.KK_CLOUD = { base, slug: match[1], view };
   document.documentElement.classList.add('kp');
+  // Online pages use the KavPop! colour copies of the classic stylesheets.
+  for (const link of document.querySelectorAll('link[rel=stylesheet]')) {
+    const name = new URL(link.href).pathname;
+    if (name === '/styles.css' || name === '/player.css') link.href = '/kp' + name;
+  }
+  if (view === 'board') document.documentElement.dataset.theme = 'dark';
+  // Light / dark switch in the corner (the board is a TV screen and stays dark).
+  if (view !== 'board' && window.KavPopTheme) addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('beforeend', window.KavPopTheme.button('kp-theme-float')));
   const prefix = url => typeof url === 'string' && /^\/(api|board|join)(\/|\?|$)/.test(url) ? base + url : url;
   const realFetch = window.fetch.bind(window);
 

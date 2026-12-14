@@ -29,7 +29,7 @@ async function telnyx(event_type, payload, id = crypto.randomUUID()) {
 const admin = client(), alice = client(), bob = client(), guest = client(), player = client();
 const A = { 'x-maint-key': process.env.MAINT_KEY };
 let r = await admin('/api/games', undefined, 'GET', A);
-ok(r.body.games?.some(g => g.slug === 'rosenthal' && g.owner === 'admin' && g.players === 150 && g.phone), 'admin sees rosenthal with 150 players and phone', r.body);
+ok(r.body.games?.some(g => g.slug === 'rosenthal' && g.owner === 'admin' && g.players === 200 && g.phone), 'admin sees rosenthal with 200 players and phone', r.body);
 
 r = await alice('/api/account/signup', { email: `alice${RUN}@example.com`, password: 'secret12', name: 'Alice' });
 ok(r.status === 200, 'alice signs up', r.body);
@@ -121,7 +121,7 @@ ok(/^\d{6}$/.test(r.body.cloud?.code ?? '') && r.body.cloud.code !== code, 'gues
 
 // Prices
 r = await player('/api/pricing');
-ok(r.body.pricing?.passes?.length === 3, 'pricing readable', r.body);
+ok(r.body.pricing?.passes?.length === 4, 'pricing readable', r.body);
 r = await alice('/api/buy', { kind: 'member' });
 ok(r.status === 503, 'buying says payments are not set up (no PayPal keys)', r.body);
 // Membership via admin

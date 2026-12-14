@@ -11,12 +11,13 @@ export const DEFAULT_PRICING = {
   passes: [
     { id: 'p50', players: 50, price: 39 },
     { id: 'p100', players: 100, price: 69 },
-    { id: 'p150', players: 150, price: 99 }
+    { id: 'p150', players: 150, price: 99 },
+    { id: 'p200', players: 200, price: 129 }
   ],
   passDays: 3,
   memberDiscountPercent: 30
 };
-export const MAX_PLAYERS = 150;
+export const MAX_PLAYERS = 200;
 
 export function cleanPricing(input) {
   const money = (v, fallback) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : fallback; };

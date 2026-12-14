@@ -2,7 +2,13 @@
    teal and pink accents. Shared by every page. */
 @font-face{font-family:'Fredoka';src:url('/fonts/fredoka-hebrew.woff2') format('woff2');font-weight:300 700;font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:'Fredoka';src:url('/fonts/fredoka-latin.woff2') format('woff2');font-weight:300 700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-:root{--kp-navy:#1b0e4d;--kp-navy-2:#2a1670;--kp-yellow:#ffc81f;--kp-cream:#fff6e6;--kp-purple:#7b1fff;--kp-teal:#2fe0c8;--kp-pink:#ff5c8a;--kp-orange:#e9623d;--kp-ink:#1a0a24}
+/* Theme. Dark (default) is the logo: deep purple night, cream cards, yellow and
+   teal. Light is the same idea by day. theme.js sets data-theme on <html>. */
+:root{--kp-navy:#1b0e4d;--kp-navy-2:#2a1670;--kp-yellow:#ffc81f;--kp-cream:#fff6e6;--kp-purple:#7b1fff;--kp-teal:#2fe0c8;--kp-pink:#ff5c8a;--kp-orange:#e9623d;--kp-ink:#1a0a24;
+  --k-page:#1b0e4d;--k-page-2:#33197f;--k-on-page:#fff6e6;--k-on-page-muted:#c9bdf0;--k-strong:#1b0e4d;--k-on-strong:#fff6e6;--k-on-strong-soft:#d9cdfa;
+  --k-card:#fff6e6;--k-tint:#f1e9ff;--k-soft:#d4c2ff;--k-line:#dcd0f2;--k-ink:#1a0a24;--k-muted:#5f5880;--k-accent:#7b1fff;--k-shadow:#7b1fff;
+  --k-sun:#ffc81f;--k-sun-tint:#fff1c2;--k-orange:#e9623d;--k-pink:#ff5c8a;--k-pink-tint:#ffe2eb;--k-teal:#2fe0c8;--k-teal-tint:#d6faf4;--k-good:#14b89e;--k-good-ink:#0a5a4e;color-scheme:dark}
+:root[data-theme=light]{--k-page:#f7f2ff;--k-page-2:#ffffff;--k-on-page:#1a0a24;--k-on-page-muted:#5f5880;--k-strong:#e9dfff;--k-on-strong:#1a0a24;--k-on-strong-soft:#4a4166;--k-card:#ffffff;--k-tint:#f3edff;--k-shadow:#cdb8ff;color-scheme:light}
 
 /* Wordmark: קו פופ big on top, KavPop under it. */
 .kp-logo{display:inline-flex;flex-direction:column;align-items:center;line-height:.95;font-family:'Fredoka',system-ui,sans-serif;font-weight:700;text-decoration:none;position:relative}
@@ -16,29 +22,34 @@
 .kp-big{font-size:96px}
 
 
-/* Online pages (player, host, board): KavPop look over the classic styles. */
-html.kp,html.kp body{background:radial-gradient(circle at 15% 0,#33197f 0,#1b0e4d 55%) fixed!important;color:var(--kp-cream)}
-html.kp body,html.kp button,html.kp input,html.kp h1,html.kp h2,html.kp .brand-name,html.kp .result-pop-title{font-family:'Fredoka',Arial,sans-serif!important}
-html.kp .card{background:var(--kp-cream)!important;color:var(--kp-ink);border:3px solid var(--kp-ink)!important;box-shadow:6px 7px 0 var(--kp-purple)!important}
-html.kp .card h1,html.kp .card h2{color:var(--kp-ink)}
-html.kp .card .primary,html.kp .card button[type=submit],html.kp .button.lime,html.kp .button.primary{background:var(--kp-yellow)!important;color:var(--kp-ink)!important;border:2px solid var(--kp-ink)!important;box-shadow:0 4px 0 var(--kp-ink)!important}
-html.kp .card input{border:2px solid var(--kp-ink)!important;background:#fff!important}
-html.kp .brand-mark{background:url('/favicon.svg') center/contain no-repeat!important;border:0!important;box-shadow:none!important}
+/* Online pages (player, host, board). The colours come from /kp/*.css (made by
+   scripts/kp-theme.mjs); these rules add the KavPop! shapes on top. */
+html.kp,html.kp body{background:radial-gradient(120% 60% at 50% -10%,var(--k-page-2) 0,var(--k-page) 70%) fixed!important;color:var(--k-on-page)}
+html.kp body,html.kp button,html.kp input,html.kp select,html.kp textarea,html.kp h1,html.kp h2,html.kp h3,html.kp .brand-name,html.kp .result-pop-title{font-family:'Fredoka',Arial,sans-serif!important}
+html.kp .card{border:3px solid var(--k-ink)!important;border-radius:22px!important;box-shadow:6px 7px 0 var(--k-shadow)!important}
+html.kp .card .primary,html.kp .card button[type=submit],html.kp .button.lime,html.kp .button.primary{background:var(--k-sun)!important;color:var(--k-ink)!important;border:2px solid var(--k-ink)!important;box-shadow:0 4px 0 var(--k-ink)!important}
+html.kp .card input:not([type=checkbox]):not([type=radio]):not([type=range]){border:2px solid var(--k-line)!important;background:#fff!important;color:var(--k-ink)!important}
+html.kp .card input:focus{border-color:var(--k-ink)!important}
+html.kp .brand-mark{background:url('/favicon.svg') center/contain no-repeat!important;border:0!important;box-shadow:none!important;width:46px!important;height:46px!important}
 html.kp .brand-mark>*{display:none}
 html.kp .brand-name,html.kp .brand-text{-webkit-text-stroke:0;text-shadow:none;font-size:inherit}
 html.kp .brand-name .kp-logo,html.kp .brand-text .kp-logo{font-size:30px}
-html.kp .brand-mark{width:46px!important;height:46px!important}
-html.kp .sidebar{background:var(--kp-ink)!important;border-inline-end:3px solid var(--kp-purple)!important}
-html.kp .main>.topbar,html.kp .board-top{background:#120d33cc!important;border-color:#7a22e055!important}
-html.kp .board-shell{background:radial-gradient(circle at 12% 22%,#ffcc29 0 2px,transparent 3px),radial-gradient(circle at 87% 35%,#3ee6cf 0 3px,transparent 4px),radial-gradient(circle at 75% 8%,#ff5c8a 0 2px,transparent 3px),radial-gradient(circle at 20% 0,#33197f 0,#1b0e4d 60%)!important;background-size:240px 240px,300px 300px,260px 260px,100% 100%!important}
-html.kp .board-main h1,html.kp .board-main h2{color:var(--kp-cream);-webkit-text-stroke:.05em var(--kp-ink);paint-order:stroke fill;text-shadow:.04em .08em 0 var(--kp-purple)}
+html.kp .sidebar{background:var(--k-strong)!important;border-inline-end:3px solid var(--k-ink)!important}
+html.kp .main>.topbar{background:color-mix(in srgb,var(--k-page) 85%,transparent)!important;border-color:color-mix(in srgb,var(--k-on-page) 14%,transparent)!important;color:var(--k-on-page)}
+html.kp .board-top{background:color-mix(in srgb,var(--k-strong) 80%,transparent)!important;border-color:color-mix(in srgb,var(--k-on-strong) 14%,transparent)!important}
+html.kp .board-shell{background:radial-gradient(circle at 12% 22%,var(--k-sun) 0 2px,transparent 3px),radial-gradient(circle at 87% 35%,var(--k-teal) 0 3px,transparent 4px),radial-gradient(circle at 75% 8%,var(--k-pink) 0 2px,transparent 3px),radial-gradient(120% 70% at 50% -10%,#33197f 0,#1b0e4d 70%)!important;background-size:240px 240px,300px 300px,260px 260px,100% 100%!important;color:#fff6e6}
+html.kp .board-main h1,html.kp .board-main h2{color:#fff6e6;-webkit-text-stroke:.05em var(--k-ink);paint-order:stroke fill;text-shadow:.04em .08em 0 var(--k-accent)}
+/* Light / dark switch (theme.js) */
+.kp-theme{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:14px;border:2px solid color-mix(in srgb,var(--k-on-page) 18%,transparent);background:color-mix(in srgb,var(--k-on-page) 10%,transparent);color:var(--k-on-page);font-size:20px;cursor:pointer;padding:0}
+[data-theme=light] .kp-moon,:root:not([data-theme=light]) .kp-sun{display:none}
+.kp-theme-float{position:fixed;inset-block-end:14px;inset-inline-start:14px;z-index:50;background:var(--k-card);color:var(--k-ink);border-color:var(--k-ink);box-shadow:0 3px 0 var(--k-ink)}
+.kp-theme svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 
 /* KavPop! characters: thick dark outline on every shape, punchy colours, purple
    drop shadow, and they're alive: bounce, blink, wag. */
-.style-kavpop>svg{filter:saturate(1.3) drop-shadow(3px 4px 0 var(--kp-purple))}
-.style-kavpop .character-body :is(ellipse,circle,path,rect):not([fill=none]):not([stroke]):not([opacity]):not([fill="#fff"]):not([fill="#1a0a24"]):not([fill="#ff6f8e"]),
-.style-kavpop .character-body [stroke]:not([fill=none]):not(.kp-band){stroke:var(--kp-ink);stroke-width:4.4px;paint-order:stroke fill;stroke-linejoin:round}
-.style-kavpop .character-body path[fill=none][stroke]:not([stroke="#1a0a24"]){stroke-width:3px}
+.style-kavpop .character-body :is(ellipse,circle,path,rect):not([fill=none]):not([stroke]):not([opacity]):not(.kp-shade):not([fill="#fff"]):not([fill="#1a0a24"]):not([fill="#ff6f8e"]),
+.style-kavpop .character-body [stroke]:not([fill=none]):not(.kp-band){stroke:var(--kp-ink);stroke-width:4.8px;paint-order:stroke fill;stroke-linejoin:round}
+.style-kavpop .character-body path[fill=none]:is([stroke-width="2"],[stroke-width="2.5"],[stroke-width="1.5"]):not([stroke="#1a0a24"]){stroke-width:3px}
 .style-kavpop.reaction-idle .character-body{animation:kp-bounce 1.9s ease-in-out infinite var(--kp-delay,0s);transform-origin:80px 180px}
 .style-kavpop .character-head{animation:kp-tilt 3.8s ease-in-out infinite var(--kp-delay,0s)}
 .style-kavpop .character-eyes{transform-box:fill-box;transform-origin:center;animation:kp-blink 4.6s infinite var(--kp-delay,0s)}
@@ -61,3 +72,14 @@ html.kp .board-main h1,html.kp .board-main h2{color:var(--kp-cream);-webkit-text
 html.kp :is(.brand-name,.brand-text)>.kp-logo{display:inline-flex!important;flex-direction:column;align-items:center}
 html.kp :is(.brand-name,.brand-text) .kp-logo>span{display:block!important}
 .kp-logo .kp-he{direction:rtl;unicode-bidi:isolate}
+.kp-logo .kp-he,.kp-logo .kp-en{white-space:nowrap}
+@media (max-width:520px){.top{padding:10px 12px}.top .kp-small{font-size:24px}.top .kp-icon{width:36px;height:36px}.top nav{gap:6px}.top nav a,.top nav button{min-height:40px;padding:4px 9px;font-size:14px}}
+
+/* Player pages: one rounded type family, clear cards, big friendly controls. */
+html.kp body :not(svg):not(svg *){font-family:'Fredoka',Arial,sans-serif!important}
+html.kp .card{background:var(--k-card)!important;color:var(--k-ink)}
+html.kp .card .eyebrow{display:inline-block;background:var(--k-teal);color:var(--k-ink);border:2px solid var(--k-ink);border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600;letter-spacing:0;text-transform:none}
+html.kp .card h1{font-weight:700;letter-spacing:0;color:var(--k-ink)}
+html.kp .card input[type=text],html.kp .card input:not([type]){min-height:56px;border-width:3px!important;border-radius:16px!important;font-size:20px!important}
+html.kp .card .intro,html.kp .card p{color:var(--k-muted)}
+html.kp .card button[type=submit]{min-height:58px;border-radius:16px!important;font-size:22px!important;font-weight:700!important}

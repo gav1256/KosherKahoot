@@ -7,6 +7,7 @@ import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
+const FILLER_NUMBERS = Object.freeze([{ country: 'IL', number: '+972 3-000-0000' }, { country: 'US', number: '+1 800-000-0000' }]);
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
 import { createTranslator } from '../lib/translation.mjs';
@@ -46,6 +47,9 @@ export class GameRoom extends DurableObject {
     this.web.setShare = () => { throw new AppError('The join link is set automatically online.', 409); };
     this.phoneNumbers = phone ? phoneNumbersFrom(env) : [];
     this.phoneNumber = this.phoneNumbers[0]?.number ?? '';
+    // Pages show filler numbers until real ones are bought; set PHONE_DISPLAY=live
+    // to show the real list. Call routing always uses the real numbers.
+    this.shownNumbers = env.PHONE_DISPLAY === 'live' ? this.phoneNumbers : this.phoneNumbers.length ? FILLER_NUMBERS : [];
     // One shared number for every game: the phone line (cloud/phone.mjs) answers,
     // asks for the game code and hands the call over here. No per-game routing.
     this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, phoneNumbers: this.phoneNumbers, timeoutMs: 10000 });
@@ -96,7 +100,7 @@ export class GameRoom extends DurableObject {
 
   // ----- live screens over websockets -----
   hostState(view) {
-    const state = { ...this.game.state({ phoneNumber: this.phoneNumber, phoneNumbers: this.phoneNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto' } };
+    const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto' } };
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }
@@ -292,7 +296,7 @@ export class GameRoom extends DurableObject {
       if (typeof input.phone === 'boolean') d.cloud.phone = input.phone;
       if (typeof input.themeChoice === 'string') d.cloud.themeChoice = input.themeChoice;
       if (['hanukkah', 'animals'].includes(input.theme)) d.settings.theme = input.theme;
-      if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(150, input.players));
+      if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(200, input.players));
       // Already-open lobbies take the new player limit at once (never below who is in).
       if (d.game.phase === 'lobby' && Number.isInteger(input.players)) {
         const next = Math.max(d.game.players.length, d.settings.characterCount);

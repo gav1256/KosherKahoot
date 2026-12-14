@@ -32,7 +32,7 @@
 
   const reactionSeen = new Map();
   function avatarFor(player) {
-    return Number.isInteger(player.avatar)&&player.avatar>=0&&player.avatar<150?player.avatar:null;
+    return Number.isInteger(player.avatar)&&player.avatar>=0&&player.avatar<200?player.avatar:null;
   }
   function reactionFor(player) { return ['reveal','leaderboard','finished'].includes(state?.game.phase)&&['fast','happy','sad','wrong'].includes(player.reaction)?player.reaction:'idle'; }
   function reactionText(reaction) { return t(({fast:'Fast and correct!',happy:'Correct answer!',sad:'Streak ended. Ready for a comeback?',wrong:'Not this time - next one!',idle:'Ready for the next question.'})[reaction]||'Ready for the next question.'); }
@@ -208,7 +208,7 @@
   function rememberDemo(id) { demoPlayer = id; if (id) demoPlayers.add(id); try { localStorage.setItem('partyline-demo-player', id); localStorage.setItem('partyline-demo-players', JSON.stringify([...demoPlayers])); } catch { /* Storage is optional. */ } }
   function isDemoPlayer(player) { return player.demo===true||demoPlayers.has(player.id); }
 
-  function availableAnimals() { return [...new Set((state?.animalChoices?.available||[]).filter(id=>Number.isInteger(id)&&id>=0&&id<150))]; }
+  function availableAnimals() { return [...new Set((state?.animalChoices?.available||[]).filter(id=>Number.isInteger(id)&&id>=0&&id<200))]; }
   function animalWindow() { const seconds=state?.settings.animalChoiceSeconds??state?.animalChoices?.selectionSeconds;return Number.isInteger(seconds)&&seconds>=20&&seconds<=60?seconds:30; }
   function animalStatusHTML(player,compact=false) {
     const avatar=avatarFor(player);
