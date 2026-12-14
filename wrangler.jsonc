@@ -21,6 +21,8 @@
     { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Hub"] },
     { "tag": "v2", "new_sqlite_classes": ["PhoneLine"] }
   ],
+  // Keep variables set in the Cloudflare dashboard (e.g. PAYPAL_CLIENT_ID) on deploy.
+  "keep_vars": true,
   "vars": {
     "ADMIN_PASSWORD": "1212",
     "PHONE_GAME": "rosenthal"
