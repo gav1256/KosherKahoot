@@ -45,12 +45,17 @@ test('used time comes off the pass or membership first, then extra minutes', () 
   assert.deepEqual(splitUsage(entitlement(pricing, mg, user, now), mg, user, 180), { pass: 0, member: 180, extra: 0 });
 });
 
-test('quiz languages: one Hebrew-script and one Latin-script, default left out', async () => {
+test('quiz languages: one or two of four, any order, default left out', async () => {
   const { validateQuiz } = await import('../lib/store.mjs');
   const base = { title: 'T', questions: [{ text: 'Q', answers: ['a'], correctIndex: 0 }] };
   assert.equal(validateQuiz(base).languages, undefined);
   assert.equal(validateQuiz({ ...base, languages: ['he', 'en'] }).languages, undefined);
   assert.deepEqual(validateQuiz({ ...base, languages: ['fr', 'yi'] }).languages, ['fr', 'yi']);
-  assert.throws(() => validateQuiz({ ...base, languages: ['he', 'yi'] }));
-  assert.throws(() => validateQuiz({ ...base, languages: ['en'] }));
+  assert.deepEqual(validateQuiz({ ...base, languages: ['he', 'yi'] }).languages, ['he', 'yi']);
+  assert.deepEqual(validateQuiz({ ...base, languages: ['en'] }).languages, ['en']);
+  assert.deepEqual(validateQuiz({ ...base, languages: ['he'] }).languages, ['he']);
+  assert.throws(() => validateQuiz({ ...base, languages: ['he', 'he'] }));
+  assert.throws(() => validateQuiz({ ...base, languages: [] }));
+  assert.throws(() => validateQuiz({ ...base, languages: ['he', 'en', 'fr'] }));
+  assert.throws(() => validateQuiz({ ...base, languages: ['de'] }));
 });

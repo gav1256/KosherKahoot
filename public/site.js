@@ -27,10 +27,10 @@ window.Site = (() => {
   // Hebrew first and bigger, English underneath.
   const bi = (he, en, tag = 'span') => `<${tag} class="bi">${he ? `<span class="he" lang="${yiddish && YI[he] ? 'yi' : 'he'}">${esc(heOrYi(he))}</span>` : ''}${en ? `<span class="en" lang="${enLang(en)}">${esc(enOrFr(en))}</span>` : ''}</${tag}>`;
   // Language dropdown: Hebrew (with English), Yiddish, French. (English pages show with Hebrew.)
-  const LANG_NAMES = { he: 'עברית · English', yi: 'ייִדיש', fr: 'Français' };
+  const LANG_NAMES = { he: ['עברית', 'English'], yi: ['ייִדיש', ''], fr: ['Français', ''] };
   function languageSwitch() {
     const current = LANG_NAMES[chosen] ? chosen : 'he';
-    return `<label class="lang-switch"><span class="visually-hidden">Language · שפה</span><select id="lang-switch" aria-label="Language · שפה">${Object.entries(LANG_NAMES).map(([k, v]) => `<option value="${k}" lang="${k}" ${k === current ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+    return `<label class="lang-switch"><span class="visually-hidden">Language · שפה</span><select id="lang-switch" aria-label="Language · שפה">${Object.entries(LANG_NAMES).map(([k, [v, sub]]) => `<option value="${k}" lang="${k}" data-sub="${sub}" ${k === current ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
   }
   document.addEventListener('change', event => {
     if (event.target.id === 'lang-switch') { try { localStorage.setItem(LANG_KEY, event.target.value); } catch { /* optional */ } location.reload(); }

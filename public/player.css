@@ -30,3 +30,6 @@ body{background:radial-gradient(ellipse at 12% 0,#d7ecff 0,transparent 38%),#fff
 .bilingual>[lang=he]{font-size:1.15em!important}.bilingual>[lang=en]{font-size:.85em!important}
 .bilingual{direction:rtl}.bilingual{text-align:right}.bilingual>span,.bilingual>[lang]{text-align:inherit!important}.waiting .bilingual,.animal-option .bilingual,.answer-hint .bilingual,.loading .bilingual{text-align:center}
 .answer .bilingual{font-size:19px}.question-copy{font-size:26px}
+
+/* The game's second language is smaller than the main one. */
+.bilingual>span+span{font-size:.85em!important;opacity:.92}

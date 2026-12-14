@@ -91,7 +91,7 @@
   let picked = ['he', 'en', 'yi', 'fr'].includes(storage.get(LANGUAGE_KEY)), language = picked ? storage.get(LANGUAGE_KEY) : 'he';
   let gameLanguages = ['he', 'en'];
   function useGameLanguages(list) {
-    if (!Array.isArray(list) || list.length !== 2) return;
+    if (!Array.isArray(list) || list.length < 1 || list.length > 2) return;
     gameLanguages = list;
     if (!picked && language !== list[0]) { language = list[0]; renderKey = ''; }
   }
@@ -151,6 +151,18 @@
   function hebrewSide(hebrew, yiddish) { return (hebrewScript() === 'yi' && yiddish) || hebrew || yiddish || ''; }
   // French players see the French text in the Latin-script line when the quiz has it.
   function latinSide(english, french) { return (latinScript() === 'fr' && french) || english || french || ''; }
+  // Quiz content in the game's languages (one or two). The player's own language goes
+  // first when the game has it, or when the quiz has a translation in it.
+  function quizBox(f, className = '') {
+    const pick = l => String((l === 'he' ? f.he || f.yi : l === 'yi' ? f.yi || f.he : l === 'fr' ? f.fr || f.en : f.en || f.fr) ?? '').trim();
+    const own = gameLanguages.includes(language) || String(f[language] ?? '').trim() ? [language] : [];
+    const out = [];
+    for (const l of [...own, ...gameLanguages]) { const text = pick(l); if (text && !out.some(x => x.text === text) && out.length < 2) out.push({ l, text }); }
+    if (!out.length) { const text = pick('he') || pick('en'); if (text) out.push({ l: pick('he') ? 'he' : 'en', text }); }
+    const box = element('div', `bilingual ${className}`);
+    for (const { l, text } of out.length ? out : [{ l: 'he', text: '—' }]) { const span = element('span', '', text); span.lang = l; span.dir = l === 'he' || l === 'yi' ? 'rtl' : 'ltr'; box.append(span); }
+    return box;
+  }
   // Interface labels show only the chosen language; quiz content shows both.
   function local(english, hebrew, className = '') { return !latin() ? bilingual('', hebrew || english, className) : bilingual(english || hebrew, '', className); }
   function button(text, className, action) {
@@ -513,7 +525,7 @@
     const card = element('section', 'card waiting');
     const art = partyArt(finished);
     card.append(art, element('p', 'eyebrow', t(finished ? 'ready' : leaderboard ? 'scoresTitle' : 'preview')), element('h1', '', t(finished ? 'finished' : leaderboard ? 'scoresTitle' : 'waitingTitle')), element('p', 'intro', t(finished ? 'finishedIntro' : leaderboard ? 'next' : 'waitingIntro')));
-    if (state.quiz) card.append(bilingual(latinSide(state.quiz.title, state.quiz.titleFr), hebrewSide(state.quiz.titleHe, state.quiz.titleYi)));
+    if (state.quiz) card.append(quizBox({ en: state.quiz.title, he: state.quiz.titleHe, yi: state.quiz.titleYi, fr: state.quiz.titleFr }));
     if (!finished && !leaderboard) card.append(element('p', 'pill', `${number(state.playerCount)} ${t('people')}`));
     if (finished || leaderboard) card.append(leaderboardList()); root.append(card);
   }
@@ -562,7 +574,7 @@
       result.append(character(state.self, 'self-result', 'result-character'), copy); card.append(result);
       }
     }
-    card.append(bilingual(latinSide(question.text, question.textFr), hebrewSide(question.textHe, question.textYi), 'question-copy'));
+    card.append(quizBox({ en: question.text, he: question.textHe, yi: question.textYi, fr: question.textFr }, 'question-copy'));
     const imagePath = safeImage(question);
     if (imagePath) {
       const frame = element('div', 'image-frame'); const image = element('img'); image.id = 'question-image'; image.src = imagePath; image.alt = t('image'); image.referrerPolicy = 'no-referrer'; frame.append(image); card.append(frame);
@@ -576,7 +588,7 @@
       if (revealed() && index === state.correctIndex) className += ' correct';
       else if (revealed() && index === ownAnswer) className += ' wrong';
       const choice = button('', className, () => answer(index)); choice.dataset.answer = String(index); choice.disabled = !canAnswer(); choice.setAttribute('aria-pressed', String(ownAnswer === index));
-      choice.append(element('span', 'answer-key', index + 1), bilingual(latinSide(question.answers?.[index], question.answersFr?.[index]), hebrewSide(question.answersHe?.[index], question.answersYi?.[index])));
+      choice.append(element('span', 'answer-key', index + 1), quizBox({ en: question.answers?.[index], he: question.answersHe?.[index], yi: question.answersYi?.[index], fr: question.answersFr?.[index] }));
       if (revealed() && index === state.correctIndex) { const mark = element('span', 'answer-result', '✓'); mark.setAttribute('aria-label', t('correctAnswer')); choice.append(mark); }
       else if (ownAnswer === index) { const wrong = revealed() && ownAnswer !== state.correctIndex; const mark = element('span', 'answer-result', wrong ? '×' : '●'); mark.setAttribute('aria-label', `${t('yourAnswer')}${wrong ? ` · ${festivalText[language].incorrect}` : ''}`); choice.append(mark); }
       choices.append(choice);

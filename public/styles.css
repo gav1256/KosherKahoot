@@ -1166,7 +1166,7 @@ body{background:radial-gradient(ellipse at 90% 3%,#4565d6 0,transparent 42%),lin
 
 /* Hebrew leads: never smaller than English, and English sits a little smaller underneath. */
 .bilingual > .lang-he, .bilingual > [lang="he"] { font-size: 1.15em !important; }
-.bilingual > .lang-en, .bilingual > [lang="en"] { font-size: .85em !important; }
+.bilingual > span + span { font-size: .85em !important; }
 .animal-choice-name[lang="he"] { font-size: 1.2em; }
 .animal-choice-name[lang="en"] { font-size: .9em; }
 

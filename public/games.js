@@ -6,7 +6,7 @@
   const params = new URLSearchParams(location.search);
   const btn = (href, he, en, cls = '') => `<a class="btn ${cls}" href="${esc(href)}"><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></a>`;
   const button = (attrs, he, en, cls = '') => `<button type="button" class="btn ${cls}" ${attrs}><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></button>`;
-  const themes = { auto: ['לפי התאריך (חנוכה בחנוכה)', 'By date (Hanukkah in Hanukkah)'], hanukkah: ['חנוכה: יוונים מול חשמונאים', 'Hanukkah: Greeks vs Maccabees'], animals: ['חיות, בלי קבוצות', 'Animals, no teams'] };
+  const themes = { auto: ['לפי התאריך', 'By date'], hanukkah: ['חנוכה: יוונים מול חשמונאים', 'Hanukkah: Greeks vs Maccabees'], animals: ['חיות, בלי קבוצות', 'Animals, no teams'] };
   const num = n => Number(n ?? 0).toLocaleString('en-US');
   const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
   let note = '';
@@ -31,7 +31,7 @@
           ${btn(`${base}/submit`, 'שליחת שאלות', 'Send questions', 'alt')}
           ${btn(`/admin#${g.slug}`, g.pending ? `${g.pending} שאלות ממתינות` : 'שאלות שנשלחו', g.pending ? `${g.pending} waiting` : 'Sent questions', g.pending ? 'ok' : 'alt')}
         </div>
-        <label>${bi('דמויות', 'Characters')}<select data-theme="${esc(g.slug)}">${Object.entries(themes).map(([k, [he, en]]) => `<option value="${k}" ${g.theme === k ? 'selected' : ''}>${esc(he)} · ${esc(en)}</option>`).join('')}</select></label>
+        <label>${bi('דמויות', 'Characters')}<select data-theme="${esc(g.slug)}">${Object.entries(themes).map(([k, [he, en]]) => `<option value="${k}" ${g.theme === k ? 'selected' : ''} data-sub="${esc(Site.french ? he : en)}">${esc(Site.french ? en : he)}</option>`).join('')}</select></label>
         ${passes}
         ${g.slug !== 'rosenthal' ? `<div class="actions">${button(`data-delete="${esc(g.slug)}"`, 'מחיקת המשחק', 'Delete game', 'bad small')}</div>` : ''}
       </section>`;
