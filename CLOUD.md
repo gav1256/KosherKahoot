@@ -85,7 +85,7 @@ Phone calls go to the game named by `PHONE_GAME` (`rosenthal`).
 List every number in `TELNYX_PHONE_NUMBERS`, e.g. `IL:+972XXXXXXXXX,US:+1XXXXXXXXXX`
 (a Worker variable or secret). Assign each number in Telnyx to the same Voice API
 application. Callers on any number type the game code and reach the same games;
-screens show all the numbers with their country. `TELNYX_PHONE_NUMBER` alone still works.
+screens show all the numbers with their country. Without it, `TELNYX_PHONE_NUMBER` (one number) is used.
 
 ### Later: LiveKit instead of Telnyx call control
 

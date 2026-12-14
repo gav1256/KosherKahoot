@@ -34,13 +34,45 @@
     en: { correct: 'Yes! Light it up!', wrong: 'Oops! A fresh start.', growing: 'Another right answer. Another bright candle.', full: 'All eight lights are glowing. Keep it going!', restart: 'Zero lights. Your next right answer starts a fresh streak.', correctPlain: 'Yes! Correct!', streak: 'Keep the streak going for bonus points.', reset: 'Streak reset. Your next right answer starts a new one.' },
     he: { correct: 'יש! מדליקים עוד נר!', wrong: 'אופס! מתחילים מחדש.', growing: 'עוד תשובה נכונה, עוד נר מאיר.', full: 'כל שמונת הנרות דולקים. ממשיכים להאיר!', restart: 'אפס נרות דולקים. התשובה הנכונה הבאה פותחת רצף חדש.', correctPlain: 'יש! תשובה נכונה!', streak: 'ממשיכים ברצף ומקבלים נקודות בונוס.', reset: 'הרצף התאפס. התשובה הנכונה הבאה פותחת רצף חדש.' }
   };
+  // Yiddish (falls back to Hebrew for anything missing). Please have a native speaker review.
+  ui.yi = { ...ui.he,
+    full: 'אין דעם צימער זענען שוין דא 50 שפילער. פרעגט דעם באלעבאס ווען עס הייבט זיך אן די קומענדיגע שפיל.',
+    welcome: 'איר זענט איינגעלאדנט', joinTitle: 'גוטע חברה.\nגוטע פראגעס.', joinIntro: 'שרייבט א נאמען, קומט אריין, און לאמיר שפילן.',
+    name: 'אייער נאמען', namePlaceholder: 'ווי זאלן מיר אייך רופן?', join: 'לאמיר שפילן ←', joining: 'מען גייט אריין…',
+    privacy: 'אייער נאמען וועט זיך ווייזן אויפן שפיל־סקרין. אויסגעפאלן? קומט צוריק מיטן זעלבן נאמען און איר האלט די פונקטן.',
+    nameRequired: 'שרייבט א נאמען (ביז 40 אותיות).', connecting: 'מען זוכט אייער פלאץ…', online: 'איר זענט פארבונדן', offline: 'מען פארבינדט זיך ווידער… לאזט אפן דעם בלאט',
+    retry: 'פרובירט נאכאמאל', score: 'פונקטן', streak: 'נאכאנאנד', waitingTitle: 'איר זענט אינעווייניג!', waitingIntro: 'מאכט אייך באקוועם. דער באלעבאס וועט אנהייבן די קומענדיגע פראגע.',
+    people: 'שפילער אין צימער', question: 'פראגע', seconds: 'סעק׳', choose: 'קלויבט איין ענטפער.', locked: 'דער ענטפער איז פארשפארט. לאמיר זען!',
+    sending: 'מען פארשפארט אייער ענטפער…', closed: 'די צייט איז אויס! מען ווארט אויפן ענטפער.', noAnswer: 'קיין ענטפער די רונדע', correct: 'ריכטיג!', incorrect: 'די קומענדיגע איז אייערע.',
+    resultPending: 'מען ווארט אויפן ריכטיגן ענטפער.', correctAnswer: 'דער ריכטיגער ענטפער', yourAnswer: 'אייער ענטפער', next: 'בלייבט דא. די קומענדיגע פראגע קומט באלד.',
+    scoresTitle: 'די פירנדע', scoresIntro: 'א ביסל פריינטליכע קאנקורענץ.', finished: 'דאס איז געווען די שפיל!', finishedIntro: 'א דאנק פארן מיטשפילן.',
+    empty: 'די פונקטן וועלן זיך ווייזן נאך דער ערשטער רונדע.', image: 'בילד פון דער פראגע', session: 'אייער פלאץ איז געהאלטן אין דעם בלעטערער. עפנט ווידער דעם לינק כדי צוריקצוקומען.',
+    expired: 'אייער פלאץ איז אויסגעגאנגען אדער עס האט זיך אנגעהויבן א נייע שפיל. שרייבט א נאמען און קומט אריין נאכאמאל.',
+    forbidden: 'בעט דעם באלעבאס צו קאנטראלירן דעם לינק, און פרובירט נאכאמאל.', noGame: 'דער צימער איז נאך נישט גרייט. בעט דעם באלעבאס עפענען א שפיל און פרובירט נאכאמאל.',
+    rate: 'צו פיל בקשות. ווארט א מינוט און פרובירט נאכאמאל.', network: 'מען קען נישט דערגרייכן די שפיל. קוקט אייער אינטערנעט; מיר פרובירן ווייטער.',
+    joinFailed: 'מען האט נישט געקענט אריינגיין. קוקט דעם נאמען און פרובירט נאכאמאל.', answerFailed: 'דער ענטפער איז נאך נישט באשטעטיגט. לאזט אפן דעם בלאט ביז מיר קאנטראלירן.',
+    answerClosed: 'די פראגע איז פארמאכט אדער געטוישט. מען ווארט אויף א דערהיינטיגונג.', answerUncertain: 'מען קאנטראלירט אייער ענטפער… אייער ערשטע ברירה בלייבט.',
+    ready: 'גרייט ווען איר זענט', rank: 'פלאץ', unavailable: 'די שפיל ווערט דערהיינטיגט. בלייבט דא.', preview: 'מען ווארט אויפן באלעבאס' };
+  characterLabels.yi = { ...characterLabels.he, self: 'אייער פיגור אין דער שפיל', player: 'שפילער׳ס פיגור', fast: 'בליץ־שנעל!', happy: 'יישר כח!', sad: 'מען הייבט אן פון פריש. איר קענט עס!', wrong: 'א קליינער שטרויכל. ווייטער!' };
+  animalText.yi = { ...animalText.he, title: 'קלויבט אייער חיה', intro: 'קלויבט א פרייע חיה. זי וועט זיין אייערע פאר דער שפיל.', untilStart: 'מען קען קלייבן ביז דער באלעבאס הייבט אן.',
+    automatic: 'ווען די צייט ענדיגט זיך, וועלן מיר אייך געבן א פרייע חיה.', time: 'צייט צו קלייבן', assigning: 'מען היט אפ אייער חיה…', pending: 'מען קלויבט א חיה',
+    more: 'ווייזט מער חיות', available: 'פריי', choose: 'קלויבט', taken: 'די חיה איז שוין גענומען, אדער די צייט איז אויס. קלויבט אן אנדערע אויב עס איז נאך דא צייט.',
+    checking: 'מען קאנטראלירט… לאזט אפן דעם בלאט.', retry: 'אייער חיה איז נאך נישט אפגעהיטן. קלויבט נאכאמאל.', empty: 'מען דערהיינטיגט די פרייע חיות…',
+    questionTime: 'צייט וואס בלייבט פאר דער פראגע', podium: 'א פלאץ אויפן פאדיום. שיין געשפילט!', thanks: 'א דאנק פארן מיטשפילן!' };
+  festivalText.yi = { ...festivalText.he, inRow: 'נאכאנאנד', candles: 'ליכט ברענען', title: 'אכט ליכטיגע ענטפערס!', bonus: 'מנורה־באנוס +800', incorrect: 'נישט ריכטיג',
+    explain: 'יעדער ריכטיגער ענטפער צינדט א ליכט. אכט נאכאנאנד ברענגט 800 עקסטערע פונקטן, איינמאל פאר יעדן ראנד. נאך א טעות קען מען עס ווידער פארדינען.' };
+  costumeText.yi = { ...costumeText.he, greek: 'יווָנישע סאלדאטן', chashmonai: 'חשמונאים', hint: 'מען קען קלייבן פון ביידע זייטן. דריקט נאכאמאל צו זען ביידע.' };
+  resultText.yi = { ...resultText.he, correct: 'יא! צינדט אן!', wrong: 'אוי! מען הייבט אן פון פריש.', growing: 'נאך א ריכטיגער ענטפער, נאך א ליכט.', full: 'אלע אכט ליכט ברענען. ווייטער אזוי!',
+    restart: 'קיין ליכט. דער קומענדיגער ריכטיגער ענטפער הייבט אן א נייעם ראנד.', correctPlain: 'יא! ריכטיג!', streak: 'האלט ווייטער נאכאנאנד פאר באנוס פונקטן.', reset: 'דער ראנד איז אויס. דער קומענדיגער ריכטיגער ענטפער הייבט אן א נייעם.' };
   const characterCache = new Map();
   const storage = {
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* Memory session still works. */ } },
     remove(key) { try { localStorage.removeItem(key); } catch { /* Memory session still works. */ } }
   };
-  let language = storage.get(LANGUAGE_KEY) === 'en' ? 'en' : 'he';
+  let language = ['en', 'yi'].includes(storage.get(LANGUAGE_KEY)) ? storage.get(LANGUAGE_KEY) : 'he';
+  const LANGUAGE_ORDER = ['he', 'yi', 'en'], LANGUAGE_NAMES = { he: 'עברית', yi: 'יידיש', en: 'English' };
+  const nextLanguage = () => LANGUAGE_ORDER[(LANGUAGE_ORDER.indexOf(language) + 1) % LANGUAGE_ORDER.length];
   let saved = {};
   try { saved = JSON.parse(storage.get(SESSION_KEY) || '{}') || {}; } catch { /* Ignore corrupt local storage. */ }
   let token = typeof saved.token === 'string' ? saved.token : '';
@@ -52,7 +84,7 @@
   let renderedPicker = null;
   let resultPopCache = null;
   const t = key => ui[language][key] || key;
-  const number = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString(language === 'he' ? 'he-IL' : 'en-US') : '0';
+  const number = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString(language === 'en' ? 'en-US' : 'he-IL') : '0';
   const roundKey = value => value?.question ? `${value.gameId}:${value.question.id}:${value.questionIndex}` : '';
   const serverTime = () => Date.now() + clockOffset;
   const remaining = () => Math.max(0, Math.ceil((Number(state?.endsAt) - serverTime()) / 1000)) || 0;
@@ -68,7 +100,7 @@
   function animalDescription(id, lang = language) {
     const avatar = validAvatar(id);
     if (typeof window.PartyCharacters?.describe === 'function') return window.PartyCharacters.describe(avatar, lang);
-    return { id: avatar, code: avatar === null ? null : avatar + 1, species: avatar === null ? null : lang === 'he' ? 'חיה' : 'Animal', label: avatar === null ? animalText[lang].pending : `${lang === 'he' ? 'חיה' : 'Animal'} ${avatar + 1}` };
+    return { id: avatar, code: avatar === null ? null : avatar + 1, species: avatar === null ? null : lang === 'en' ? 'Animal' : 'חיה', label: avatar === null ? animalText[lang].pending : `${lang === 'en' ? 'Animal' : 'חיה'} ${avatar + 1}` };
   }
 
   function element(tag, className, text) {
@@ -79,15 +111,17 @@
   }
   function bilingual(english, hebrew, className = '') {
     const box = element('div', `bilingual ${className}`);
-    const parts = [['he', 'rtl', hebrew], ['en', 'ltr', english]].filter(([, , text]) => typeof text === 'string' && text.trim());
+    const parts = [[language === 'yi' ? 'yi' : 'he', 'rtl', hebrew], ['en', 'ltr', english]].filter(([, , text]) => typeof text === 'string' && text.trim());
     for (const [lang, direction, text] of parts.length ? parts : [['he', 'rtl', '—']]) {
       const span = element('span', '', text);
       span.lang = lang; span.dir = direction; box.append(span);
     }
     return box;
   }
+  // Quiz content: Yiddish players see the Yiddish text in the Hebrew-script line when the quiz has it.
+  function hebrewSide(hebrew, yiddish) { return (language === 'yi' && yiddish) || hebrew || yiddish || ''; }
   // Interface labels show only the chosen language; quiz content shows both.
-  function local(english, hebrew, className = '') { return language === 'he' ? bilingual('', hebrew || english, className) : bilingual(english || hebrew, '', className); }
+  function local(english, hebrew, className = '') { return language !== 'en' ? bilingual('', hebrew || english, className) : bilingual(english || hebrew, '', className); }
   function button(text, className, action) {
     const node = element('button', className, text); node.type = 'button';
     node.addEventListener('click', action); return node;
@@ -447,7 +481,7 @@
     const card = element('section', 'card waiting');
     const art = partyArt(finished);
     card.append(art, element('p', 'eyebrow', t(finished ? 'ready' : leaderboard ? 'scoresTitle' : 'preview')), element('h1', '', t(finished ? 'finished' : leaderboard ? 'scoresTitle' : 'waitingTitle')), element('p', 'intro', t(finished ? 'finishedIntro' : leaderboard ? 'next' : 'waitingIntro')));
-    if (state.quiz) card.append(bilingual(state.quiz.title, state.quiz.titleHe));
+    if (state.quiz) card.append(bilingual(state.quiz.title, hebrewSide(state.quiz.titleHe, state.quiz.titleYi)));
     if (!finished && !leaderboard) card.append(element('p', 'pill', `${number(state.playerCount)} ${t('people')}`));
     if (finished || leaderboard) card.append(leaderboardList()); root.append(card);
   }
@@ -496,7 +530,7 @@
       result.append(character(state.self, 'self-result', 'result-character'), copy); card.append(result);
       }
     }
-    card.append(bilingual(question.text, question.textHe, 'question-copy'));
+    card.append(bilingual(question.text, hebrewSide(question.textHe, question.textYi), 'question-copy'));
     const imagePath = safeImage(question);
     if (imagePath) {
       const frame = element('div', 'image-frame'); const image = element('img'); image.id = 'question-image'; image.src = imagePath; image.alt = t('image'); image.referrerPolicy = 'no-referrer'; frame.append(image); card.append(frame);
@@ -510,7 +544,7 @@
       if (revealed() && index === state.correctIndex) className += ' correct';
       else if (revealed() && index === ownAnswer) className += ' wrong';
       const choice = button('', className, () => answer(index)); choice.dataset.answer = String(index); choice.disabled = !canAnswer(); choice.setAttribute('aria-pressed', String(ownAnswer === index));
-      choice.append(element('span', 'answer-key', index + 1), bilingual(question.answers?.[index], question.answersHe?.[index]));
+      choice.append(element('span', 'answer-key', index + 1), bilingual(question.answers?.[index], hebrewSide(question.answersHe?.[index], question.answersYi?.[index])));
       if (revealed() && index === state.correctIndex) { const mark = element('span', 'answer-result', '✓'); mark.setAttribute('aria-label', t('correctAnswer')); choice.append(mark); }
       else if (ownAnswer === index) { const wrong = revealed() && ownAnswer !== state.correctIndex; const mark = element('span', 'answer-result', wrong ? '×' : '●'); mark.setAttribute('aria-label', `${t('yourAnswer')}${wrong ? ` · ${festivalText[language].incorrect}` : ''}`); choice.append(mark); }
       choices.append(choice);
@@ -535,12 +569,12 @@
     const pickerFocus = samePicker && active?.dataset && (active.dataset.animal !== undefined || active.dataset.costume !== undefined) ? active.id : '';
     renderedPicker = animalPending(state) ? { gameId: state.gameId, group: animalGroup } : null;
     renderKey = fingerprint; root.replaceChildren(); root.setAttribute('aria-busy', String(joining || Boolean(token && !state)));
-    document.documentElement.lang = language; document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr';
-    const quizName = state?.quiz?.[language === 'he' ? 'titleHe' : 'title'] || state?.quiz?.title || '';
-    document.title = window.KK_CLOUD ? `${quizName || (language === 'he' ? 'חידון פארטי' : 'Party Quiz')}` : language === 'he' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
-    languageButton.textContent = language === 'he' ? 'English' : 'עברית'; languageButton.lang = language === 'he' ? 'en' : 'he'; languageButton.dir = language === 'he' ? 'ltr' : 'rtl';
+    document.documentElement.lang = language; document.documentElement.dir = language === 'en' ? 'ltr' : 'rtl';
+    const quizName = (language === 'en' ? state?.quiz?.title : hebrewSide(state?.quiz?.titleHe, state?.quiz?.titleYi)) || state?.quiz?.title || '';
+    document.title = window.KK_CLOUD ? `${quizName || (language === 'en' ? 'Party Quiz' : 'חידון פארטי')}` : language !== 'en' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
+    { const next = nextLanguage(); languageButton.textContent = LANGUAGE_NAMES[next]; languageButton.lang = next; languageButton.dir = next === 'en' ? 'ltr' : 'rtl'; }
     if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && brandName.textContent !== 'Party Quiz') { brandName.innerHTML = '<span>Party</span> <span>Quiz</span>'; brandName.parentElement.setAttribute('aria-label', 'Party Quiz'); } }
-    document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'he' ? 'חידון פארטי' : 'Party Quiz') : t('footer');
+    document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'en' ? 'Party Quiz' : 'חידון פארטי') : t('footer');
     const message = notice(); if (message) root.append(message);
     if (!token) { joinScreen(); return; }
     if (!state) { root.append(element('p', 'loading', t('connecting'))); return; }
@@ -589,7 +623,7 @@
     if (hint) hint.textContent = t(state.phase !== 'question' ? 'next' : answerPending ? 'sending' : locked?.key === roundKey(state) ? locked.confirmed ? 'locked' : 'answerUncertain' : remaining() === 0 ? 'closed' : 'choose');
   }
   languageButton.addEventListener('click', () => {
-    language = language === 'en' ? 'he' : 'en'; storage.set(LANGUAGE_KEY, language); render(true);
+    language = nextLanguage(); storage.set(LANGUAGE_KEY, language); render(true);
   });
   window.addEventListener('online', () => poll());
   window.addEventListener('offline', () => { connected = false; errorKey = 'network'; render(); });

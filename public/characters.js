@@ -30,7 +30,7 @@
     return '#'+[0,1,2].map(i=>Math.round(c(base,i)*(1-a)+c(mix,i)*a).toString(16).padStart(2,'0')).join('');
   }
   function describe(id,language='en') {
-    const lang=language==='he'?'he':'en';
+    const lang=language==='en'?'en':'he';
     if(!validId(id))return {id:null,code:null,species:null,label:lang==='he'?'\u05d1\u05d7\u05d9\u05e8\u05ea \u05d7\u05d9\u05d4':'Choose your animal'};
     const name=speciesLabels[lang][id % SPECIES];
     if(THEME!=='hanukkah')return {id,code:id+1,species:name,costume:null,costumeLabel:'',label:name+' - '+(id+1)};
