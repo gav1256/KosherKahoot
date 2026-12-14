@@ -26,7 +26,6 @@ const DATA_DIR = path.resolve(root, process.env.DATA_DIR || 'host-data');
 
 export function makeEnv(dataDir = DATA_DIR) {
   const env = { ...process.env };
-  env.ADMIN_PASSWORD ??= '1212';
   env.PHONE_GAME ??= 'rosenthal';
   env.ASSETS = assets(path.join(root, 'public'));
   const ai = translationBinding(env);
@@ -117,7 +116,14 @@ export async function start({ port = PORT, host = HOST, dataDir = DATA_DIR } = {
   return { server, env, url: `http://${host === '0.0.0.0' ? 'localhost' : host}:${server.address().port}` };
 }
 
+const WEAK_PASSWORDS = new Set(['1212', '1234', '0000', 'password', 'admin']);
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const password = String(process.env.ADMIN_PASSWORD || '');
+  if (password.length < 10 || WEAK_PASSWORDS.has(password)) {
+    console.error('ADMIN_PASSWORD is missing or too easy to guess. Set a password of at least 10 characters in the settings file (e.g. /etc/kosherkahoot.env) and start again.');
+    process.exit(1);
+  }
   const { url, env } = await start();
   console.log(`KavPop! is running at ${url}  (data: ${DATA_DIR})`);
   console.log(`Translation: ${env.AI ? env.AI.kind : 'not set up'} · Phone: ${env.TELNYX_API_KEY ? 'set up' : 'not set up'} · Payments: ${env.PAYPAL_CLIENT_ID ? (env.PAYPAL_ENV === 'live' ? 'PayPal live' : 'PayPal sandbox') : 'not set up'}`);

@@ -22,9 +22,9 @@
     { "tag": "v2", "new_sqlite_classes": ["PhoneLine"] }
   ],
   // Keep variables set in the Cloudflare dashboard (e.g. PAYPAL_CLIENT_ID) on deploy.
+  // ADMIN_PASSWORD is a secret set in the dashboard (or `wrangler secret put`), never here.
   "keep_vars": true,
   "vars": {
-    "ADMIN_PASSWORD": "1212",
     "PHONE_GAME": "rosenthal"
   },
   "ai": { "binding": "AI" },
