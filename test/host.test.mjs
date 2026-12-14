@@ -40,13 +40,23 @@ test('online version runs on Node', async () => {
     assert.ok(phases.includes('question'), phases.join());
     assert.equal(phases.at(-1), 'reveal', phases.join());
 
-    const backup = await (await fetch(url + '/api/admin/backup', { headers: H })).json();
-    assert.equal(backup.format, 'partyquiz-site-backup');
-    assert.ok(backup.rooms.hosttest);
-    const file = path.join(dataDir, 'backup.json');
-    fs.writeFileSync(file, JSON.stringify(backup));
+    const text = await (await fetch(url + '/api/admin/backup', { headers: H })).text();
+    const records = text.trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(records[0].format, 'partyquiz-site-backup');
+    assert.equal(records[0].version, 2);
+    assert.ok(records.some(r => r.type === 'room' && r.slug === 'hosttest'));
+    assert.equal(records.at(-1).type, 'end');
+    const file = path.join(dataDir, 'backup.jsonl');
+    const restore = (f, dir) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'host/restore.mjs', f], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8', stdio: 'pipe' });
+    // A download that was cut short (no end line) is refused and changes nothing.
+    const cut = path.join(dataDir, 'cut.jsonl');
+    fs.writeFileSync(cut, text.trim().split('\n').slice(0, -1).join('\n') + '\n');
+    const untouched = fs.mkdtempSync(path.join(os.tmpdir(), 'kk-restore-'));
+    assert.throws(() => restore(cut, untouched), /cut short/);
+    assert.ok(!fs.existsSync(path.join(untouched, 'GameRoom')));
+    fs.writeFileSync(file, text);
     const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'kk-restore-'));
-    const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'host/restore.mjs', file], { env: { ...process.env, DATA_DIR: fresh }, encoding: 'utf8' });
+    const out = restore(file, fresh);
     assert.match(out, /Restored \d+ game/);
     assert.ok(fs.readdirSync(path.join(fresh, 'GameRoom')).includes('hosttest.sqlite'));
   } finally { server.close(); }

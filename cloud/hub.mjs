@@ -374,15 +374,47 @@ export class Hub extends DurableObject {
 
   // The whole site in one file (games, accounts, orders, sent questions, pictures and
   // every game's own data), to move it to another server: see host/restore.mjs.
-  async backup() {
-    const rows = table => [...this.sql.exec(`SELECT * FROM ${table}`)];
-    const images = rows('images').map(r => ({ ...r, data: Buffer.from(new Uint8Array(r.data)).toString('base64') }));
-    const rooms = {};
-    for (const game of this.games()) {
-      const response = await this.room(game.slug).fetch('https://room/internal/backup');
-      if (response.ok) rooms[game.slug] = (await response.json()).kv;
+  // One JSON record per line, streamed, so a big site never has to fit in memory.
+  // The last line is an "end" record: a file without it is cut short. If any game
+  // cannot be read, the download fails instead of quietly leaving that game out.
+  backupStream() {
+    const hub = this;
+    async function* records() {
+      yield { format: 'partyquiz-site-backup', version: 2, createdAt: Date.now() };
+      for (const [key, value] of hub.ctx.storage.kv.list()) yield { type: 'kv', key, value };
+      const counts = {};
+      for (const table of ['submissions', 'users', 'orders']) {
+        const ids = [...hub.sql.exec(`SELECT rowid AS r FROM ${table} ORDER BY rowid`)].map(x => x.r);
+        for (const r of ids) {
+          const row = [...hub.sql.exec(`SELECT * FROM ${table} WHERE rowid = ?`, r)][0];
+          if (row) { yield { type: 'row', table, row }; counts[table] = (counts[table] ?? 0) + 1; }
+        }
+      }
+      const parts = [...hub.sql.exec(`SELECT name, idx FROM images ORDER BY name, idx`)].map(x => [x.name, x.idx]);
+      for (const [name, idx] of parts) {
+        const row = [...hub.sql.exec(`SELECT * FROM images WHERE name = ? AND idx = ?`, name, idx)][0];
+        if (!row) continue;
+        yield { type: 'row', table: 'images', row: { ...row, data: Buffer.from(new Uint8Array(row.data)).toString('base64') } };
+        counts.images = (counts.images ?? 0) + 1;
+      }
+      const slugs = hub.games().map(g => g.slug);
+      for (const slug of slugs) {
+        const response = await hub.room(slug).fetch('https://room/internal/backup');
+        if (!response.ok) throw new Error(`Game ${slug} could not be read (${response.status}), so the backup was stopped.`);
+        yield { type: 'room', slug, kv: (await response.json()).kv };
+      }
+      yield { type: 'end', rows: counts, rooms: slugs };
     }
-    return { format: 'partyquiz-site-backup', version: 1, createdAt: Date.now(), hub: { kv: [...this.ctx.storage.kv.list()], tables: { submissions: rows('submissions'), users: rows('users'), orders: rows('orders'), images } }, rooms };
+    const it = records(), enc = new TextEncoder();
+    return new ReadableStream({
+      async pull(controller) {
+        try {
+          const { value, done } = await it.next();
+          if (done) controller.close(); else controller.enqueue(enc.encode(JSON.stringify(value) + '\n'));
+        } catch (error) { console.error('backup', error?.message || error); controller.error(error); }
+      },
+      cancel() { void it.return(); }
+    });
   }
 
   putImage(name, type, bytes) {
@@ -447,7 +479,7 @@ export class Hub extends DurableObject {
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'GET') { const user = this.user(m[1]); requireThat(user, 'Account not found.', 404); return json(200, { user }); }
       if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }
-      if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, await this.backup()); }
+      if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return new Response(this.backupStream(), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } }); }
       if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing() });
       if (path === '/pricing' && method === 'PUT') {
         requireThat(who.admin, 'Admin only.', 403);

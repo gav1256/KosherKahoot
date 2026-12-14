@@ -233,7 +233,7 @@ async function handle(request, env) {
     if (path === '/api/admin/backup' && method === 'GET') {
       const response = await hub(env, '/backup', who);
       if (!response.ok) return response;
-      return new Response(response.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="party-quiz-backup-${new Date().toISOString().slice(0, 10)}.json"` } });
+      return new Response(response.body, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Content-Disposition': `attachment; filename="party-quiz-backup-${new Date().toISOString().slice(0, 10)}.jsonl"` } });
     }
     if (path === '/api/admin/users' && method === 'GET') return hub(env, '/users', who);
     if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });

@@ -15,7 +15,8 @@ apt-get update -y
 apt-get install -y ca-certificates curl git sqlite3
 
 echo "== 2/6 Node.js 24"
-if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
+# The server needs Node 22.13 or newer (built-in SQLite without a flag).
+if ! command -v node >/dev/null || ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 13) ? 0 : 1)'; then
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get install -y nodejs
 fi

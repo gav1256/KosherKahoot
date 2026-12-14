@@ -88,12 +88,30 @@ export async function start({ port = PORT, host = HOST, dataDir = DATA_DIR } = {
       socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status] ?? 'Error'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       return;
     }
+    // Find which Durable Object accepted this socket, to deliver its messages.
+    const findOwner = () => Promise.all([...env.ROOM.instances.values(), ...env.HUB.instances.values(), ...env.PHONE.instances.values()])
+      .then(entries => entries.find(e => e.sockets.has(inner)));
+    // The game already counts this socket. If the phone drops before the handshake
+    // finishes, tell the game it left, or it would stay in the game forever.
+    let attached = false;
+    socket.once('close', () => {
+      if (attached) return;
+      attached = true;
+      findOwner().then(entry => {
+        inner.gone();
+        if (entry) Promise.resolve(entry.object.webSocketClose?.(inner, 1006, '', false)).catch(() => {});
+      }).catch(() => inner.gone());
+    });
     wss.handleUpgrade(req, socket, head, real => {
-      // Find which Durable Object accepted this socket, to deliver its messages.
-      const owner = [...env.ROOM.instances.values(), ...env.HUB.instances.values(), ...env.PHONE.instances.values()];
-      Promise.all(owner).then(entries => {
-        const entry = entries.find(e => e.sockets.has(inner));
-        if (!entry) { real.close(1011); return; }
+      if (attached) { real.terminate(); return; }
+      attached = true;
+      findOwner().then(entry => {
+        if (!entry) { inner.gone(); real.close(1011); return; }
+        if (real.readyState >= 2) { // it closed while we were looking
+          inner.gone();
+          Promise.resolve(entry.object.webSocketClose?.(inner, 1006, '', false)).catch(() => {});
+          return;
+        }
         inner.attach(real);
         let alive = true;
         real.on('pong', () => { alive = true; });

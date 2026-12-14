@@ -83,9 +83,9 @@ Open `https://quiz.<your domain>/`: the site is up, with an empty Rosenthal game
 
 1. On the old site, sign in with the site password, then open
    `https://kosherkahoot.nb-jobs.workers.dev/api/admin/backup`. It downloads
-   `party-quiz-backup-<date>.json`: every game, account, sent question, order and picture.
-2. In PowerShell: `scp -i $key $HOME\Downloads\party-quiz-backup-*.json ubuntu@<public IP>:~/`
-3. On the VM: `sudo bash /opt/kosherkahoot/deploy/oracle/restore.sh ~/party-quiz-backup-<date>.json --force`
+   `party-quiz-backup-<date>.jsonl`: every game, account, sent question, order and picture.
+2. In PowerShell: `scp -i $key $HOME\Downloads\party-quiz-backup-*.jsonl ubuntu@<public IP>:~/`
+3. On the VM: `sudo bash /opt/kosherkahoot/deploy/oracle/restore.sh ~/party-quiz-backup-<date>.jsonl --force`
    (`--force` replaces the empty game the new site made on its first visit).
 
 Sign-ins keep working, because the backup includes the site's cookie key.

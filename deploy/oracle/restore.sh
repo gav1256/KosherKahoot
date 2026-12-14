@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Loads a whole-site backup (from the old site's /api/admin/backup) into this server.
-#   sudo bash /opt/kosherkahoot/deploy/oracle/restore.sh ~/party-quiz-backup.json [--force]
+#   sudo bash /opt/kosherkahoot/deploy/oracle/restore.sh ~/party-quiz-backup.jsonl [--force]
 set -euo pipefail
 FILE="${1:?Give the backup file, e.g. ~/party-quiz-backup-2026-12-13.json}"
 APP=/opt/kosherkahoot
