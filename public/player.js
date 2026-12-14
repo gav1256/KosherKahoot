@@ -64,14 +64,34 @@
   costumeText.yi = { ...costumeText.he, greek: 'יווָנישע סאלדאטן', chashmonai: 'חשמונאים', hint: 'מען קען קלייבן פון ביידע זייטן. דריקט נאכאמאל צו זען ביידע.' };
   resultText.yi = { ...resultText.he, correct: 'יא! צינדט אן!', wrong: 'אוי! מען הייבט אן פון פריש.', growing: 'נאך א ריכטיגער ענטפער, נאך א ליכט.', full: 'אלע אכט ליכט ברענען. ווייטער אזוי!',
     restart: 'קיין ליכט. דער קומענדיגער ריכטיגער ענטפער הייבט אן א נייעם ראנד.', correctPlain: 'יא! ריכטיג!', streak: 'האלט ווייטער נאכאנאנד פאר באנוס פונקטן.', reset: 'דער ראנד איז אויס. דער קומענדיגער ריכטיגער ענטפער הייבט אן א נייעם.' };
+  // French (falls back to English for anything missing). Please have a native speaker review.
+  ui.fr = { ...ui.en,
+    full: 'Cette salle compte déjà 50 joueurs. Demandez à l’animateur quand commence la prochaine partie.',
+    footer: 'KavPop!', welcome: 'VOUS ÊTES INVITÉ', joinTitle: 'Bonne compagnie.\nSuper questions.', joinIntro: 'Choisissez un nom, entrez dans la salle et jouons.', name: 'Votre nom', namePlaceholder: 'Comment vous appeler ?', join: 'On joue →', joining: 'Entrée dans la salle…',
+    privacy: 'Votre nom apparaît sur l’écran du jeu. Déconnecté ? Revenez avec le même nom pour garder vos points.', nameRequired: 'Entrez un nom pour jouer (40 caractères max.).', connecting: 'On cherche votre place…', online: 'Vous êtes connecté', offline: 'Reconnexion… gardez cette page ouverte',
+    retry: 'Réessayer', score: 'POINTS', streak: 'SÉRIE', waitingTitle: 'Vous êtes dedans !', waitingIntro: 'Installez-vous. L’animateur lance bientôt la prochaine question.', people: 'joueurs dans la salle', question: 'QUESTION', seconds: 's', choose: 'Touchez une réponse.',
+    locked: 'Réponse verrouillée. Voyons le résultat !', sending: 'Verrouillage de votre réponse…', closed: 'Temps écoulé ! On attend la réponse.', noAnswer: 'Pas de réponse cette fois', correct: 'Bravo !', incorrect: 'La prochaine sera la bonne.',
+    resultPending: 'On attend la bonne réponse.', correctAnswer: 'Bonne réponse', yourAnswer: 'Votre réponse', next: 'Restez ici. La prochaine question arrive.', scoresTitle: 'Le classement', scoresIntro: 'Un peu de compétition amicale.', finished: 'C’est terminé !', finishedIntro: 'Merci d’avoir participé à la fête.',
+    empty: 'Les scores apparaîtront après la première manche.', image: 'Image de la question', session: 'Votre place est gardée sur ce navigateur. Rouvrez le lien pour vous reconnecter.', expired: 'Votre place a expiré ou une nouvelle partie a commencé. Entrez votre nom pour rejouer.',
+    forbidden: 'Demandez à l’animateur de vérifier le lien, puis réessayez.', noGame: 'La salle n’est pas encore prête. Demandez à l’animateur d’ouvrir une partie.', rate: 'Trop de demandes. Attendez un instant, puis réessayez.', network: 'Impossible de joindre le jeu. Vérifiez votre connexion ; on continue d’essayer.',
+    joinFailed: 'Impossible de rejoindre. Vérifiez votre nom, puis réessayez.', answerFailed: 'La réponse n’a pas pu être confirmée. Gardez cette page ouverte pendant la vérification.', answerClosed: 'Cette question est fermée ou a changé. On attend la mise à jour.', answerUncertain: 'Vérification de votre réponse… votre premier choix reste verrouillé.',
+    ready: 'Prêt quand vous l’êtes', rank: 'Rang', unavailable: 'Le jeu se met à jour. Restez ici.', preview: 'On attend l’animateur' };
+  characterLabels.fr = { ...characterLabels.en, self: 'Votre personnage', player: 'Personnage du joueur', fast: 'Rapide comme l’éclair !', happy: 'Bien joué !', sad: 'On repart à zéro. Vous allez y arriver !', wrong: 'Petit raté. Place à la suivante !' };
+  animalText.fr = { ...animalText.en, title: 'Choisissez votre animal', intro: 'Prenez un animal libre. Il sera à vous pour cette partie.', untilStart: 'Vous pouvez choisir jusqu’au début de la partie.', automatic: 'Si le temps s’écoule, on vous garde un animal libre automatiquement.', time: 'Temps pour choisir', assigning: 'On enregistre votre animal…', pending: 'Choix de l’animal', more: 'Voir plus d’animaux', available: 'libres', choose: 'Choisir', taken: 'Cet animal vient d’être pris, ou le temps est écoulé. Choisissez-en un autre s’il reste du temps.', checking: 'Vérification de votre choix… gardez cette page ouverte.', retry: 'Votre animal n’est pas encore enregistré. Choisissez un animal libre pour réessayer.', empty: 'Mise à jour des animaux libres…', questionTime: 'Temps restant', podium: 'Une place sur le podium. Bravo !', thanks: 'Merci d’avoir participé à la fête !' };
+  festivalText.fr = { ...festivalText.en, inRow: 'd’affilée', candles: 'bougies allumées', title: 'Huit réponses lumineuses !', bonus: 'Bonus Menorah +800', explain: 'Chaque bonne réponse allume une bougie. Huit d’affilée rapportent 800 points de plus, une fois par série. Après une erreur, une nouvelle série de huit peut le regagner.', incorrect: 'Mauvaise réponse' };
+  costumeText.fr = { ...costumeText.en, greek: 'Soldats grecs', chashmonai: 'Hasmonéens', hint: 'Choisissez un camp. Touchez-le encore pour voir les deux.' };
+  resultText.fr = { ...resultText.en, correct: 'Oui ! On allume !', wrong: 'Oups ! On repart à zéro.', growing: 'Encore une bonne réponse, encore une bougie.', full: 'Les huit bougies brillent. Continuez !', restart: 'Plus de bougies. Votre prochaine bonne réponse lance une nouvelle série.', correctPlain: 'Oui ! Bonne réponse !', streak: 'Continuez la série pour des points bonus.', reset: 'Série remise à zéro. Votre prochaine bonne réponse en lance une nouvelle.' };
   const characterCache = new Map();
   const storage = {
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* Memory session still works. */ } },
     remove(key) { try { localStorage.removeItem(key); } catch { /* Memory session still works. */ } }
   };
-  let language = ['en', 'yi'].includes(storage.get(LANGUAGE_KEY)) ? storage.get(LANGUAGE_KEY) : 'he';
-  const LANGUAGE_ORDER = ['he', 'yi', 'en'], LANGUAGE_NAMES = { he: 'עברית', yi: 'יידיש', en: 'English' };
+  let language = ['en', 'yi', 'fr'].includes(storage.get(LANGUAGE_KEY)) ? storage.get(LANGUAGE_KEY) : 'he';
+  const LANGUAGE_ORDER = ['he', 'yi', 'en', 'fr'], LANGUAGE_NAMES = { he: 'עברית', yi: 'יידיש', en: 'English', fr: 'Français' };
+  // English and French are the left-to-right, Latin-script languages.
+  const latin = () => language === 'en' || language === 'fr';
+  const latinKey = () => language === 'fr' ? 'fr' : 'en', hebrewKey = () => language === 'yi' ? 'yi' : 'he';
   const nextLanguage = () => LANGUAGE_ORDER[(LANGUAGE_ORDER.indexOf(language) + 1) % LANGUAGE_ORDER.length];
   let saved = {};
   try { saved = JSON.parse(storage.get(SESSION_KEY) || '{}') || {}; } catch { /* Ignore corrupt local storage. */ }
@@ -84,7 +104,7 @@
   let renderedPicker = null;
   let resultPopCache = null;
   const t = key => ui[language][key] || key;
-  const number = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString(language === 'en' ? 'en-US' : 'he-IL') : '0';
+  const number = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString(language === 'en' ? 'en-US' : language === 'fr' ? 'fr-FR' : 'he-IL') : '0';
   const roundKey = value => value?.question ? `${value.gameId}:${value.question.id}:${value.questionIndex}` : '';
   const serverTime = () => Date.now() + clockOffset;
   const remaining = () => Math.max(0, Math.ceil((Number(state?.endsAt) - serverTime()) / 1000)) || 0;
@@ -100,7 +120,7 @@
   function animalDescription(id, lang = language) {
     const avatar = validAvatar(id);
     if (typeof window.PartyCharacters?.describe === 'function') return window.PartyCharacters.describe(avatar, lang);
-    return { id: avatar, code: avatar === null ? null : avatar + 1, species: avatar === null ? null : lang === 'en' ? 'Animal' : 'חיה', label: avatar === null ? animalText[lang].pending : `${lang === 'en' ? 'Animal' : 'חיה'} ${avatar + 1}` };
+    return { id: avatar, code: avatar === null ? null : avatar + 1, species: avatar === null ? null : lang === 'en' || lang === 'fr' ? 'Animal' : 'חיה', label: avatar === null ? animalText[lang].pending : `${lang === 'en' || lang === 'fr' ? 'Animal' : 'חיה'} ${avatar + 1}` };
   }
 
   function element(tag, className, text) {
@@ -111,7 +131,7 @@
   }
   function bilingual(english, hebrew, className = '') {
     const box = element('div', `bilingual ${className}`);
-    const parts = [[language === 'yi' ? 'yi' : 'he', 'rtl', hebrew], ['en', 'ltr', english]].filter(([, , text]) => typeof text === 'string' && text.trim());
+    const parts = [[language === 'yi' ? 'yi' : 'he', 'rtl', hebrew], [language === 'fr' ? 'fr' : 'en', 'ltr', english]].filter(([, , text]) => typeof text === 'string' && text.trim());
     for (const [lang, direction, text] of parts.length ? parts : [['he', 'rtl', '—']]) {
       const span = element('span', '', text);
       span.lang = lang; span.dir = direction; box.append(span);
@@ -120,8 +140,10 @@
   }
   // Quiz content: Yiddish players see the Yiddish text in the Hebrew-script line when the quiz has it.
   function hebrewSide(hebrew, yiddish) { return (language === 'yi' && yiddish) || hebrew || yiddish || ''; }
+  // French players see the French text in the Latin-script line when the quiz has it.
+  function latinSide(english, french) { return (language === 'fr' && french) || english || french || ''; }
   // Interface labels show only the chosen language; quiz content shows both.
-  function local(english, hebrew, className = '') { return language !== 'en' ? bilingual('', hebrew || english, className) : bilingual(english || hebrew, '', className); }
+  function local(english, hebrew, className = '') { return !latin() ? bilingual('', hebrew || english, className) : bilingual(english || hebrew, '', className); }
   function button(text, className, action) {
     const node = element('button', className, text); node.type = 'button';
     node.addEventListener('click', action); return node;
@@ -131,7 +153,7 @@
     const node = element('div', 'notice'); node.setAttribute('role', 'alert');
     node.append(element('p', '', t(errorKey)));
     // Untrusted server text is always a text node, and never contains auth data from this client.
-    if (serverDetail && language === 'en') node.append(element('p', '', serverDetail));
+    if (serverDetail && latin()) node.append(element('p', '', serverDetail));
     if (token) node.append(button(t('retry'), '', () => poll()));
     return node;
   }
@@ -308,7 +330,7 @@
     const banner = festivalCache.node; banner.className = `festival-banner${state.phase === 'reveal' ? ' result-bonus' : ''}`; banner.setAttribute('role', state.phase === 'reveal' ? 'group' : 'status');
     banner.style.setProperty('--character-delay', `${-Math.min(20, (Date.now() - festivalCache.startedAt) / 1000)}s`);
     if (festivalCache.language !== language || festivalCache.phase !== state.phase) {
-      banner.replaceChildren(local(festivalText.en.title, festivalText.he.title, 'festival-title'), local(festivalText.en.bonus, festivalText.he.bonus, 'festival-bonus'));
+      banner.replaceChildren(local(festivalText[latinKey()].title, festivalText[hebrewKey()].title, 'festival-title'), local(festivalText[latinKey()].bonus, festivalText[hebrewKey()].bonus, 'festival-bonus'));
       if (state.phase !== 'reveal') banner.append(menorahIndicator(8, 'festival-menorah', 'festival-menorah'));
       if (state.phase === 'reveal') banner.append(festivalScene());
       festivalCache.language = language;
@@ -334,7 +356,7 @@
     const bonus = earnedFestivalBonus(state.self) ? festivalBanner() : null;
     if (cached.language !== language) {
       const title = correct ? (animalsTheme() ? 'correctPlain' : 'correct') : 'wrong';
-      pop.replaceChildren(local(resultText.en[title], resultText.he[title], 'result-pop-title'));
+      pop.replaceChildren(local(resultText[latinKey()][title], resultText[hebrewKey()][title], 'result-pop-title'));
       if (bonus) pop.append(bonus);
       else {
         const visual = element('div', 'result-pop-visual'); visual.dir = 'ltr';
@@ -420,7 +442,7 @@
   }
   function animalPicker() {
     const card = element('section', 'card animal-picker');
-    card.append(local(animalText.en.title, animalText.he.title, 'animal-picker-title'), element('p', 'intro', a('intro')));
+    card.append(local(animalText[latinKey()].title, animalText[hebrewKey()].title, 'animal-picker-title'), element('p', 'intro', a('intro')));
     if (choiceUntilStart()) card.append(element('p', 'animal-help', a('untilStart')));
     else {
       const timer = element('div', 'animal-timer');
@@ -441,7 +463,7 @@
     for (const group of teams ? ['greek', 'chashmonai'] : []) {
       const filter = button('', `costume-filter ${animalGroup === group ? 'active' : ''}`, () => { animalGroup = animalGroup === group ? null : group; animalLimit = 12; render(true); });
       filter.id = `animal-group-${group}`; filter.dataset.costume = group; filter.setAttribute('aria-pressed', String(animalGroup === group));
-      filter.append(local(costumeText.en[group], costumeText.he[group]), element('strong', 'costume-count', number(groups[group].length))); filters.append(filter);
+      filter.append(local(costumeText[latinKey()][group], costumeText[hebrewKey()][group]), element('strong', 'costume-count', number(groups[group].length))); filters.append(filter);
     }
     if (teams) card.append(filters, element('p', 'costume-hint', costumeText[language].hint));
     let shown = animalGroup ? groups[animalGroup].slice(0, animalLimit) : groups.greek.slice(0, Math.min(6, animalLimit / 2)).concat(groups.chashmonai.slice(0, Math.min(6, animalLimit / 2)));
@@ -450,14 +472,14 @@
     let previousGroup = '';
     shown.forEach(id => {
       const group = animalDescription(id).costume;
-      if (group && group !== previousGroup) { grid.append(local(costumeText.en[group], costumeText.he[group], 'animal-group-title')); previousGroup = group; }
+      if (group && group !== previousGroup) { grid.append(local(costumeText[latinKey()][group], costumeText[hebrewKey()][group], 'animal-group-title')); previousGroup = group; }
       const gameId = state.gameId;
       const tile = button('', 'animal-option', () => claimAnimal(id, gameId)); tile.id = `animal-${id}`; tile.dataset.animal = String(id); tile.disabled = !canClaimAnimal(id);
       tile.setAttribute('aria-label', `${a('choose')} ${animalDescription(id).label}`);
       const preview = element('span', 'animal-preview'); preview.setAttribute('aria-hidden', 'true');
       if (typeof window.PartyCharacters?.html === 'function') preview.innerHTML = window.PartyCharacters.html(id, 'idle', 0);
       else preview.textContent = '?';
-      const english = animalDescription(id, 'en'), hebrew = animalDescription(id, 'he');
+      const english = animalDescription(id, language === 'fr' ? 'fr' : 'en'), hebrew = animalDescription(id, 'he');
       tile.append(preview, element('strong', 'animal-code', id + 1), bilingual(english.species, hebrew.species, 'animal-species'));
       if (english.costumeLabel && hebrew.costumeLabel) tile.append(local(english.costumeLabel, hebrew.costumeLabel, 'animal-costume'));
       grid.append(tile);
@@ -482,7 +504,7 @@
     const card = element('section', 'card waiting');
     const art = partyArt(finished);
     card.append(art, element('p', 'eyebrow', t(finished ? 'ready' : leaderboard ? 'scoresTitle' : 'preview')), element('h1', '', t(finished ? 'finished' : leaderboard ? 'scoresTitle' : 'waitingTitle')), element('p', 'intro', t(finished ? 'finishedIntro' : leaderboard ? 'next' : 'waitingIntro')));
-    if (state.quiz) card.append(bilingual(state.quiz.title, hebrewSide(state.quiz.titleHe, state.quiz.titleYi)));
+    if (state.quiz) card.append(bilingual(latinSide(state.quiz.title, state.quiz.titleFr), hebrewSide(state.quiz.titleHe, state.quiz.titleYi)));
     if (!finished && !leaderboard) card.append(element('p', 'pill', `${number(state.playerCount)} ${t('people')}`));
     if (finished || leaderboard) card.append(leaderboardList()); root.append(card);
   }
@@ -531,7 +553,7 @@
       result.append(character(state.self, 'self-result', 'result-character'), copy); card.append(result);
       }
     }
-    card.append(bilingual(question.text, hebrewSide(question.textHe, question.textYi), 'question-copy'));
+    card.append(bilingual(latinSide(question.text, question.textFr), hebrewSide(question.textHe, question.textYi), 'question-copy'));
     const imagePath = safeImage(question);
     if (imagePath) {
       const frame = element('div', 'image-frame'); const image = element('img'); image.id = 'question-image'; image.src = imagePath; image.alt = t('image'); image.referrerPolicy = 'no-referrer'; frame.append(image); card.append(frame);
@@ -545,7 +567,7 @@
       if (revealed() && index === state.correctIndex) className += ' correct';
       else if (revealed() && index === ownAnswer) className += ' wrong';
       const choice = button('', className, () => answer(index)); choice.dataset.answer = String(index); choice.disabled = !canAnswer(); choice.setAttribute('aria-pressed', String(ownAnswer === index));
-      choice.append(element('span', 'answer-key', index + 1), bilingual(question.answers?.[index], hebrewSide(question.answersHe?.[index], question.answersYi?.[index])));
+      choice.append(element('span', 'answer-key', index + 1), bilingual(latinSide(question.answers?.[index], question.answersFr?.[index]), hebrewSide(question.answersHe?.[index], question.answersYi?.[index])));
       if (revealed() && index === state.correctIndex) { const mark = element('span', 'answer-result', '✓'); mark.setAttribute('aria-label', t('correctAnswer')); choice.append(mark); }
       else if (ownAnswer === index) { const wrong = revealed() && ownAnswer !== state.correctIndex; const mark = element('span', 'answer-result', wrong ? '×' : '●'); mark.setAttribute('aria-label', `${t('yourAnswer')}${wrong ? ` · ${festivalText[language].incorrect}` : ''}`); choice.append(mark); }
       choices.append(choice);
@@ -570,12 +592,12 @@
     const pickerFocus = samePicker && active?.dataset && (active.dataset.animal !== undefined || active.dataset.costume !== undefined) ? active.id : '';
     renderedPicker = animalPending(state) ? { gameId: state.gameId, group: animalGroup } : null;
     renderKey = fingerprint; root.replaceChildren(); root.setAttribute('aria-busy', String(joining || Boolean(token && !state)));
-    document.documentElement.lang = language; document.documentElement.dir = language === 'en' ? 'ltr' : 'rtl';
-    const quizName = (language === 'en' ? state?.quiz?.title : hebrewSide(state?.quiz?.titleHe, state?.quiz?.titleYi)) || state?.quiz?.title || '';
-    document.title = window.KK_CLOUD ? `${quizName || (language === 'en' ? 'KavPop!' : 'קו פופ!')}` : language !== 'en' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
-    { const next = nextLanguage(); languageButton.textContent = LANGUAGE_NAMES[next]; languageButton.lang = next; languageButton.dir = next === 'en' ? 'ltr' : 'rtl'; }
+    document.documentElement.lang = language; document.documentElement.dir = latin() ? 'ltr' : 'rtl';
+    const quizName = (latin() ? latinSide(state?.quiz?.title, state?.quiz?.titleFr) : hebrewSide(state?.quiz?.titleHe, state?.quiz?.titleYi)) || state?.quiz?.title || '';
+    document.title = window.KK_CLOUD ? `${quizName || (latin() ? 'KavPop!' : 'קו פופ!')}` : !latin() ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
+    { const next = nextLanguage(); languageButton.textContent = LANGUAGE_NAMES[next]; languageButton.lang = next; languageButton.dir = next === 'en' || next === 'fr' ? 'ltr' : 'rtl'; }
     if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && !brandName.querySelector('.kp-logo')) { brandName.innerHTML = '<span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span>'; brandName.parentElement.setAttribute('aria-label', 'KavPop!'); } }
-    document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'en' ? 'KavPop!' : 'קו פופ!') : t('footer');
+    document.getElementById('footer').textContent = window.KK_CLOUD ? (latin() ? 'KavPop!' : 'קו פופ!') : t('footer');
     const message = notice(); if (message) root.append(message);
     if (!token) { joinScreen(); return; }
     if (!state) { root.append(element('p', 'loading', t('connecting'))); return; }

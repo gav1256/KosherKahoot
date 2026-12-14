@@ -2,24 +2,37 @@
 // Small helpers shared by the online pages.
 window.Site = (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // Yiddish: chosen with the top-bar switch (shared with the player page). The
-  // Hebrew line is swapped for Yiddish where a translation exists; English stays.
+  // Language switch in the top bar (shared with the player page): Hebrew, Yiddish, French.
+  // Yiddish replaces the Hebrew line and French the English line where a translation
+  // exists; the other line stays.
   const LANG_KEY = 'partyline.player.language';
-  let yiddish = false; try { yiddish = localStorage.getItem(LANG_KEY) === 'yi'; } catch { /* optional */ }
+  let chosen = 'he'; try { chosen = localStorage.getItem(LANG_KEY) || 'he'; } catch { /* optional */ }
+  const yiddish = chosen === 'yi', french = chosen === 'fr';
   const YI = {
     'הצטרפות למשחק': 'אריינגיין אין א שפיל', 'הקוד שעל המסך': 'דער קאד אויפן סקרין', 'לא מצאנו משחק עם הקוד הזה': 'מיר האבן נישט געפונען קיין שפיל מיט דעם קאד',
     'כניסה למשחק': 'גייט אריין', 'להנחות משחק': 'פירן א שפיל', 'המשחקים שלי': 'מיינע שפילן', 'פתיחת חשבון': 'עפנט א חשבון',
     'משחק כאורח, בלי הרשמה': 'שפילט אלס גאסט, אן רעגיסטרירן', 'המשחק שלי כאורח': 'מיין גאסט־שפיל', 'מחירים': 'פרייזן', 'יציאה': 'ארויסגיין', 'כניסה': 'אריינגיין',
     'משחק אורח נמחק אחרי יום. שמרו את השאלות כקובץ zip ופתחו אותו בפעם הבאה.': 'א גאסט־שפיל ווערט אויסגעמעקט נאך א טאג. היט אפ די פראגעס אלס zip און עפנט עס די קומענדיגע מאל.',
   };
+  // French, keyed by the English text. Please have a native speaker review.
+  const FR = {
+    'Join a game': 'Rejoindre une partie', 'The code on the screen': 'Le code à l’écran', 'No game has this code': 'Aucune partie avec ce code',
+    'Join': 'Entrer', 'Host a game': 'Animer une partie', 'My games': 'Mes parties', 'Create an account': 'Créer un compte',
+    'Play as a guest, no sign-up': 'Jouer en invité, sans inscription', 'My guest game': 'Ma partie invité', 'Prices': 'Tarifs', 'Sign out': 'Déconnexion', 'Sign in': 'Connexion', 'My game': 'Ma partie',
+    'A guest game is deleted after a day. Save your questions as a zip file and open it next time.': 'Une partie invité est supprimée après un jour. Enregistrez vos questions en fichier zip et rouvrez-le la prochaine fois.',
+  };
   const heOrYi = he => (yiddish && YI[he]) || he;
+  const enOrFr = en => (french && FR[en]) || en;
+  const enLang = en => french && FR[en] ? 'fr' : 'en';
   // Hebrew first and bigger, English underneath.
-  const bi = (he, en, tag = 'span') => `<${tag} class="bi">${he ? `<span class="he" lang="${yiddish && YI[he] ? 'yi' : 'he'}">${esc(heOrYi(he))}</span>` : ''}${en ? `<span class="en" lang="en">${esc(en)}</span>` : ''}</${tag}>`;
+  const bi = (he, en, tag = 'span') => `<${tag} class="bi">${he ? `<span class="he" lang="${yiddish && YI[he] ? 'yi' : 'he'}">${esc(heOrYi(he))}</span>` : ''}${en ? `<span class="en" lang="${enLang(en)}">${esc(enOrFr(en))}</span>` : ''}</${tag}>`;
+  const NEXT_LANG = { he: 'yi', yi: 'fr', fr: 'he', en: 'fr' }, LANG_NAMES = { he: 'עברית', yi: 'יידיש', fr: 'Français' };
   function languageSwitch() {
-    return `<button type="button" class="lang-switch" id="lang-switch" lang="${yiddish ? 'he' : 'yi'}">${yiddish ? 'עברית' : 'יידיש'}</button>`;
+    const next = NEXT_LANG[chosen] || 'yi';
+    return `<button type="button" class="lang-switch" id="lang-switch" lang="${next}" dir="${next === 'fr' ? 'ltr' : 'rtl'}">${LANG_NAMES[next]}</button>`;
   }
   document.addEventListener('click', event => {
-    if (event.target.closest?.('#lang-switch')) { try { localStorage.setItem(LANG_KEY, yiddish ? 'he' : 'yi'); } catch { /* optional */ } location.reload(); }
+    if (event.target.closest?.('#lang-switch')) { try { localStorage.setItem(LANG_KEY, NEXT_LANG[chosen] || 'yi'); } catch { /* optional */ } location.reload(); }
   });
   async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
     const response = await fetch(path, { method, cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -40,9 +53,9 @@ window.Site = (() => {
   async function account() {
     const box = document.getElementById('acct'); if (!box) return;
     const m = await me();
-    const link = (href, he, en) => `<a href="${esc(href)}"><span lang="he">${esc(heOrYi(he))}</span><span class="en" lang="en">${esc(en)}</span></a>`;
+    const link = (href, he, en) => `<a href="${esc(href)}"><span lang="he">${esc(heOrYi(he))}</span><span class="en" lang="${enLang(en)}">${esc(enOrFr(en))}</span></a>`;
     box.innerHTML = m.user || m.admin
-      ? `${link('/games', 'המשחקים שלי', 'My games')}<button type="button" id="signout"><span lang="he">${heOrYi('יציאה')}</span><span class="en" lang="en">Sign out</span></button>`
+      ? `${link('/games', 'המשחקים שלי', 'My games')}<button type="button" id="signout"><span lang="he">${heOrYi('יציאה')}</span><span class="en" lang="${enLang('Sign out')}">${esc(enOrFr('Sign out'))}</span></button>`
       : `${m.guest ? link('/games', 'המשחק שלי', 'My game') : ''}${link('/login', 'כניסה', 'Sign in')}`;
     document.getElementById('signout')?.addEventListener('click', async () => { await api('/api/logout', {}); location.href = '/'; });
   }
@@ -56,5 +69,5 @@ window.Site = (() => {
     const next = Math.min(Number(range.max), Math.max(Number(range.min), Number(range.value) + Number(button.dataset.step)));
     range.value = next; range.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  return { esc, bi, api, top, logo, navLink, me, money, BRAND, heOrYi, yiddish };
+  return { esc, bi, api, top, logo, navLink, me, money, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
 })();

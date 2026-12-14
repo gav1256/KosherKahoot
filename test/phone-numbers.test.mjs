@@ -21,3 +21,11 @@ test('Yiddish is an optional third language; a Yiddish-only question is allowed'
   assert.equal('textYi' in quiz.questions[1], false);
   assert.throws(() => validateQuiz({ title: 'T', questions: [{ text: 'Q', answers: ['A', 'B'], answersYi: ['א'], correctIndex: 0 }] }), /Yiddish answers must match/);
 });
+
+test('French is an optional quiz language', () => {
+  const quiz = validateQuiz({ titleFr: 'Un quiz', questions: [{ textFr: 'Quoi ?', answers: ['', ''], answersFr: ['Oui', 'Non'], correctIndex: 0 }, { text: 'Q', answers: ['A'], correctIndex: 0 }] });
+  assert.equal(quiz.titleFr, 'Un quiz');
+  assert.deepEqual(quiz.questions[0].answersFr, ['Oui', 'Non']);
+  assert.equal('textFr' in quiz.questions[1], false);
+  assert.throws(() => validateQuiz({ title: 'T', questions: [{ text: 'Q', answers: ['A', 'B'], answersFr: ['a'], correctIndex: 0 }] }), /French answers must match/);
+});

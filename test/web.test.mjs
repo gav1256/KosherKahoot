@@ -46,7 +46,7 @@ test('Web tokens are hashed durably; public state hides quiz futures, other answ
   const result = await f.request('/api/web/state', { token: a.token }); assert.equal(result.status, 200);
   assert.equal(result.value.self.id, a.playerId); assert.equal(result.value.self.answer, null); assert.equal(result.value.answeredCount, 1);
   assert.equal(result.value.correctIndex, undefined); assert.equal(result.value.answerCounts, undefined); assert.equal(result.value.question.correctIndex, undefined);
-  assert.deepEqual(Object.keys(result.value.quiz).sort(), ['title', 'titleHe', 'titleYi']);
+  assert.deepEqual(Object.keys(result.value.quiz).sort(), ['title', 'titleFr', 'titleHe', 'titleYi']);
   assert.deepEqual(Object.keys(result.value.leaderboard[0]).sort(), ['avatar', 'festivalBonus', 'name', 'reaction', 'score', 'streak']);
   for (const privateValue of [b.playerId, a.token, b.token, g.quiz.questions[1].text, 'phoneNumber', 'connectionId', 'submissions', 'webSessions']) assert.ok(!result.text.includes(privateValue));
   const exported = await f.request('/api/export', { local: true }), expectedHash = createHash('sha256').update(a.token).digest('hex');

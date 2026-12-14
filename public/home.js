@@ -1,10 +1,10 @@
 'use strict';
 // Home: join a game with its code, play as a guest, or sign in.
 (async () => {
-  const { esc, bi, api, top, logo, me, heOrYi } = window.Site;
+  const { esc, bi, api, top, logo, me, heOrYi, enOrFr, enLang } = window.Site;
   const page = document.getElementById('page');
   const params = new URLSearchParams(location.search);
-  const btn = (attrs, he, en, cls = '') => `<${attrs.startsWith('href') ? 'a' : 'button'} class="btn ${cls}" ${attrs}><span lang="he">${esc(heOrYi(he))}</span><span class="en" lang="en">${esc(en)}</span></${attrs.startsWith('href') ? 'a' : 'button'}>`;
+  const btn = (attrs, he, en, cls = '') => `<${attrs.startsWith('href') ? 'a' : 'button'} class="btn ${cls}" ${attrs}><span lang="he">${esc(heOrYi(he))}</span><span class="en" lang="${enLang(en)}">${esc(enOrFr(en))}</span></${attrs.startsWith('href') ? 'a' : 'button'}>`;
   const m = await me();
   const signedIn = Boolean(m.user || m.admin);
   page.innerHTML = `${top()}<main class="home">

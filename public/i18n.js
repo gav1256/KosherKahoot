@@ -86,6 +86,7 @@
     '{answered} / {total} answered':'{answered} מתוך {total} ענו',
     '{questions} questions - {players} on the line':'{questions} שאלות - {players} משתתפים מחוברים',
     'Call':'חייגו', 'Open the lobby':'פתיחת חדר ההמתנה', 'Let us play':'מתחילים לשחק',
+    'French':'צרפתית', 'Quiz title - French (optional)':'שם החידון - צרפתית (לא חובה)', 'Question - French (optional)':'השאלה - צרפתית (לא חובה)', 'Answer {number} - French (optional)':'תשובה {number} - צרפתית (לא חובה)',
     'Yiddish':'יידיש', 'Quiz title - Yiddish (optional)':'שם החידון - יידיש (לא חובה)', 'Question - Yiddish (optional)':'השאלה - יידיש (לא חובה)', 'Answer {number} - Yiddish (optional)':'תשובה {number} - יידיש (לא חובה)',
     'Israel':'ישראל', 'USA':'ארה״ב',
     'Show results':'הצגת התוצאות', 'Automatic mode':'מצב אוטומטי', 'Run automatically':'מעבר אוטומטי בין המסכים', 'Seconds on results':'שניות במסך התוצאות', 'Seconds on leaderboard':'שניות במסך המובילים', 'Save':'שמירה',

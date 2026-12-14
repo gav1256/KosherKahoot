@@ -6,7 +6,9 @@
   // ids 0-24 wear Greek soldier costumes, 25-49 Maccabee costumes; every creature appears once.
   const species = ['bear','rabbit','cat','fox','penguin','sheep','elephant','zebra','giraffe','lion','rhino','owl','squirrel','hedgehog','raccoon','wolf','horse','cow','llama','goat','camel','kangaroo','mouse','seal','otter','hippo','crocodile','tiger','panda','koala','frog','turtle','monkey','deer','parrot','toucan','flamingo','chicken','duck','eagle','peacock','swan','bee','ladybug','butterfly','ant','dragonfly','beetle','snail','hamster'];
   const coats = ['#c99467','#f1dfc8','#e8b36b','#e89761','#526d91','#eee5d7','#a2b5d1','#faf5ec','#f2bb65','#edb369','#afbba9','#ba916d','#c9773f','#b8936d','#9a9aa6','#8e98a8','#a8714a','#f4efe8','#efe2c8','#e6dccb','#d8ad73','#c58b5c','#b9b4c4','#9fb2c4','#8a6149','#b69abf','#75ae79','#f0a352','#f7eee2','#a8a9bc','#94bc7d','#8bab70','#a87759','#c69a73','#72b89c','#566781','#f398ad','#fbf4e6','#f5d96b','#7a5a42','#3f7fb8','#fbfbff','#f2c43c','#e0483f','#b58fe0','#6b4a3a','#63b9c9','#4d8f6a','#d9c39a','#e7b27c'];
-  const costumes = {en:['Greek soldier','Chashmonaim'],he:['חייל יווני','חשמונאים']};
+  const costumes = {en:['Greek soldier','Chashmonaim'],fr:['Soldat grec','Hasmonéens'],he:['חייל יווני','חשמונאים']};
+  // French animal names, in species order (please have a native speaker review).
+  const FRENCH = ["Ours", "Lapin", "Chat", "Renard", "Manchot", "Mouton", "Éléphant", "Zèbre", "Girafe", "Lion", "Rhinocéros", "Hibou", "Écureuil", "Hérisson", "Raton laveur", "Loup", "Cheval", "Vache", "Lama", "Chèvre", "Chameau", "Kangourou", "Souris", "Phoque", "Loutre", "Hippopotame", "Crocodile", "Tigre", "Panda", "Koala", "Grenouille", "Tortue", "Singe", "Cerf", "Perroquet", "Toucan", "Flamant rose", "Poule", "Canard", "Aigle", "Paon", "Cygne", "Abeille", "Coccinelle", "Papillon", "Fourmi", "Libellule", "Scarabée", "Escargot", "Hamster", "Panda roux", "Chien", "Caniche", "Teckel", "Dalmatien", "Husky", "Bouledogue", "Corgi", "Dingo", "Léopard", "Guépard", "Jaguar", "Lynx", "Panthère noire", "Panthère des neiges", "Caracal", "Serval", "Ours polaire", "Grizzli", "Paresseux", "Fourmilier", "Tatou", "Castor", "Tamia", "Taupe", "Chauve-souris", "Blaireau", "Mouffette", "Furet", "Suricate", "Hyène", "Chacal", "Renard polaire", "Fennec", "Gorille", "Orang-outan", "Chimpanzé", "Lémurien", "Babouin", "Mandrill", "Cochon d’Inde", "Chinchilla", "Porc-épic", "Capybara", "Rat", "Gerbille", "Âne", "Poney", "Bœuf", "Bison", "Buffle d’eau", "Yack", "Élan", "Renne", "Antilope", "Gazelle", "Bouquetin", "Oryx", "Okapi", "Alpaga", "Tapir", "Mammouth", "Daman des rochers", "Wombat", "Wallaby", "Diable de Tasmanie", "Quokka", "Pangolin", "Oryctérope", "Écureuil volant", "Morse", "Otarie", "Dauphin", "Baleine", "Orque", "Narval", "Lamantin", "Béluga", "Ornithorynque", "Pigeon", "Moineau", "Rouge-gorge", "Colibri", "Corbeau", "Pie", "Pic-vert", "Martin-pêcheur", "Huppe", "Cigogne", "Héron", "Pélican", "Mouette", "Macareux", "Autruche", "Émeu", "Kiwi", "Dinde", "Oie", "Caille", "Cacatoès", "Ara", "Inséparable", "Vautour", "Buse", "Faucon", "Condor", "Harfang des neiges", "Grue", "Canari", "Hirondelle", "Cardinal", "Serpent", "Cobra", "Lézard", "Caméléon", "Gecko", "Iguane", "Dragon de Komodo", "Tortue de mer", "Alligator", "T-rex", "Tricératops", "Stégosaure", "Axolotl", "Salamandre", "Crapaud", "Rainette", "Poisson rouge", "Poisson-clown", "Requin", "Pieuvre", "Calmar", "Crabe", "Étoile de mer", "Méduse", "Hippocampe", "Poisson-globe", "Raie", "Espadon", "Araignée", "Scorpion", "Sauterelle", "Grillon", "Luciole", "Chenille", "Papillon de nuit", "Ver", "Guêpe", "Mante religieuse", "Mille-pattes"];
   const speciesLabels = {en:['Bear','Rabbit','Cat','Fox','Penguin','Sheep','Elephant','Zebra','Giraffe','Lion','Rhino','Owl','Squirrel','Hedgehog','Raccoon','Wolf','Horse','Cow','Llama','Goat','Camel','Kangaroo','Mouse','Seal','Otter','Hippo','Crocodile','Tiger','Panda','Koala','Frog','Turtle','Monkey','Deer','Parrot','Toucan','Flamingo','Chicken','Duck','Eagle','Peacock','Swan','Bee','Ladybug','Butterfly','Ant','Dragonfly','Beetle','Snail','Hamster'],he:['דוב','ארנב','חתול','שועל','פינגווין','כבשה','פיל','זברה','ג׳ירפה','אריה','קרנף','ינשוף','סנאי','קיפוד','דביבון','זאב','סוס','פרה','לאמה','עז','גמל','קנגורו','עכבר','כלב ים','לוטרה','היפופוטם','תנין','טיגריס','פנדה','קואלה','צפרדע','צב','קוף','אייל','תוכי','טוקן','פלמינגו','תרנגולת','ברווז','נשר','טווס','ברבור','דבורה','פרת משה רבנו','פרפר','נמלה','שפירית','חיפושית','חילזון','אוגר']};
   // Up to 200 characters, each a different animal: the first 50 are the classic
   // set, 51-200 come from EXTRA below.
@@ -34,8 +36,8 @@
     return '#'+[0,1,2].map(i=>Math.round(c(base,i)*(1-a)+c(mix,i)*a).toString(16).padStart(2,'0')).join('');
   }
   function describe(id,language='en') {
-    const lang=language==='en'?'en':'he';
-    if(!validId(id))return {id:null,code:null,species:null,label:lang==='he'?'\u05d1\u05d7\u05d9\u05e8\u05ea \u05d7\u05d9\u05d4':'Choose your animal'};
+    const lang=language==='en'||language==='fr'?language:'he';
+    if(!validId(id))return {id:null,code:null,species:null,label:lang==='he'?'\u05d1\u05d7\u05d9\u05e8\u05ea \u05d7\u05d9\u05d4':lang==='fr'?'Choisissez votre animal':'Choose your animal'};
     const name=speciesLabels[lang][id % SPECIES];
     if(THEME!=='hanukkah')return {id,code:id+1,species:name,costume:null,costumeLabel:'',label:name+' - '+(id+1)};
     const variant=team(id),costumeLabel=costumes[lang][variant];
@@ -342,6 +344,7 @@
   };
   const EXTRA_BY_KEY=new Map(EXTRA.map(row=>[row[0],row]));
   for(const row of EXTRA){species.push(row[0]);coats.push(row[3]);speciesLabels.en.push(row[1]);speciesLabels.he.push(row[2]);}
+  speciesLabels.fr=FRENCH;
   function extraArt(row,fur) {
     const [,, ,,ear,earC,muz,muzC,mark,markC,tailKind,tailC,flags]=row;
     const f=s=>s.replaceAll('FUR',fur);
