@@ -475,7 +475,8 @@
       if (typeof window.PartyCharacters?.html === 'function') mascot.innerHTML = window.PartyCharacters.html(avatar, finished ? 'happy' : 'idle', 0);
       art.append(mascot);
     }
-    art.append(element('span', 'hero-star holiday-dreidel', 'נ')); return art;
+    if (window.PartyCharacters?.theme === 'hanukkah') art.append(element('span', 'hero-star holiday-dreidel', 'נ'));
+    return art;
   }
   function waitingScreen(finished = false, leaderboard = false) {
     const card = element('section', 'card waiting');

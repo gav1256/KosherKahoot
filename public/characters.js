@@ -13,7 +13,8 @@
   // Theme 'hanukkah' (the default): 1-25 Greek soldiers, 26-50 Maccabees (and the
   // same split in each later group of 50). Theme 'animals': no costumes, no sides.
   const TEAM = 25, GROUP = 50, MAX = 200, SPECIES = 200;
-  let COUNT = 50, THEME = 'hanukkah';
+  // Online pages start plain (no costumes) until the game says it is a Hanukkah game.
+  let COUNT = 50, THEME = globalThis.KK_CLOUD ? 'animals' : 'hanukkah';
   // 'kavpop' (online site): bold mascot faces, sport headbands, idle animation.
   let STYLE = globalThis.KK_CLOUD ? 'kavpop' : 'classic';
   function setup({theme,count,style}={}) {
@@ -78,41 +79,6 @@
 
   const classicFace='<ellipse cx="63" cy="72" rx="4" ry="5" fill="#433a49"/><ellipse cx="97" cy="72" rx="4" ry="5" fill="#433a49"/><circle cx="64" cy="70.7" r="1.3" fill="#fffdf6"/><circle cx="98" cy="70.7" r="1.3" fill="#fffdf6"/><ellipse cx="49" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/><ellipse cx="111" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/>';
   const classicMouths='<path class="character-mouth-neutral" d="M70 93q5 5 10 0 5 5 10 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/><path class="character-mouth-happy" d="M69 92q11 12 22 0" fill="none" stroke="#856473" stroke-width="2.8" stroke-linecap="round"/><path class="character-mouth-sad" d="M71 99q9-7 18 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/>';
-  // KavPop! style, after the red panda mascot: sport headband, determined brows,
-  // big shiny eyes and an open grin. Outlines come from brand.css.
-  const INK='#1a0a24', BANDS=['#2fe0c8','#ff5c8a','#ffc81f','#8b5cf6'];
-  function kavpopFace(id,dressed) {
-    const band=dressed?'':`<path class="kp-band" d="M40 53q40-27 80 0l-2 11q-38-22-76 0Z" fill="${BANDS[id%BANDS.length]}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`;
-    return `${band}<path d="M53 61l13 4M107 61l-13 4" stroke="${INK}" stroke-width="3.6" stroke-linecap="round"/><g class="character-eyes"><ellipse cx="63" cy="74" rx="7" ry="8.6" fill="${INK}"/><ellipse cx="97" cy="74" rx="7" ry="8.6" fill="${INK}"/><circle cx="65.6" cy="70.6" r="2.9" fill="#fff"/><circle cx="99.6" cy="70.6" r="2.9" fill="#fff"/><circle cx="60.5" cy="78" r="1.4" fill="#fff"/><circle cx="94.5" cy="78" r="1.4" fill="#fff"/></g><ellipse cx="48" cy="87" rx="7" ry="4" fill="#ff7f9c" opacity=".55"/><ellipse cx="112" cy="87" rx="7" ry="4" fill="#ff7f9c" opacity=".55"/>`;
-  }
-  const kavpopBeakMouths=`<g class="character-mouth-neutral"></g><g class="character-mouth-happy"></g><path class="character-mouth-sad" d="M73 104q7-5 14 0" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`;
-  const kavpopMouths=`<g class="character-mouth-neutral"><path d="M69 89q11 14 22 0-11 5-22 0Z" fill="#6b1530" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M75 96q5-4 10 0-5 4-10 0Z" fill="#ff6f8e"/></g><g class="character-mouth-happy"><path d="M67 88q13 19 26 0-13 5-26 0Z" fill="#6b1530" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><path d="M74 97q6-4 12 0-6 5-12 0Z" fill="#ff6f8e"/></g><path class="character-mouth-sad" d="M71 99q9-8 18 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
-
-  // KavPop! head: fluffy cheek tufts and a forehead tuft on furry animals, a darker
-  // fur band along the lower face, like the red panda mascot.
-  const SMOOTH=new Set(['penguin','owl','parrot','toucan','flamingo','chicken','duck','eagle','peacock','swan','frog','turtle','crocodile','snail','bee','ladybug','butterfly','ant','dragonfly','beetle','seal','elephant','rhino','hippo']);
-  const BEAKED=new Set(['penguin','owl','parrot','toucan','flamingo','chicken','duck','eagle','peacock','swan']);
-  function shade(hex,amount) {
-    const c=i=>parseInt(hex.slice(1+i*2,3+i*2),16);
-    return '#'+[0,1,2].map(i=>Math.max(0,Math.min(255,Math.round(c(i)*(1+amount)))).toString(16).padStart(2,'0')).join('');
-  }
-  const headCache=new Map();
-  function fluffyHead(kind) {
-    if(headCache.has(kind))return headCache.get(kind);
-    const fluffy=!SMOOTH.has(kind)&&!EXTRA_BY_KEY.get(kind)?.[12].includes('s'),zones=fluffy?[[20,48],[132,160],[258,282]]:[];
-    const pts=[];
-    for(let a=0;a<360;a+=4){
-      const z=zones.find(([from,to])=>a>=from&&a<=to);
-      const spike=z&&((a-z[0])/4)%3===1;
-      const r=spike?1.16:1;
-      const rad=a*Math.PI/180;
-      pts.push(`${(80+43*r*Math.cos(rad)).toFixed(1)} ${(73+38*r*Math.sin(rad)).toFixed(1)}`);
-    }
-    const d='M'+pts.join('L')+'Z';headCache.set(kind,d);return d;
-  }
-  function kavpopHead(kind,fur) {
-    return `<path d="${fluffyHead(kind)}" fill="${fur}"/><path class="kp-shade" d="M39 82q6 25 41 28 35-3 41-28-11 19-41 21-30-2-41-21Z" fill="${shade(fur,-0.2)}"/>`;
-  }
   const knownReactions = new Set(['idle','fast','happy','sad','wrong']);
 
   // Species 51-200, drawn from shared parts in the KavPop! mascot style.
@@ -632,6 +598,401 @@
     return {ears,mask,muzzle,whiskers,tail,body,armLeft,armRight,paws};
   }
 
+  // ---------------------------------------------------------------------------
+  // KavPop! style (online site). Every animal is drawn as a "peeking bust" after
+  // the red panda mascot: big head, paws resting on the bottom edge, tail curling
+  // up behind, even plum outlines, flat fills with a shadow and a highlight tone.
+  // Only numbers and fixed colours are interpolated; outlines are SVG strokes
+  // inherited from the root group (plain shapes opt out with stroke="none").
+  const INK='#1f0d1f', OW=2.4, CREAM='#fff1d8', PINK='#f7b3c2', MOUTH='#3a0f33', TONGUE='#ff6f8e', SHADE='#4a0b3a';
+  const BANDS=['#ffc81f','#8b5cf6','#2fe0c8','#ff5c8a'];
+  const ch=(h,i)=>parseInt(h.slice(1+i*2,3+i*2),16);
+  const hex=v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0');
+  const mix=(a,b,t)=>'#'+[0,1,2].map(i=>hex(ch(a,i)*(1-t)+ch(b,i)*t)).join('');
+  const lum=h=>(ch(h,0)*.299+ch(h,1)*.587+ch(h,2)*.114)/255;
+  const dk=(h,t=.25)=>mix(h,'#3a1030',t), lt=(h,t=.4)=>mix(h,'#fff6e6',t);
+  // The classic coats are soft pastels; the KavPop! look wants them a touch bolder.
+  const vivid=h=>{const m=(ch(h,0)+ch(h,1)+ch(h,2))/3;return '#'+[0,1,2].map(i=>hex(m+(ch(h,i)-m)*1.16)).join('');};
+  const o=(d,f,x='')=>`<path d="${d}" fill="${f}"${x}/>`;
+  const n=(d,f,x='')=>`<path d="${d}" fill="${f}" stroke="none"${x}/>`;
+  const ln=(d,c,w,x='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}"${x}/>`;
+  const ol=(d,c,w)=>ln(d,INK,w+OW*2)+ln(d,c,w);
+  const rot=(r,x,y)=>r?` transform="rotate(${r} ${x} ${y})"`:'';
+  const ci=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+  const cn=(x,y,r,f,e='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="none"${e}/>`;
+  const el=(x,y,rx,ry,f,r)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}"${rot(r,x,y)}/>`;
+  const en=(x,y,rx,ry,f,r)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" stroke="none"${rot(r,x,y)}/>`;
+  const sh=d=>n(d,SHADE,' fill-opacity=".22"'), hl=d=>n(d,'#fff',' fill-opacity=".3"');
+  const mir=s=>s?`${s}<g transform="matrix(-1 0 0 1 160 0)">${s}</g>`:'';
+  const pt=(cx,cy,r,a)=>`${+(cx+r*Math.cos(a*Math.PI/180)).toFixed(1)} ${+(cy+r*Math.sin(a*Math.PI/180)).toFixed(1)}`;
+  const arc=(cx,cy,r,a0,a1)=>`M${pt(cx,cy,r,a0)}A${r} ${r} 0 ${Math.abs(a1-a0)>180?1:0} ${a1<a0?0:1} ${pt(cx,cy,r,a1)}`;
+  // Scalloped (soft) or zigzag (spiky) edge around a centre, between two angles.
+  const fringe=(cx,cy,r0,r1,a0,a1,count,soft)=>{
+    let d=`M${pt(cx,cy,r0,a0)}`;
+    for(let k=0;k<count;k++){const a=a0+(a1-a0)*(k+.5)/count,b=a0+(a1-a0)*(k+1)/count;d+=soft?`Q${pt(cx,cy,r1,a)} ${pt(cx,cy,r0,b)}`:`L${pt(cx,cy,r1,a)} ${pt(cx,cy,r0,b)}`;}
+    return d+'Z';
+  };
+
+  // Two heads: 'fur' has cheek tufts like the mascot, 'round' is smooth (birds,
+  // fish, reptiles, insects). Coordinates are head-local; the head group is moved
+  // down 10 units. band/under/helm/rim follow each head's outline.
+  const HEAD={
+    fur:{d:'M80 44C104 44 124 54 129 73L138 92 129.5 95 134 105C128 117 108 125 80 125 52 125 32 117 26 105L30.5 95 22 92 31 73C36 54 56 44 80 44Z',
+      shadow:'M26 105C32 117 52 125 80 125 108 125 128 117 134 105 122 114 102 118 80 118 58 118 38 114 26 105Z',
+      lower:'M22 92L30.5 95 26 105C32 117 52 125 80 125 108 125 128 117 134 105L129.5 95 138 92C120 89 100 99 80 99 60 99 40 89 22 92Z',
+      band:'M24.5 84C40 68 60 61 80 61 100 61 120 68 135.5 84L127 62C114 51 98 46.5 80 46.5 62 46.5 46 51 33 62Z',
+      under:'M24.5 84C40 68 60 61 80 61 100 61 120 68 135.5 84L134 88.5C118 73 100 66 80 66 60 66 42 73 26 88.5Z',
+      helm:'M24.5 84C40 68 60 61 80 61 100 61 120 68 135.5 84L131 66C124 46 104 37 80 37 56 37 36 46 29 66Z',
+      rim:'M24.5 84C40 68 60 61 80 61 100 61 120 68 135.5 84L132.5 75C118 61 100 54.5 80 54.5 60 54.5 42 61 27.5 75Z',
+      gx:26,x:[26,30,28,37]},
+    round:{d:'M33 85A47 41 0 1 1 127 85 47 41 0 1 1 33 85Z',
+      shadow:'M39.3 105.5A47 41 0 0 0 120.7 105.5Q80 129 39.3 105.5Z',
+      lower:'M33.5 90.7A47 41 0 0 0 126.5 90.7C110 88 98 99 80 99 62 99 50 88 33.5 90.7Z',
+      band:'M31.5 84C44 69 62 62 80 62 98 62 116 69 128.5 84L121.5 62C110 51 96 47 80 47 64 47 50 51 38.5 62Z',
+      under:'M31.5 84C44 69 62 62 80 62 98 62 116 69 128.5 84L127 89C114 75 98 67 80 67 62 67 46 75 33 89Z',
+      helm:'M31.5 84C44 69 62 62 80 62 98 62 116 69 128.5 84L125 66C118 46 102 37 80 37 58 37 42 46 35 66Z',
+      rim:'M31.5 84C44 69 62 62 80 62 98 62 116 69 128.5 84L126 75C113 62 98 55.5 80 55.5 62 55.5 47 62 34 75Z',
+      gx:33,x:[34,36,40,48]},
+  };
+  const TUFT='M66 51C66 45 68 41 71 38L74.5 44.5C76.5 39 80 35 85 32.5L86.5 42.5C89 40 92 38.5 95.5 38L94 51Z';
+
+  // Ears, horns and other things that sit behind the head. F = head colour,
+  // c = the part's own colour. Left side is drawn and mirrored.
+  const side=(F,c)=>o('M37 75C28 64 16 62 8 68 13 80 25 86 37 84Z',F)+n('M31 75C25 70 18 69 14 71 18 77 25 80 31 79Z',c);
+  const KE={
+    none:()=>'',
+    pointy:(F,c)=>mir(o('M31 77C26 58 26 40 31 29 33 24.5 38 23.5 42 26 52 32 62 41 69 50Z',F)+n('M36 67C33 55 34 44 37 36 45 40 52 46 58 53Z',c)+sh('M36 67C34.5 57 35 48 37.5 41 41 48 44 55 46 61Z')),
+    bigpointy:(F,c)=>mir(o('M31 78C22 54 17 28 21 9 22 4 27 2 31 5 48 18 62 34 70 50Z',F)+n('M35 67C29 50 26 32 28 17 41 28 52 40 59 53Z',c)+sh('M35 67C31 54 29 40 30 28 36 40 42 52 46 61Z')),
+    tufted:(F,c)=>mir(o('M35 30L24 8 41 25Z',c)+o('M31 77C26 58 26 40 31 29 33 24.5 38 23.5 42 26 52 32 62 41 69 50Z',F)+n('M36 67C33 55 34 44 37 36 45 40 52 46 58 53Z',CREAM)+sh('M36 67C34.5 57 35 48 37.5 41 41 48 44 55 46 61Z')),
+    round:(F,c)=>mir(ci(41,50,15.5,F)+cn(41,50,8.5,c)+sh('M33 53A8.5 8.5 0 0 0 49 53 12 12 0 0 1 33 53Z')),
+    small:(F,c)=>mir(ci(42,52,10.5,F)+cn(42,52,5.2,c)),
+    big:(F,c)=>mir(ci(31,48,22,F)+cn(31,48,13.5,c)+sh('M19 53A13.5 13.5 0 0 0 44 51 18 18 0 0 1 19 53Z')),
+    tall:(F,c)=>mir(el(57,26,11.5,25,F,-10)+en(57.4,28,5.4,17.5,c,-10)),
+    long:(F,c)=>mir(el(45,31,9.5,25,F,-25)+en(45.4,32,4.3,16,c,-25)),
+    horse:(F,c)=>mir(o('M41 66C36 46 40 28 48 17 58 28 63 40 65 50Z',F)+n('M46 58C43 46 45 36 49 28 54 36 57 44 58 51Z',c)),
+    floppy:()=>'',
+    side:(F,c)=>mir(side(F,c)),
+    horns:(F,c)=>mir(side(F,PINK)+o('M49 53C38 46 34 30 41 13 46 27 55 38 63 46Z',c)+sh('M49 53C42 48 38 38 39 28 44 38 50 46 56 50Z')),
+    curlhorns:(F,c)=>mir(side(F,PINK)+o('M63 45C51 27 25 25 19 44 15 58 28 68 38 59 31 61 26 54 30 46 34 38 46 41 52 52Z',c)+ln('M30 34L35 42M44 30L46 39',dk(c),1.6)),
+    straighthorns:(F,c)=>mir(side(F,PINK)+o('M51 51L44 3 63 46Z',c)+ln('M48 34L57 31M46 20L53 18',lt(c,.5),1.6)),
+    antlers:(F,c)=>mir(side(F,PINK)+ol('M58 48L46 15M51 29L33 20M48 20L53 3',c,5)),
+    ossicones:(F,c)=>mir(side(F,PINK)+ol('M62 48L58 24',F,6)+ci(57.6,20,6.5,c)),
+    antennae:(F,c)=>mir(ol('M67 48Q61 26 47 19',c,2.6)+ci(46,18,5.2,c)),
+    antbent:(F,c)=>mir(ol('M66 48L56 25 41 21',c,2.8)),
+    stalks:(F,c)=>mir(ol('M62 48V22',c,5.5)+ci(62,16,9.5,'#fff')+cn(63,17,4.6,INK)+cn(64.6,15.2,1.5,'#fff')),
+    crest:(F,c)=>mir(o('M72 50C58 44 51 28 55 14 68 23 75 37 77 50Z',c))+o('M80 51C70 40 70 19 80 6 90 19 90 40 80 51Z',c)+ln('M80 20V44',dk(c),1.5),
+    comb:(F,c)=>o('M61 51C56 40 61 29 70 33 70 20 83 17 87 29 96 23 104 35 99 51Z',c)+hl('M70 37C70 30 74 26 79 26 75 30 74 34 74 38Z'),
+    plume:(F,c)=>ol('M80 48Q75 27 89 17',c,3)+el(93,13,7.5,5.5,c,-20),
+    crown:(F,c)=>ol('M80 48V24M72 48L62 27M88 48L98 27','#2a4f9e',2.2)+ci(80,19,5.2,c)+ci(61,23,5.2,c)+ci(99,23,5.2,c),
+    fin:(F,c)=>o('M58 51C65 27 82 11 101 8 95 22 95 36 99 49Z',c)+sh('M80 51C82 34 88 20 101 8 95 22 95 36 99 49Z'),
+    spikes:(F,c)=>o('M39 62L41 35 51 47 59 23 68 42 80 16 92 42 101 23 109 47 119 35 121 62Z',c),
+    quills:(F,c)=>o(fringe(80,88,50,68,158,382,13,false),c)+ln(fringe(80,88,44,56,170,370,9,false).slice(0,-1),lt(c,.35),1.6),
+    mane:(F,c)=>o(fringe(80,86,56,72,0,360,13,true),c)+ln(arc(80,86,56,200,340),dk(c),1.8)+mir(ci(40,47,13,F)+cn(40,47,6.5,dk(F,.3))),
+    hood:(F,c)=>o('M80 30C120 30 154 56 152 96 150 126 124 146 80 146 36 146 10 126 8 96 6 56 40 30 80 30Z',c)+mir(n('M18 92C18 66 32 48 50 42 34 60 28 84 30 118 22 110 18 102 18 92Z',lt(c,.45))),
+    frill:(F,c)=>o('M12 88C8 44 42 17 80 17 118 17 152 44 148 88Z',c)+ln('M22 76C24 50 48 30 80 30 112 30 136 50 138 76',lt(c,.4),3)+mir(o('M50 52L42 12 63 45Z','#f6eedc')),
+    gills:(F,c)=>mir(ol('M35 78L13 65M33 88L8 88M35 98L13 111',c,5)),
+    mantle:(F,c)=>o('M38 64L80 0 122 64Z',c)+hl('M52 56L80 10 70 56Z'),
+    star:(F,c)=>o(fringe(80,88,44,76,-126,234,5,false),c),
+    bell:(F,c)=>o('M14 92C12 40 44 15 80 15 116 15 148 40 146 92 134 84 124 96 112 88 102 98 90 90 80 98 70 90 58 98 48 88 36 96 26 84 14 92Z',c)+hl('M30 60C36 40 52 28 70 25 54 34 44 46 38 64Z'),
+    spout:(F,c)=>o('M80 49C75 37 62 35 57 22 66 24 74 28 78 36 76 23 78 11 80 3 82 11 84 23 82 36 86 28 94 24 103 22 98 35 85 37 80 49Z',c),
+    horn:(F,c)=>o('M73.5 51L80 0 86.5 51Z',c)+ln('M76 40L84 36M77 29L83 26M78 18L82 16',dk(c,.35),1.6),
+    beetlehorn:(F,c)=>ol('M80 50V24M80 26L69 12M80 26L91 12',c,5),
+    elephant:(F,c)=>mir(o('M44 60C30 44 9 52 7 78 6 102 18 119 32 113 40 109 45 98 45 88Z',F)+n('M39 68C30 59 17 63 14 80 13 96 22 107 31 104 36 100 39 93 39 86Z',c)),
+    owltufts:(F,c)=>mir(o('M33 72L28 28 64 48Z',F)+n('M37 62L35 39 53 50Z',c)),
+    koala:(F,c)=>mir(ci(27,60,23,F)+n(fringe(27,60,10,16.5,0,360,9,false),c)),
+    frogeyes:(F,c)=>mir(ci(55,51,17,F)+hl('M44 48A12 12 0 0 1 60 38 16 16 0 0 0 44 48Z')),
+    bugeyes:(F,c)=>mir(ol('M68 48Q64 34 56 30',dk(c,.4),2.2)+ci(47,56,15,c)+hl('M37 54A11 11 0 0 1 51 44 15 15 0 0 0 37 54Z')),
+    sideround:(F,c)=>mir(ci(28,88,14.5,F)+cn(28,88,8,c)),
+  };
+  // Drawn in front of the head, after the headband.
+  const KE_FRONT={
+    floppy:(F,c)=>mir(o('M38 58C24 60 15 78 17 97 18 108 26 112 32 105 39 96 42 80 45 62Z',c)+sh('M19 92C24 100 30 96 34 86 34 96 32 104 28 108 22 110 18 104 19 92Z')),
+    woolcap:(F,c)=>o('M38 66C28 60 32 46 44 48 44 36 60 32 66 42 72 30 90 30 94 42 100 32 116 36 116 48 128 46 132 60 122 66 110 72 50 72 38 66Z',c)+hl('M48 50C50 44 56 42 62 44 56 46 52 50 50 54Z'),
+  };
+
+  // Muzzles. The standard nose sits at (80,97); the mouth hangs below it.
+  const NOSE_D='M74.6 94.6Q80 92.4 85.4 94.6 86.2 98 80 100.6 73.8 98 74.6 94.6Z';
+  const nose=(c=INK)=>c===INK?n(NOSE_D,INK)+cn(78.2,95.6,1,'#fff',' fill-opacity=".45"'):o(NOSE_D,c,' stroke-width="1.7"');
+  const PATCH='M80 91C87 91 90 96 95 99 101 102 103.5 108 102.5 113 100.5 121 90 124.4 80 124.4 70 124.4 59.5 121 57.5 113 56.5 108 59 102 65 99 70 96 73 91 80 91Z';
+  const nostrils=(y,dx,c)=>en(80-dx,y,2.5,3.4,c)+en(80+dx,y,2.5,3.4,c);
+  const BEAK_IN=n('M73.5 100L80 110 86.5 100Z',MOUTH);
+  const KM={
+    none:()=>'',
+    snout:c=>n(PATCH,c)+nose(),
+    rednose:c=>n(PATCH,c)+ci(80,97,6.5,'#ee3b3b')+cn(78,95,1.8,'#fff',' fill-opacity=".7"'),
+    teeth:c=>n(PATCH,c)+nose(),
+    catnose:c=>en(70.5,108,12.5,10.5,c)+en(89.5,108,12.5,10.5,c)+nose('#f0829a'),
+    dot:()=>nose(),
+    pinkdot:()=>nose('#f0829a'),
+    pignose:c=>el(80,100,10.5,7.6,c)+nostrils(100,4,dk(c,.5)),
+    bignose:c=>el(80,110,27,17,c)+nostrils(104,8,dk(c,.6))+hl('M60 104C64 97 72 94.5 80 94.5 72 97 66 101 64 108Z'),
+    rhino:c=>el(80,111,28,16.5,c)+nostrils(108,14,dk(c,.6))+o('M71 104C76 92 79 82 80 68 86 82 89 93 91 104 84 108 77 108 71 104Z','#f7ecd6')+sh('M80 68C86 82 89 93 91 104 88 106 85 107 82 107.4 83 94 82 80 80 68Z'),
+    hippo:c=>o('M46 110C46 100 56 95 68 96 76 92 84 92 92 96 104 95 114 100 114 110 114 121 104 128 80 128 56 128 46 121 46 110Z',c)+nostrils(102,13,dk(c,.6))+hl('M52 108C53 102 59 99 66 99 60 102 57 106 56 111Z'),
+    koalanose:c=>el(80,100,8.5,11.5,c)+hl('M75 96C76 92 78 90.5 81 90.5 78.5 92.5 77.5 95 77.5 98Z'),
+    beak:c=>o('M71.5 99L80 113 88.5 99Z',dk(c,.3))+BEAK_IN+o('M67.5 97.5Q80 86 92.5 97.5L80 104.5Z',c)+hl('M72 95Q76 91 80 90.5 76 93 75 96Z'),
+    swanbeak:c=>o('M71.5 99L80 113 88.5 99Z',dk(c,.3))+BEAK_IN+o('M67.5 97.5Q80 86 92.5 97.5L80 104.5Z',c)+o('M71 95Q80 86 89 95 80 91.5 71 95Z','#2f2f3a',' stroke-width="1.8"'),
+    needle:c=>o('M75.5 95.5Q80 92.5 84.5 95.5L80.6 131Q80 132.4 79.4 131Z',c),
+    longbeak:c=>o('M70.5 95.5Q80 89 89.5 95.5L83.5 129Q80 132.5 76.5 129Z',c)+ln('M80 100V126',dk(c,.4),1.4),
+    hookbeak:c=>o('M72 101Q80 116 87 102Z',dk(c,.35))+o('M67 96.5Q80 83 93 96.5 93.5 108 81 117 85 108 80 104.5 71 104.5 67 96.5Z',c)+hl('M72 94Q76 89.5 81 89 77 92 76 96Z'),
+    bigbeak:c=>o('M64.5 97.5Q80 84 95.5 97.5L80 122Z',c)+n('M70.5 101.5H89.5L86.5 106.5H73.5Z','#ffd23f')+n('M76.6 111.5H83.4L80 117Z','#3b4a7a')+ln('M64.5 97.5Q80 84 95.5 97.5L80 122Z',INK,OW),
+    pouch:c=>o('M70 95.5Q80 89 90 95.5L88.5 110Q86.5 128 80 131 73.5 128 71.5 110Z',c)+ln('M73 104Q80 108 87 104',dk(c,.45),1.6),
+    duckbill:c=>el(80,105.5,22,10.5,c)+ln('M62 106.5Q80 113.5 98 106.5',dk(c,.5),1.8)+nostrils(100.5,4.5,dk(c,.5))+hl('M64 102C68 98 74 97 80 97 73 99 69 101 67 105Z'),
+    bottlenose:c=>el(80,106.5,20.5,11,c)+ln('M63 105Q80 115 97 105',INK,1.9)+hl('M66 103C70 98.5 75 97.5 80 97.5 74 99.5 71 102 69 106Z'),
+    toucan:c=>o('M70 106C72 95 84 88 104 89 124 90 137 99 139 109 140 117 133 121 123 119 104 116 84 114 70 106Z',c)+n('M124 93.5C132 97 137.5 102.5 139 109 140 117 133 121 123 119 127 110 127 101 124 93.5Z','#3b3b4d')+ln('M72 104.5C88 105.5 106 107.5 123 108.5',dk(c,.5),1.7)+hl('M80 98C88 93 98 92 108 93 98 94.5 90 97 84 102Z')+ln('M70 106C72 95 84 88 104 89 124 90 137 99 139 109 140 117 133 121 123 119 104 116 84 114 70 106Z',INK,OW),
+    flamingo:c=>o('M68 97Q80 87 92 97 96 108 90 119 86 126 81 121 85 113 80 107 72 105 68 97Z',c)+n('M91.6 113C90.8 116 89.6 118 88.5 120.5 85.5 125.5 81 121 81 121 83.5 117 84 114 82.5 110.5Z','#3b3346')+ln('M68 97Q80 87 92 97 96 108 90 119 86 126 81 121 85 113 80 107 72 105 68 97Z',INK,OW),
+    trunk:c=>mir(o('M67 106C63 113 62 120 66 127 70 122 72 116 73 109Z','#fff6e6',' stroke-width="2"'))+ol('M80 97C80 106 79 114 84 120 90 127 101 125 102 115',c,13)+ln('M75 103H85M75.5 109H86',dk(c,.3),1.5),
+    trunkish:c=>ol('M80 96V107',c,14)+nostrils(110.5,3.2,dk(c,.6)),
+    longsnout:c=>o('M70 95.5Q80 90.5 90 95.5L86.5 124Q80 131.5 73.5 124Z',c)+en(80,125,4.6,3,INK)+hl('M74 98Q77 95.5 80 95.5L78 112Z'),
+    reptile:c=>el(80,108,30,15,lt(c,.22))+nostrils(100.5,7,dk(c,.6)),
+    croc:c=>o('M38 106C50 94 68 96 80 99 92 96 110 94 122 106L117 121C104 131 56 131 43 121Z',c)+n('M48 113.5L52 121 56 115.5 60 123 64 117 68 124 72 118 76 124.5 80 118.5 84 124.5 88 118 92 124 96 117 100 123 104 115.5 108 121 112 113.5Q80 123 48 113.5Z','#fffaf0')+ln('M44 112Q80 123 116 112',INK,1.9)+nostrils(102,8,dk(c,.6)),
+    tusks:c=>mir(o('M71 110C69 120 70 130 74 136 77 128 78 120 78 111Z','#fff6e6',' stroke-width="2"'))+el(70,106.5,12.5,9.5,c)+el(90,106.5,12.5,9.5,c)+nose(),
+    sword:c=>o('M74.5 96Q80 93 85.5 96L80.8 141Q80 143 79.2 141Z',c),
+  };
+  // Drawn over the mouth.
+  const KM_FRONT={
+    teeth:()=>o('M75.3 104.6H84.7V112Q80 114 75.3 112Z','#fff',' stroke-width="1.7"')+ln('M80 104.6V112.6',INK,1.2),
+    hippo:()=>o('M60 121H67.5V129.5H60ZM92.5 121H100V129.5H92.5Z','#fffaf0',' stroke-width="1.8"'),
+  };
+  // Where the mouth goes for each muzzle: [mode, dx, dy, scale].
+  const MOUTH_AT={bignose:['grin',0,9.5,.82],rhino:['grin',0,10.5,.78],pignose:['grin',0,5,.92],koalanose:['grin',0,9.5,.78],hippo:['wide',0,8.5,.8],reptile:['wide',0,3,.92],croc:['none'],duckbill:['none'],bottlenose:['none'],trunk:['grin',-11,10,.72],trunkish:['grin',0,13.5,.72],tusks:['grin',0,8,.8],longsnout:['none'],sword:['none'],
+    beak:['beak'],swanbeak:['beak'],needle:['beak'],longbeak:['beak'],hookbeak:['beak'],bigbeak:['beak'],pouch:['beak'],toucan:['beak'],flamingo:['beak']};
+  function kpMouths(mode,dx=0,dy=0,s=1) {
+    let neutral='',happy='',sad='';
+    if(mode==='grin'){
+      const lips=ln('M80 100.4V103.4M70.6 101.6Q70.8 105.4 75 105.3 78.6 105.1 80 103.4 81.4 105.1 85 105.3 89.2 105.4 89.4 101.6',INK,1.9);
+      neutral=o('M73 104.9Q76.6 106.3 80 103.4 83.4 106.3 87 104.9 87.6 116.6 80 116.6 72.4 116.6 73 104.9Z',MOUTH,' stroke-width="1.9"')+n('M76.2 112.8Q78 110.2 80 111.8 82 110.2 83.8 112.8 83.2 115.4 80 115.4 76.8 115.4 76.2 112.8Z',TONGUE)+lips;
+      happy=o('M71.4 104.8Q76 106.6 80 103.4 84 106.6 88.6 104.8 89.8 120.4 80 120.4 70.2 120.4 71.4 104.8Z',MOUTH,' stroke-width="1.9"')+n('M75 115.4Q77.6 112 80 114 82.4 112 85 115.4 84 119.2 80 119.2 76 119.2 75 115.4Z',TONGUE)+lips;
+      sad=ln('M80 100.4V104M73 110Q80 103.6 87 110',INK,2.2);
+    } else if(mode==='wide'){
+      neutral=o('M63 106.5Q80 111.5 97 106.5 95 119.5 80 119.5 65 119.5 63 106.5Z',MOUTH,' stroke-width="1.9"')+n('M72.5 115Q76.5 111 80 113.4 83.5 111 87.5 115 85.5 118.4 80 118.4 74.5 118.4 72.5 115Z',TONGUE);
+      happy=o('M60 105.5Q80 111.5 100 105.5 98 123.5 80 123.5 62 123.5 60 105.5Z',MOUTH,' stroke-width="1.9"')+n('M70.5 118Q75.5 113 80 115.8 84.5 113 89.5 118 87 122.4 80 122.4 73 122.4 70.5 118Z',TONGUE);
+      sad=ln('M66 113Q80 104 94 113',INK,2.2);
+    }
+    if(mode==='grin')s*=1.14;
+    const t=dx||dy||s!==1?` transform="translate(${+(80+dx-80*s).toFixed(2)} ${+(104+dy-104*s).toFixed(2)}) scale(${s})"`:'';
+    return `<g${t}><g class="character-mouth-neutral">${neutral}</g><g class="character-mouth-happy">${happy}</g><g class="character-mouth-sad">${sad}</g></g>`;
+  }
+
+  // Face markings. They are drawn over the head fill and the head outline is
+  // stroked again on top, so shapes may run right up to the edge. h = head.
+  const KK={
+    none:()=>'',
+    cheeks:(c)=>mir(n('M52.5 92C44 91 36.5 98.5 37 109 37.3 114 40 116.6 43.4 115.4 42.4 106 46 98.4 54 95.6 55.4 94 54.6 92.2 52.5 92Z',c)+en(66,73.6,6.6,3.3,c,24)),
+    stripes:(c,h)=>mir(n(`M${h.x[0]} 91L${h.x[0]+13} 93.6 ${h.x[0]+1} 96ZM${h.x[1]} 100L${h.x[1]+12} 101.6 ${h.x[1]+1} 105ZM${h.x[2]+3} 109L${h.x[2]+14} 108.6 ${h.x[2]+6} 113.4Z`,c))+n('M76.5 62L80 76 83.5 62ZM66 64L71.5 75 72 63ZM94 64L88.5 75 88 63Z',c),
+    spots:(c)=>cn(42,95,3.2,c)+cn(49,106,2.5,c)+cn(118,96,2.7,c)+cn(111,107,3.2,c)+cn(80,70,2.6,c)+cn(71,65.5,1.9,c),
+    rosettes:(c)=>[[42,95,3.4],[49.5,106.5,2.8],[118,96,3],[110.5,107,3.4],[80,71,2.8]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${c}" stroke-width="2"/>`).join(''),
+    patches:(c)=>en(61.5,90.5,11,13,c,-22)+en(98.5,90.5,11,13,c,22),
+    bandit:(c,h)=>n(`M${h.gx+5} 87C48 76 68 80 80 87 92 80 112 76 ${155-h.gx} 87L${154-h.gx} 98C112 102 96 101 80 95.5 64 101 48 102 ${h.gx+6} 98Z`,c),
+    blaze:(c)=>n('M74.5 60C76.5 72 76 84 72.5 93.5H87.5C84 84 83.5 72 85.5 60Z',c),
+    lowerface:(c,h)=>n(h.lower,c),
+    cap:(c)=>n('M38 76C52 66 68 61 80 61 92 61 108 66 122 76 108 73 92 76 80 87 68 76 52 73 38 76Z',c),
+    facemask:(c)=>n('M80 75C72 75 67 80 60 80 46 80 38 92 38.5 104 40 116 58 123.6 80 123.6 102 123.6 120 116 121.5 104 122 92 114 80 100 80 93 80 88 75 80 75Z',c),
+    foxmask:(c,h)=>n(`M${h.x[1]-1} 100C46 93 66 97 80 91 94 97 114 93 ${161-h.x[1]} 100 126 116 108 124.6 80 124.6 52 124.6 34 116 ${h.x[1]-1} 100Z`,c),
+    penguinface:(c)=>n('M80 77C74 68 57 66 47.5 77 40 87 42 106 54 116 64 123.5 96 123.5 106 116 118 106 120 87 112.5 77 103 66 86 68 80 77Z',c),
+    discs:(c)=>`<g stroke-width="1.8" stroke="${dk(c,.4)}">${ci(62,90,17,c)+ci(98,90,17,c)}</g>`,
+    cowpatch:(c)=>n('M46 80C52 72 66 72 73 80 77 88 74 99 65 102 54 105 44 96 46 80ZM103 104C108 100 117 102 119 108 119 114 111 118 104 115 100 112 100 107 103 104Z',c),
+    tearline:(c)=>ln('M69.5 97.5Q67 107 60.5 114M90.5 97.5Q93 107 99.5 114',c,3),
+    face:(c)=>n('M80 70.5C70 64 52 66 44.5 80 38.5 94 46 114 80 123 114 114 121.5 94 115.5 80 108 66 90 64 80 70.5Z',c),
+    fringe:(c)=>o('M61 61L65 76 71.5 67 77.5 80 84 67 90 76 97 61Z',c),
+    wattle:(c)=>o('M80 109C86 109 88.5 117 85 123.5 81.5 128 76.5 124 76 118 76 113 77 109 80 109Z',c),
+    bands:(c)=>mir(n('M43 73C37 88 39 106 48 119L57 122.4C48 109 46 90 51 71Z',c)),
+    eyespot:(c,h)=>mir(en(49,80,9.5,5.2,c,-24))+n(h.shadow,c),
+    cheekstripes:(c)=>ln('M64.5 96V112M58.5 98V110M95.5 96V112M101.5 98V110',c,3.2),
+    scales:(c)=>mir(ln('M34 98Q38.5 93 43 98 47.5 93 52 98M38.5 106Q43 101 47.5 106 52 101 56.5 106M45 114Q49.5 109 54 114',c,1.9)),
+    collar:()=>'',
+  };
+
+  // Tails and other things behind the body (body coordinates). Entries marked in
+  // KT_SIDE stick out on the right, and the whole figure moves left to make room.
+  const TAIL_ARC=arc(125,130,21.5,116,-114), LONG='M116 174C146 178 162 156 158 128 156 114 150 104 152 91';
+  const KT={
+    none:()=>'',
+    bushy:(c)=>ln(TAIL_ARC,INK,43+OW*2)+ln(TAIL_ARC,c,43)+ln(arc(125,130,11,100,-80),SHADE,20,' stroke-opacity=".2" stroke-linecap="butt"')+ln(arc(125,130,21.5,-114,-74),CREAM,43,' stroke-linecap="butt"')+ln(arc(125,130,37,36,-16),'#fff',3,' stroke-opacity=".3"')+ln(arc(125,130,43,116,-114),INK,OW),
+    striped:(c,F)=>ln(TAIL_ARC,INK,43+OW*2)+ln(TAIL_ARC,F,43)+ln(arc(125,130,21.5,96,-66),c,43,' stroke-dasharray="7.5 9.4" stroke-linecap="butt"')+ln(arc(125,130,21.5,-114,-76),CREAM,43,' stroke-linecap="butt"')+ln(arc(125,130,43,116,-114),INK,OW),
+    long:(c)=>ol(LONG,c,10.5)+ln('M131 172.5C150 168 158 150 155 130',SHADE,3.4,' stroke-opacity=".22"'),
+    ringed:(c,F)=>ol(LONG,F,11.5)+ln(LONG,c,11.5,' stroke-dasharray="5 9" stroke-dashoffset="-22" stroke-linecap="butt"'),
+    thin:(c)=>ol(LONG,c,4.2),
+    tuft:(c,F)=>ol(LONG,F,4.2)+o('M152 96C145 90 145 79 152 72 159 79 159 90 152 96Z',c),
+    puff:(c)=>ci(139,151,14.5,c)+hl('M130 147A10 10 0 0 1 143 140 14 14 0 0 0 130 147Z'),
+    curly:(c)=>ol('M116 176C146 180 162 160 158 138 155 122 138 118 133 130 130 140 140 147 146 139',c,7.5),
+    fish:(c)=>o('M118 176C133 170 140 154 136 131L150 141 165 121C169 145 160 170 138 182Z',c)+ln('M142 146L150 166M152 138L157 160',dk(c,.3),1.6),
+    fan:(c)=>el(133,146,8,22,c,14)+el(141,152,8,22,c,36)+el(147,161,8,21,c,60),
+    forked:(c)=>o('M118 174L161 118 152 151 168 153 128 184Z',c),
+    paddle:(c)=>el(146,142,13.5,27,c,16)+ln('M141 126L153 132M139 138L153 145M139 151L151 158',lt(c,.35),1.5),
+    spiky:(c)=>o('M134 182L146 187 146 176 157 177 154 166 165 163 159 153 168 146 161 138 167 128 158 124',dk(c,.3))+o('M116 180C146 182 164 160 160 128 158 116 154 106 150 97 148 112 146 128 138 140 132 150 124 154 116 156Z',c),
+    stinger:(c)=>ol(arc(136,136,26,104,-96),c,11)+ln(arc(136,136,26,90,-80),INK,11,' stroke-dasharray="1.6 11" stroke-linecap="butt"')+o('M137 114L121 105 134 100Z','#3a3346'),
+    segments:(c)=>ci(153,121,9.5,c)+ci(149,145,12.5,c)+ci(137,168,16,c),
+    glow:(c)=>cn(143,150,22,c,' fill-opacity=".3"')+ci(143,150,13,c)+hl('M135 146A9 9 0 0 1 147 140 13 13 0 0 0 135 146Z'),
+    snailshell:(c)=>ci(132,134,35,c)+ln('M132 134m-20 4a21 21 0 1 1 22 17 13 13 0 1 1-10-17 6 6 0 1 1 7 6',dk(c,.35),2.6)+hl('M106 122A30 30 0 0 1 136 104 34 34 0 0 0 106 122Z'),
+    shell:(c)=>o('M9 187C7 140 40 110 80 110 120 110 153 140 151 187Z',c)+mir(ln('M15 172C18 150 26 136 38 126',lt(c,.4),2.2)),
+    wings:(c)=>mir(o('M36 132C20 108 4 114 7 142 10 162 26 170 40 158Z',c)+ln('M32 140C24 133 16 131 11 135M34 150C26 148 18 150 14 155',dk(c,.3),1.4)),
+    bwings:(c)=>mir(o('M38 150C24 148 10 156 12 172 14 186 32 188 42 176Z','#9ed2f5')+o('M38 128C26 92 4 90 7 122 9 142 22 153 40 148Z',c)+cn(20,120,6,'#fff6e6',' fill-opacity=".8"')),
+    dwings:(c)=>mir(o('M40 128C28 112 14 104 6 109 8 122 22 134 40 138Z',c)+o('M40 142C26 138 10 142 6 151 13 160 28 158 42 152Z',c)+ln('M34 130L14 115M34 146L14 151',dk(c,.3),1.3)),
+    legs:(c)=>mir(ol('M34 142L17 128 8 139M32 154L14 150 7 163M34 166L17 172 11 185',c,4.5)),
+    tentacles:(c)=>mir(ol('M36 150C24 152 14 143 17 131M32 170C20 176 9 168 9 155',c,8.5)),
+    bigfan:(c)=>o(fringe(80,128,58,74,170,370,7,true),c)+ln(fringe(80,128,46,58,180,360,7,true).slice(0,-1),lt(c,.35),2.2),
+    peafan:(c)=>o(fringe(80,128,58,74,170,370,7,true),c)+[194,220,246,270,294,320,346].map(a=>{const p=pt(80,128,57,a).split(' ');return ci(p[0],p[1],5.5,'#ffc81f')+cn(p[0],p[1],2.6,'#2a4f9e');}).join(''),
+  };
+  const KT_SIDE=new Set(['bushy','striped','long','ringed','thin','tuft','puff','curly','fish','fan','forked','paddle','spiky','stinger','segments','glow','snailshell']);
+
+  // Classic species 1-50 described with the same parts as EXTRA:
+  // ears, ear colour, muzzle, muzzle colour, marking, marking colour, tail, tail colour, flags.
+  const KP_BASE={
+    bear:['round','#f0bfa6','snout',CREAM,'none','','puff','',''],
+    rabbit:['tall','#f5b3c0','catnose',CREAM,'none','','puff','#fff6e6',''],
+    cat:['pointy','#f6c1b8','catnose',CREAM,'stripes','#c8873f','long','',''],
+    fox:['pointy',CREAM,'dot','','foxmask',CREAM,'bushy','',''],
+    penguin:['none','','beak','#f6a821','penguinface','#fffaf0','none','','bs'],
+    sheep:['side','#e9b9a6','snout',CREAM,'face','#d9b996','puff','',''],
+    elephant:['elephant','#eab6cf','trunk','','none','','none','','s'],
+    zebra:['horse','#f2b8c4','bignose','#5e5c70','stripes','#3d3d52','tuft','#3d3d52',''],
+    giraffe:['ossicones','#a36d44','bignose','#ffe5ad','spots','#b97a45','tuft','#a36d44',''],
+    lion:['mane','#b5622f','snout','#fff0c7','none','','tuft','#a8552d',''],
+    rhino:['small','#e9b9c6','rhino','#9fb3ad','none','','none','','s'],
+    owl:['owltufts','#7a5338','beak','#f0a93a','discs','#fbecd4','fan','#8a6347','bs'],
+    squirrel:['pointy','#f7cba8','snout',CREAM,'none','','bushy','',''],
+    hedgehog:['quills','#7a5238','snout','#f8e9d6','face','#f4dcbc','none','',''],
+    raccoon:['pointy','#e9e6ee','snout',CREAM,'bandit','#45434f','striped','#45434f',''],
+    wolf:['pointy','#dfe5ee','dot','','foxmask','#f0f3f7','bushy','',''],
+    horse:['horse','#f2b8c4','bignose','#dfae84','fringe','#5a3520','tuft','#5a3520',''],
+    cow:['horns','#efe0b8','bignose','#f5b3bf','cowpatch','#463c45','tuft','#463c45',''],
+    llama:['long',PINK,'snout','#fffaf0','fringe','#fffaf0','puff','',''],
+    goat:['horns','#b3a184','snout','#f8f2e6','none','','puff','',''],
+    camel:['small','#b9874f','bignose','#f1d19c','fringe','#b47d42','tuft','#b47d42',''],
+    kangaroo:['long','#f3c4aa','snout',CREAM,'none','','long','',''],
+    mouse:['big','#f4bfd0','catnose','#f7f2f9','none','','thin','#ee8fae',''],
+    seal:['none','','catnose','#e4ecf4','none','','none','','fs'],
+    otter:['small','#5d3e30','snout','#f0dcc2','lowerface','#ecd5b8','long','',''],
+    hippo:['small','#eab9d0','hippo','#dcb9dc','none','','none','','s'],
+    crocodile:['none','','croc','#b4dc92','none','','spiky','','s'],
+    tiger:['round','#f7c08a','catnose','#fff0ce','stripes','#5b3d38','ringed','#5b3d38',''],
+    panda:['round','#3f3c52','dot','','patches','#5f5b76','none','',''],
+    koala:['koala','#f3e6f0','koalanose','#544f66','none','','none','',''],
+    frog:['frogeyes','','none','','lowerface','#e6f2b0','none','','s'],
+    turtle:['none','','none','','lowerface','#d0e39a','shell','#7d9a54','s'],
+    monkey:['sideround','#f0c49c','none','','face','#f3cda6','curly','',''],
+    deer:['antlers','#8f6245','snout','#fff1d9','spots','#fff1d9','puff','#fff6e6',''],
+    parrot:['crest','#f0825c','hookbeak','#f0bb55','patches','#fff6dc','fan','#f0825c','bs'],
+    toucan:['none','','toucan','#f5a53c','face','#fdf3d3','fan','#3d4a66','bs'],
+    flamingo:['crest','#e9769a','flamingo','#fbd3d8','none','','fan','#e9769a','bs'],
+    chicken:['comb','#e5403a','beak','#f5a630','wattle','#e5403a','fan','#f0e2c4','bs'],
+    duck:['plume','#e9b93a','duckbill','#f59a35','none','','fan','#e9c64a','bs'],
+    eagle:['none','','hookbeak','#f5b92c','none','','fan','#fbfbf6','bs'],
+    peacock:['crown','#2fb39c','beak','#e8aa38','none','','peafan','#2a9d8a','bs'],
+    swan:['none','','swanbeak','#f48a35','none','','fan','#f2f4fb','bs'],
+    bee:['antennae','#3a2f2a','none','','none','','wings','#e3f3ff','s'],
+    ladybug:['antennae','#2a2730','none','','spots','#2a2730','none','','s'],
+    butterfly:['antennae','#5a4578','none','','none','','bwings','#f6a6c9','s'],
+    ant:['antbent','#3b2a22','none','','none','','legs','#3b2a22','s'],
+    dragonfly:['bugeyes','#2f8fae','none','','none','','dwings','#dff6ff','s'],
+    beetle:['beetlehorn','#2f5a43','none','','none','','legs','#2f5a43','s'],
+    snail:['stalks','#d9c08e','none','','none','','snailshell','#e08f52','s'],
+    hamster:['small','#f3bfa6','catnose','#fdeedd','cheeks','#fdeedd','none','',''],
+  };
+  // Per-species adjustments for this style only: ear (replaces the EXTRA part),
+  // earF (ear colour when not the head colour), head (head colour when not the
+  // coat), paw, limb ('paw','wing','fin','bug','none'), body ('wool','stripes',
+  // 'spots','ruff'), bodyC, mouth, front (part in front of the head).
+  const KP_OPT={
+    redpanda:{earF:CREAM,earC:'#8a2c2c',paw:'#6c253d',tailC:'#a3312a'},
+    panda:{earF:'#3f3c52',paw:'#3f3c52'},
+    sheep:{front:'woolcap',body:'wool',paw:'#bf9a78'},
+    eagle:{head:'#fbfbf6'},
+    frog:{mouth:'wide'},turtle:{mouth:'wide'},
+    bee:{body:'stripes',bodyC:'#3a2f2a',limb:'bug'},ladybug:{body:'spots',bodyC:'#2a2730',limb:'bug'},butterfly:{limb:'bug'},ant:{limb:'bug'},dragonfly:{limb:'bug'},beetle:{limb:'bug'},
+    snail:{limb:'none'},goat:{beard:'#e9dfcc'},zebra:{body:'stripes',bodyC:'#3d3d52'},tiger:{body:'stripes',bodyC:'#5b3d38'},giraffe:{body:'spots',bodyC:'#b97a45'},cow:{body:'spots',bodyC:'#463c45'},
+    penguin:{body:'belly',bodyC:'#fffaf0'},toucan:{body:'belly',bodyC:'#fdf3d3'},owl:{body:'belly',bodyC:'#fbecd4'},
+    porcupine:{ear:'quills'},vulture:{body:'ruff',bodyC:'#f3ead8'},condor:{body:'ruff',bodyC:'#ffffff'},tasdevil:{body:'ruff',bodyC:'#ffffff'},
+    dalmatian:{body:'spots',bodyC:'#2b2b33'},leopard:{body:'spots',bodyC:'#5a3a1e'},cheetah:{body:'spots',bodyC:'#3a2a1e'},jaguar:{body:'spots',bodyC:'#4a2e18'},snowleopard:{body:'spots',bodyC:'#6b6a7a'},
+    wasp:{body:'stripes',bodyC:'#2e2e3a',limb:'bug'},clownfish:{body:'stripes',bodyC:'#ffffff'},okapi:{body:'stripes',bodyC:'#f3ead8'},
+    snake:{limb:'none'},cobra:{limb:'none'},worm:{limb:'none'},caterpillar:{limb:'none'},jellyfish:{limb:'none'},seahorse:{limb:'fin'},stingray:{limb:'fin'},
+    octopus:{limb:'none'},squid:{limb:'none'},starfish:{limb:'none'},
+    spider:{limb:'bug'},scorpion:{limb:'bug'},grasshopper:{limb:'bug'},cricket:{limb:'bug'},firefly:{limb:'bug'},mantis:{limb:'bug'},centipede:{limb:'bug'},crab:{limb:'bug'},
+    treefrog:{mouth:'wide',ear:'frogeyes'},toad:{mouth:'wide',ear:'frogeyes'},axolotl:{mouth:'wide'},salamander:{mouth:'wide'},gecko:{mouth:'wide'},
+    shark:{mouth:'wide'},whale:{mouth:'wide'},orca:{mouth:'wide'},
+    moth:{tail:'bwings',limb:'bug'},bat:{limb:'wing'},
+  };
+  const specCache=new Map();
+  function kpSpec(kind) {
+    if(specCache.has(kind))return specCache.get(kind);
+    const row=KP_BASE[kind]||EXTRA_BY_KEY.get(kind).slice(4);
+    const [ear,earC,muz,muzC,mark,markC,tail,tailC,flags]=row;
+    const spec={ear,earC,muz,muzC,mark,markC,tail,tailC,flags,...KP_OPT[kind]};
+    specCache.set(kind,spec);return spec;
+  }
+
+  const scaleD=(d,k,cx,cy)=>d.replace(/(-?[\d.]+) (-?[\d.]+)/g,(m,x,y)=>`${+(cx+(x-cx)*k).toFixed(1)} ${+(cy+(y-cy)*k).toFixed(1)}`);
+  const PAW=scaleD('M35 175C35 163 42 156.5 50.5 156.5 59 156.5 66 163 66 175 66 181 64 187 59.5 187 57 187 55.5 185.5 55 184 54 186.5 52.5 188 50.5 188 48.5 188 47 186.5 46 184 45.5 185.5 44 187 41.5 187 37 187 35 181 35 175Z',1.16,50.5,188);
+  const LIMB={
+    paw:c=>o(PAW,c)+ln('M45.3 183.5V175M55.7 183.5V175',INK,1.9)+hl('M38.5 168C39.5 161 44 157 50 157 45.5 160 43 164 42.5 169Z'),
+    bug:c=>o('M38 177C38 167 43 161 50.5 161 58 161 63 167 63 177 63 184 58 188 50.5 188 43 188 38 184 38 177Z',c)+hl('M42 173C43 168 46 165.5 50 165.5 47 167.5 45.5 170.5 45.5 174Z'),
+    wing:c=>o('M33 181C31 167 38 156.5 50 155 62 157 69 167 66 180L60.5 174.5 57.5 186 51.5 177 47 188 42 177.5Z',c)+hl('M39 170C40 164 44 160.5 49 160 45.5 163 43.5 166.5 43 171Z'),
+    fin:c=>o('M35 186C30 171 39 157 54 156 65 160 69 173 63 187 55 180 44 180 35 186Z',c)+ln('M46 166L44 178M54 165L54 177',dk(c,.3),1.5),
+    none:()=>'',
+  };
+  const BODY='M40 126C28 140 24 164 24 187.5H136C136 164 132 140 120 126Z';
+
+  function kpCostume(variant,h) {
+    const steel='#c9d6e6', gold='#e6b44c', blue='#3f72b8', white='#fbfdff';
+    const tunic=o('M24 187.5C24 164 28 142 40 128L80 160 120 128C132 142 136 164 136 187.5Z',white)+ln('M41 131.5L80 162 119 131.5',blue,3.6);
+    if(variant===0)return {
+      tunic:`<g class="costume-tunic">${tunic}${ln('M72 166V187M88 166V187','#a9c8ee',4)}${ci(80,165,4.6,gold)}</g>`,
+      head:`<g class="costume-helmet">${o('M71.5 40C65 24 68 6 80 1 92 6 95 24 88.5 40Z',blue)+ln('M76 12V36M84 12V36','#a9c8ee',1.8)+o(h.helm,steel)+hl('M44 62C50 50 62 43.5 76 42.5 62 47 54 54 50 66Z')+o(h.rim,gold)+o('M76.6 60.6H83.4V72L80 75.6 76.6 72Z',gold)+mir(o(`M${h.gx-1.5} 84L${h.gx-.5} 100C${h.gx+2} 105 ${h.gx+8} 103 ${h.gx+10} 98L${h.gx+12} 77Z`,steel))}</g>`,
+      shield:`<g class="costume-shield">${ci(128,158,23,gold)+ci(128,158,16.5,'#dbe6f0')+ci(128,158,9.5,blue)}${ln('M123.5 162L128 153 132.5 162','#fff2cf',2.2)+hl('M112 152A17 17 0 0 1 126 141.5 21 21 0 0 0 112 152Z')}</g>`
+    };
+    return {
+      tunic:`<g class="costume-tunic">${tunic}${ln('M80 164V187',blue,3)}${ln('M73 172H87M73 180H87',blue,2)}</g>`,
+      head:`<g class="costume-headband">${o(`M${160-h.gx-3} 68C${160-h.gx+8} 64 ${160-h.gx+15} 68 ${160-h.gx+19} 78L${160-h.gx+11} 78 ${160-h.gx+10} 93C${160-h.gx+4} 88 ${160-h.gx} 80 ${160-h.gx-3} 74Z`,white)+o(h.band,white)}<path d="${h.band}" fill="none" stroke="${blue}" stroke-width="3.4" transform="translate(80 72) scale(.93 .62) translate(-80 -70.5)"/>${ln(`M${160-h.gx+3} 72L${160-h.gx+11} 82`,blue,2.6)}</g>`,
+      shield:`<g class="costume-shield">${o('M107 138C120 132.5 140 132.5 153 138V159C153 175 143 183 130 189 117 183 107 175 107 159Z',white)+ln('M112.5 142.5C122 139 138 139 147.5 142.5V159C147.5 171 140 178 130 183 120 178 112.5 171 112.5 159Z',blue,2)+ln('M130 150V173M121 151C121 164 139 164 139 151M125.5 151C125.5 159.5 134.5 159.5 134.5 151M124.5 173.5H135.5',blue,2.1)}</g>`
+    };
+  }
+
+  const kpCache=new Map();
+  function kavpopArt(avatar) {
+    const key=avatar+THEME;
+    if(kpCache.has(key))return kpCache.get(key);
+    const kind=species[avatar % SPECIES], S=kpSpec(kind), fur=vivid(coatFor(avatar)), V=c=>c?vivid(c):c;
+    const dressed=THEME==='hanukkah', variant=team(avatar);
+    const smooth=S.flags.includes('s'), bird=S.flags.includes('b'), fins=S.flags.includes('f');
+    const h=smooth?HEAD.round:HEAD.fur, headC=S.head||fur;
+    const earKind=S.ear in KE?S.ear:'none', plainEar=['round','small','big','pointy','bigpointy','long','tall'].includes(earKind);
+    const earC=!S.earC||(plainEar&&V(S.earC)===(S.earF||headC))?PINK:V(S.earC);
+    const ears=KE[earKind](S.earF||headC,earC);
+    const front=(KE_FRONT[S.front||S.ear]||(()=>''))(headC,S.front?fur:V(S.earC)||dk(fur));
+    const markKind=S.mark in KK?S.mark:'none', markC=V(S.markC)||CREAM;
+    const mark=KK[markKind](markC,h);
+    const muzKind=S.muz in KM?S.muz:'none', muzC=V(S.muzC)||headC;
+    const muzzle=KM[muzKind](muzC), muzzleFront=(KM_FRONT[muzKind]||(()=>''))();
+    const mouth=kpMouths(...(S.mouth&&(muzKind==='none'||muzKind==='dot')?[S.mouth]:MOUTH_AT[muzKind]||['grin']));
+    // Dark faces get a light rim around the eyes and light brows.
+    const eyeBg=['patches','bandit','face','facemask','penguinface','discs'].includes(markKind)?markC:headC, dark=lum(eyeBg)<.3;
+    const eyes=`<g class="character-eyes">${[63,97].map(x=>`<ellipse cx="${x}" cy="90" rx="6.2" ry="7.8" fill="${INK}" ${dark?`stroke="${lt(eyeBg,.5)}" stroke-width="1.2"`:'stroke="none"'}/>${cn(x+1.7,86.7,2.4,'#fff')+cn(x-2,93.5,1.1,'#fff')}`).join('')}</g>`;
+    const brows=ln('M54.5 84.6Q59 78.6 65.5 80.3L72 84.7M105.5 84.6Q101 78.6 94.5 80.3L88 84.7',dark?lt(eyeBg,.5):INK,3);
+    const fluffy=!smooth, tuftC=markKind==='fringe'?markC:headC;
+    const costume=dressed?kpCostume(variant,h):{tunic:'',head:'',shield:''};
+    const band=BANDS[avatar % BANDS.length];
+    const wear=dressed?costume.head:o(h.band,band)+ln('M45 61.5C56 55 68 51.5 80 51.5 90 51.5 100 53.5 109 57',lt(band,.55),2.4)+sh(`M80 61C100 61 120 68 ${h===HEAD.fur?135.5:128.5} 84L${h===HEAD.fur?133:126} 77C118 65.5 100 58 80 57.4Z`);
+    const tuft=fluffy&&!(dressed&&variant===0)?o(TUFT,tuftC):'';
+    const head=`${ears}${o(h.d,headC)}${mark}${sh(h.shadow)}${dressed&&variant===0?'':sh(h.under)}${ln(h.d,INK,OW)}${S.beard?o('M71 121Q80 146 89 121Z',S.beard):''}${muzzle}${mouth}${muzzleFront}${brows}${eyes}${tuft}${wear}${front}`;
+
+    const tailKind=S.tail in KT?S.tail:'none', tailC=V(S.tailC)||fur;
+    const tail=KT[tailKind](tailC,fur);
+    const pawC=S.paw||(lum(fur)<.3?lt(fur,.3):dk(fur,.42));
+    const limbKind=S.limb||(fins?'fin':bird?'wing':'paw'), limb=LIMB[limbKind](limbKind==='paw'||limbKind==='bug'?pawC:dk(fur,.28));
+    let chest='';
+    const bc=S.bodyC?V(S.bodyC):CREAM;
+    if(S.body==='stripes')chest=n('M28 170L44 166 29 160ZM132 170L116 166 131 160ZM33 146L48 146 36 139ZM127 146L112 146 124 139Z',bc)+n('M70 150L80 164 90 150 80 155Z',bc);
+    else if(S.body==='spots')chest=cn(42,148,4.2,bc)+cn(116,146,3.4,bc)+cn(74,160,3.2,bc)+cn(92,172,4,bc)+cn(64,178,2.6,bc)+cn(122,172,2.8,bc);
+    else if(S.body==='belly')chest=n('M52 187C52 160 62 140 80 140 98 140 108 160 108 187Z',bc);
+    const bodyD=S.body==='wool'?'M27 187.5C22 176 24 164 31 158 26 146 32 134 42 130 44 120 58 116 66 122H94C102 116 116 120 118 130 128 134 134 146 129 158 136 164 138 176 133 187.5Z':BODY;
+    const ruff=S.body==='ruff'?o(fringe(80,132,40,54,8,172,7,true),bc):'';
+    const body=`${o(bodyD,fur)}${chest}${costume.tunic}${ruff}${sh('M30 147C50 158 110 158 130 147V126H30Z')}${ln(bodyD,INK,OW)}`;
+    const dx=KT_SIDE.has(tailKind)?-13:0;
+    const art=`<g transform="translate(${+(-6.4+dx*1.08).toFixed(2)} -15.04) scale(1.08)" stroke="${INK}" stroke-width="${OW}" stroke-linejoin="round" stroke-linecap="round"><g class="character-body">${KT_SIDE.has(tailKind)?`<g class="character-tail">${tail}</g>`:`<g class="character-tail"></g>${tail}`}${body}<g class="character-arm character-arm-left">${limb}</g><g class="character-arm character-arm-right">${costume.shield}<g transform="matrix(-1 0 0 1 160 0)">${limb}</g></g><g transform="translate(0 18)"><g class="character-head">${head}</g></g></g></g>`;
+    kpCache.set(key,art);return art;
+  }
+  const KP_SPARKS=`<g class="character-excitement" fill="none" stroke-linecap="round" stroke-width="5"><path d="M20 40 8 31M33 27 27 13M127 27l6-14" stroke="#2fe0c8"/><path d="M12 56-2 54M140 40l12-9" stroke="#ff5c8a"/></g>`;
+
   function html(avatarInteger,reaction='idle',streak=0) {
     if(!validId(avatarInteger))return pendingHTML();
     const avatar=avatarInteger;const variant=team(avatar),dressed=THEME==='hanukkah';
@@ -639,9 +1000,11 @@
     const count=candleCount(streak),hot=count>0;
     const kind = species[avatar % SPECIES];
     const fur = coatFor(avatar);
-    const art = animalArt(kind,fur), kp = STYLE==='kavpop';
-    const costume=dressed?costumeArt(variant):{tunic:'',head:'',shield:''},costumeName=dressed?(variant===0?'greek':'chashmonai'):'none';
-    return `<span class="party-character${kp?' style-kavpop':''} costume-${costumeName} reaction-${mood}${hot?' has-streak':''}${count===8?' has-festival-streak':''}" data-avatar="${avatar}" data-animal="${kind}" data-costume="${costumeName}" aria-hidden="true"${kp?` style="--kp-delay:-${(avatar*0.37%2).toFixed(2)}s"`:''}><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true">${kp?'<g transform="translate(80 186) scale(.94) translate(-80 -186)">':''}<g class="character-body"><g class="character-tail">${art.tail}</g><g class="character-feet" fill="${art.paws}"><ellipse cx="59" cy="171" rx="17" ry="9"/><ellipse cx="101" cy="171" rx="17" ry="9"/></g>${art.body}${kp?`<path class="kp-shade" d="M106 110q17 24 5 54-8 9-17 10 18-28 12-64Z" fill="${shade(fur,-0.12)}"/>`:''}${costume.tunic}<g class="character-arm character-arm-left">${art.armLeft}</g><g class="character-arm character-arm-right">${art.armRight}${costume.shield}</g>${kp?'<g transform="translate(80 108) scale(1.1) translate(-80 -108)">':''}<g class="character-head">${art.ears}${kp?kavpopHead(kind,fur):`<ellipse cx="80" cy="73" rx="43" ry="38" fill="${fur}"/>`}${art.mask}${art.muzzle}${kp?kavpopFace(avatar,dressed):classicFace}${art.whiskers}${kp?(BEAKED.has(kind)||['beak','needle','longbeak','hookbeak','bigbeak','pouch','duckbill'].includes(EXTRA_BY_KEY.get(kind)?.[6])?kavpopBeakMouths:kavpopMouths):classicMouths}${costume.head}</g>${kp?'</g>':''}</g>${kp?'</g>':''}<g class="character-excitement" fill="#e7b74b"><path d="m130 48 3-8 3 8 8 3-8 3-3 8-3-8-8-3ZM23 29l2-6 3 6 6 2-6 3-3 6-2-6-6-3Z"/><path d="M127 75h10M132 70v10" fill="none" stroke="#698cbc" stroke-width="3" stroke-linecap="round"/></g>${hot?`<g class="character-menorah" transform="translate(106 3) scale(.29)">${THEME==='animals'?flameArt(Math.min(99,Math.trunc(streak))):menorahArt(count)}</g>`:''}</svg></span>`;
+    const costumeName=dressed?(variant===0?'greek':'chashmonai'):'none';
+    if(STYLE==='kavpop')return `<span class="party-character style-kavpop costume-${costumeName} reaction-${mood}${hot?' has-streak':''}${count===8?' has-festival-streak':''}" data-avatar="${avatar}" data-animal="${kind}" data-costume="${costumeName}" aria-hidden="true" style="--kp-delay:-${(avatar*0.37%2).toFixed(2)}s"><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true">${kavpopArt(avatar)}${KP_SPARKS}${hot?`<g class="character-menorah" transform="translate(106 3) scale(.29)">${THEME==='animals'?flameArt(Math.min(99,Math.trunc(streak))):menorahArt(count)}</g>`:''}</svg></span>`;
+    const art = animalArt(kind,fur);
+    const costume=dressed?costumeArt(variant):{tunic:'',head:'',shield:''};
+    return `<span class="party-character costume-${costumeName} reaction-${mood}${hot?' has-streak':''}${count===8?' has-festival-streak':''}" data-avatar="${avatar}" data-animal="${kind}" data-costume="${costumeName}" aria-hidden="true"><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true"><g class="character-body"><g class="character-tail">${art.tail}</g><g class="character-feet" fill="${art.paws}"><ellipse cx="59" cy="171" rx="17" ry="9"/><ellipse cx="101" cy="171" rx="17" ry="9"/></g>${art.body}${costume.tunic}<g class="character-arm character-arm-left">${art.armLeft}</g><g class="character-arm character-arm-right">${art.armRight}${costume.shield}</g><g class="character-head">${art.ears}<ellipse cx="80" cy="73" rx="43" ry="38" fill="${fur}"/>${art.mask}${art.muzzle}${classicFace}${art.whiskers}${classicMouths}${costume.head}</g></g><g class="character-excitement" fill="#e7b74b"><path d="m130 48 3-8 3 8 8 3-8 3-3 8-3-8-8-3ZM23 29l2-6 3 6 6 2-6 3-3 6-2-6-6-3Z"/><path d="M127 75h10M132 70v10" fill="none" stroke="#698cbc" stroke-width="3" stroke-linecap="round"/></g>${hot?`<g class="character-menorah" transform="translate(106 3) scale(.29)">${THEME==='animals'?flameArt(Math.min(99,Math.trunc(streak))):menorahArt(count)}</g>`:''}</svg></span>`;
   }
   globalThis.PartyCharacters = Object.freeze({html,describe,menorah,setup,get style(){return STYLE;},team:TEAM,teamOf:team,get count(){return COUNT;},get theme(){return THEME;}});
 })();
