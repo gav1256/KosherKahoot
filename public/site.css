@@ -263,3 +263,6 @@ details.mv-card summary{cursor:pointer}
 .mv-form input,.mv-form select{width:auto;flex:1 1 130px}.mv-form .btn{flex:0 0 auto}
 .mv-fixed input,.mv-fixed select{width:auto;flex:1 1 120px}
 .mv-grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.top nav .lang-switch select{appearance:auto;background:color-mix(in srgb,var(--k-on-page) 10%,transparent);border:2px solid color-mix(in srgb,var(--k-on-page) 16%,transparent);color:var(--k-on-page);border-radius:14px;min-height:44px;padding:5px 10px;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.top nav .lang-switch option{color:#1a0a24;background:#fff}

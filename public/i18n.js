@@ -105,7 +105,7 @@
     'Call in or join a demo below. Players will appear right here.':'הצטרפו בטלפון, בקישור או בהדגמה למטה. המשתתפים יופיעו כאן.',
     'JOIN THE FUN':'מצטרפים לכיף', 'A phone call away.':'במרחק שיחת טלפון.',
     'Call this number and stay on the line. Answer with keys 1-4.':'חייגו למספר והישארו על הקו. עונים בעזרת המקשים 1–4.',
-    'Connect a phone number to let your guests dial in.':'חברו מספר טלפון כדי לאפשר הצטרפות בשיחה.', 'Enter {code}# to join.':'להצטרפות, הקלידו {code} ואחריו #.', '{n} phone minutes left':'נשארו {n} דקות טלפון', 'No phone minutes left. Callers are turned away; buy more on My games.':'נגמרו דקות הטלפון. מתקשרים לא יכולים להצטרף; אפשר לקנות עוד בדף המשחקים שלי.', 'Set up phone play':'הגדרת הצטרפות בטלפון',
+    'Connect a phone number to let your guests dial in.':'חברו מספר טלפון כדי לאפשר הצטרפות בשיחה.', 'Enter {code}# to join.':'להצטרפות, הקלידו {code} ואחריו #.', 'Game languages':'שפות המשחק', 'Shown on the board and phones, first one on top':'מוצגות בלוח ובטלפונים, הראשונה למעלה', '{n} phone minutes left':'נשארו {n} דקות טלפון', 'No phone minutes left. Callers are turned away; buy more on My games.':'נגמרו דקות הטלפון. מתקשרים לא יכולים להצטרף; אפשר לקנות עוד בדף המשחקים שלי.', 'Set up phone play':'הגדרת הצטרפות בטלפון',
     'Demo mode is disabled. Enable DEMO_MODE in your local .env file to try the keypad.':'מצב ההדגמה כבוי. הפעילו DEMO_MODE בקובץ ‎.env המקומי כדי לנסות את המקשים.',
     '{name} - Answer locked in. Watch the board for the reveal.':'{name} - התשובה נקלטה. ממתינים לחשיפה על הלוח.',
     '{name} - Tap 1, 2, 3 or 4 to answer.':'{name} - לחצו 1, 2, 3 או 4 כדי לענות.',

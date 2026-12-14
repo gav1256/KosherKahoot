@@ -87,12 +87,18 @@
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* Memory session still works. */ } },
     remove(key) { try { localStorage.removeItem(key); } catch { /* Memory session still works. */ } }
   };
-  let language = ['en', 'yi', 'fr'].includes(storage.get(LANGUAGE_KEY)) ? storage.get(LANGUAGE_KEY) : 'he';
-  const LANGUAGE_ORDER = ['he', 'yi', 'en', 'fr'], LANGUAGE_NAMES = { he: 'עברית', yi: 'יידיש', en: 'English', fr: 'Français' };
+  // Until the player picks a language, the game's first language is used.
+  let picked = ['he', 'en', 'yi', 'fr'].includes(storage.get(LANGUAGE_KEY)), language = picked ? storage.get(LANGUAGE_KEY) : 'he';
+  let gameLanguages = ['he', 'en'];
+  function useGameLanguages(list) {
+    if (!Array.isArray(list) || list.length !== 2) return;
+    gameLanguages = list;
+    if (!picked && language !== list[0]) { language = list[0]; renderKey = ''; }
+  }
+  const LANGUAGE_ORDER = ['he', 'yi', 'en', 'fr'];
   // English and French are the left-to-right, Latin-script languages.
   const latin = () => language === 'en' || language === 'fr';
   const latinKey = () => language === 'fr' ? 'fr' : 'en', hebrewKey = () => language === 'yi' ? 'yi' : 'he';
-  const nextLanguage = () => LANGUAGE_ORDER[(LANGUAGE_ORDER.indexOf(language) + 1) % LANGUAGE_ORDER.length];
   let saved = {};
   try { saved = JSON.parse(storage.get(SESSION_KEY) || '{}') || {}; } catch { /* Ignore corrupt local storage. */ }
   let token = typeof saved.token === 'string' ? saved.token : '';
@@ -131,7 +137,8 @@
   }
   function bilingual(english, hebrew, className = '') {
     const box = element('div', `bilingual ${className}`);
-    const parts = [[language === 'yi' ? 'yi' : 'he', 'rtl', hebrew], [language === 'fr' ? 'fr' : 'en', 'ltr', english]].filter(([, , text]) => typeof text === 'string' && text.trim());
+    const parts = [[hebrewScript(), 'rtl', hebrew], [latinScript(), 'ltr', english]].filter(([, , text]) => typeof text === 'string' && text.trim());
+    if (latin()) parts.reverse();
     for (const [lang, direction, text] of parts.length ? parts : [['he', 'rtl', '—']]) {
       const span = element('span', '', text);
       span.lang = lang; span.dir = direction; box.append(span);
@@ -139,9 +146,11 @@
     return box;
   }
   // Quiz content: Yiddish players see the Yiddish text in the Hebrew-script line when the quiz has it.
-  function hebrewSide(hebrew, yiddish) { return (language === 'yi' && yiddish) || hebrew || yiddish || ''; }
+  const hebrewScript = () => language === 'yi' || language === 'he' ? language : gameLanguages.includes('yi') ? 'yi' : 'he';
+  const latinScript = () => language === 'fr' || language === 'en' ? language : gameLanguages.includes('fr') ? 'fr' : 'en';
+  function hebrewSide(hebrew, yiddish) { return (hebrewScript() === 'yi' && yiddish) || hebrew || yiddish || ''; }
   // French players see the French text in the Latin-script line when the quiz has it.
-  function latinSide(english, french) { return (language === 'fr' && french) || english || french || ''; }
+  function latinSide(english, french) { return (latinScript() === 'fr' && french) || english || french || ''; }
   // Interface labels show only the chosen language; quiz content shows both.
   function local(english, hebrew, className = '') { return !latin() ? bilingual('', hebrew || english, className) : bilingual(english || hebrew, '', className); }
   function button(text, className, action) {
@@ -208,7 +217,7 @@
       if (!animalPending(next)) { animalClaim = null; animalError = ''; }
       else if (animalClaim?.status === 'checking' && started >= animalClaim.checkAt) { animalClaim = null; if (animalError === 'checking') animalError = 'retry'; }
       if (locked && locked.key !== nextKey) { locked = null; answerPending = false; }
-      state = next; connected = true; lastSuccess = Date.now();
+      state = next; useGameLanguages(next?.quiz?.languages); connected = true; lastSuccess = Date.now();
       window.PartyCharacters?.setup?.({ theme: next?.animalChoices?.theme, count: next?.animalChoices?.count });
       if (next.self.answered && nextKey && Number.isInteger(next.self.answer)) locked = { key: nextKey, answer: next.self.answer, confirmed: true };
       if (!locked || locked.confirmed || state.phase !== 'question') { errorKey = ''; serverDetail = ''; }
@@ -595,7 +604,7 @@
     document.documentElement.lang = language; document.documentElement.dir = latin() ? 'ltr' : 'rtl';
     const quizName = (latin() ? latinSide(state?.quiz?.title, state?.quiz?.titleFr) : hebrewSide(state?.quiz?.titleHe, state?.quiz?.titleYi)) || state?.quiz?.title || '';
     document.title = window.KK_CLOUD ? `${quizName || (latin() ? 'KavPop!' : 'קו פופ!')}` : !latin() ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
-    { const next = nextLanguage(); languageButton.textContent = LANGUAGE_NAMES[next]; languageButton.lang = next; languageButton.dir = next === 'en' || next === 'fr' ? 'ltr' : 'rtl'; }
+    languageButton.value = language;
     if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && !brandName.querySelector('.kp-logo')) { brandName.innerHTML = '<span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span>'; brandName.parentElement.setAttribute('aria-label', 'KavPop!'); } }
     document.getElementById('footer').textContent = window.KK_CLOUD ? (latin() ? 'KavPop!' : 'קו פופ!') : t('footer');
     const message = notice(); if (message) root.append(message);
@@ -645,8 +654,8 @@
     const hint = document.getElementById('answer-hint');
     if (hint) hint.textContent = t(state.phase !== 'question' ? 'next' : answerPending ? 'sending' : locked?.key === roundKey(state) ? locked.confirmed ? 'locked' : 'answerUncertain' : remaining() === 0 ? 'closed' : 'choose');
   }
-  languageButton.addEventListener('click', () => {
-    language = nextLanguage(); storage.set(LANGUAGE_KEY, language); render(true);
+  languageButton.addEventListener('change', () => {
+    language = LANGUAGE_ORDER.includes(languageButton.value) ? languageButton.value : 'he'; picked = true; storage.set(LANGUAGE_KEY, language); render(true);
   });
   window.addEventListener('online', () => poll());
   window.addEventListener('offline', () => { connected = false; errorKey = 'network'; render(); });
