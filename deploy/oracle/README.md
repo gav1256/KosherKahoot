@@ -1,4 +1,4 @@
-# Run Party Quiz on an Oracle Cloud free VM with Cloudflare Tunnel
+# Run KavPop! on an Oracle Cloud free VM with Cloudflare Tunnel
 
 The same site that runs on Cloudflare Workers today (`cloud/*.mjs`) runs here on
 plain Node (`host/server.mjs`). Each game and the site data are SQLite files in

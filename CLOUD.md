@@ -1,4 +1,4 @@
-# Party Quiz online (Cloudflare)
+# KavPop! online (Cloudflare)
 
 A multi-user quiz site on Cloudflare: accounts, guest games, random join codes,
 one shared phone number for every game, and paid plans (PayPal).

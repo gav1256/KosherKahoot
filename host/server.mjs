@@ -119,7 +119,7 @@ export async function start({ port = PORT, host = HOST, dataDir = DATA_DIR } = {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { url, env } = await start();
-  console.log(`Party Quiz is running at ${url}  (data: ${DATA_DIR})`);
+  console.log(`KavPop! is running at ${url}  (data: ${DATA_DIR})`);
   console.log(`Translation: ${env.AI ? env.AI.kind : 'not set up'} · Phone: ${env.TELNYX_API_KEY ? 'set up' : 'not set up'} · Payments: ${env.PAYPAL_CLIENT_ID ? (env.PAYPAL_ENV === 'live' ? 'PayPal live' : 'PayPal sandbox') : 'not set up'}`);
   const stop = () => { console.log('Stopping.'); process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);

@@ -571,10 +571,10 @@
     renderKey = fingerprint; root.replaceChildren(); root.setAttribute('aria-busy', String(joining || Boolean(token && !state)));
     document.documentElement.lang = language; document.documentElement.dir = language === 'en' ? 'ltr' : 'rtl';
     const quizName = (language === 'en' ? state?.quiz?.title : hebrewSide(state?.quiz?.titleHe, state?.quiz?.titleYi)) || state?.quiz?.title || '';
-    document.title = window.KK_CLOUD ? `${quizName || (language === 'en' ? 'Party Quiz' : 'חידון פארטי')}` : language !== 'en' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
+    document.title = window.KK_CLOUD ? `${quizName || (language === 'en' ? 'KavPop!' : 'קו פופ!')}` : language !== 'en' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
     { const next = nextLanguage(); languageButton.textContent = LANGUAGE_NAMES[next]; languageButton.lang = next; languageButton.dir = next === 'en' ? 'ltr' : 'rtl'; }
-    if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && brandName.textContent !== 'Party Quiz') { brandName.innerHTML = '<span>Party</span> <span>Quiz</span>'; brandName.parentElement.setAttribute('aria-label', 'Party Quiz'); } }
-    document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'en' ? 'Party Quiz' : 'חידון פארטי') : t('footer');
+    if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && brandName.textContent !== 'KavPop!') { brandName.innerHTML = '<span>KavPop!</span>'; brandName.parentElement.setAttribute('aria-label', 'KavPop!'); } }
+    document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'en' ? 'KavPop!' : 'קו פופ!') : t('footer');
     const message = notice(); if (message) root.append(message);
     if (!token) { joinScreen(); return; }
     if (!state) { root.append(element('p', 'loading', t('connecting'))); return; }

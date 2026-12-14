@@ -11,7 +11,6 @@ window.Site = (() => {
     'כניסה למשחק': 'גייט אריין', 'להנחות משחק': 'פירן א שפיל', 'המשחקים שלי': 'מיינע שפילן', 'פתיחת חשבון': 'עפנט א חשבון',
     'משחק כאורח, בלי הרשמה': 'שפילט אלס גאסט, אן רעגיסטרירן', 'המשחק שלי כאורח': 'מיין גאסט־שפיל', 'מחירים': 'פרייזן', 'יציאה': 'ארויסגיין', 'כניסה': 'אריינגיין',
     'משחק אורח נמחק אחרי יום. שמרו את השאלות כקובץ zip ופתחו אותו בפעם הבאה.': 'א גאסט־שפיל ווערט אויסגעמעקט נאך א טאג. היט אפ די פראגעס אלס zip און עפנט עס די קומענדיגע מאל.',
-    'חידון פארטי': 'פארטי קוויז',
   };
   const heOrYi = he => (yiddish && YI[he]) || he;
   // Hebrew first and bigger, English underneath.
@@ -29,9 +28,9 @@ window.Site = (() => {
     return data;
   }
   // The site's name (one place to change it).
-  const BRAND = { he: 'חידון פארטי', en: 'Party Quiz' };
+  const BRAND = { he: 'קו פופ!', en: 'KavPop!' };
   function top(links = '') {
-    return `<header class="top"><a class="brand" href="/"><span class="he" lang="he">${heOrYi(BRAND.he)}</span><span class="en" lang="en">${BRAND.en}</span></a><nav>${links}${languageSwitch()}<span id="acct"></span></nav></header>`;
+    return `<header class="top"><a class="brand" href="/"><span class="he" lang="he">${heOrYi(BRAND.he)}</span><span class="en" lang="en"><bdi>${BRAND.en}</bdi></span></a><nav>${links}${languageSwitch()}<span id="acct"></span></nav></header>`;
   }
   // Fills the account corner of the top bar: sign in, or the signed-in email and sign out.
   let mePromise = null;
