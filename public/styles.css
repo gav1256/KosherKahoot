@@ -1204,3 +1204,6 @@ html,body{max-width:100%;overflow-x:hidden}
 .auto-settings-card .animal-settings-form .field{flex:0 1 180px}
 .board-next-bottom{display:flex;justify-content:center;margin-top:18px}
 .board-next-bottom .board-next{font-size:24px;padding:14px 34px}
+.phone-line-row{display:flex;align-items:baseline;gap:10px;line-height:1.15}
+.phone-line-row+.phone-line-row{margin-top:4px}
+.phone-country{font-size:.45em;font-weight:800;opacity:.75;min-width:3.2em}

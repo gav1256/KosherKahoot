@@ -86,6 +86,7 @@
     '{answered} / {total} answered':'{answered} מתוך {total} ענו',
     '{questions} questions - {players} on the line':'{questions} שאלות - {players} משתתפים מחוברים',
     'Call':'חייגו', 'Open the lobby':'פתיחת חדר ההמתנה', 'Let us play':'מתחילים לשחק',
+    'Israel':'ישראל', 'USA':'ארה״ב',
     'Show results':'הצגת התוצאות', 'Automatic mode':'מצב אוטומטי', 'Run automatically':'מעבר אוטומטי בין המסכים', 'Seconds on results':'שניות במסך התוצאות', 'Seconds on leaderboard':'שניות במסך המובילים', 'Save':'שמירה',
     'Off: the host presses Next for results, the leaderboard and the next question. On: the game moves on by itself after the seconds you choose.':'כבוי: המנחה לוחץ הבא לתוצאות, למובילים ולשאלה הבאה. פועל: המשחק עובר לבד אחרי מספר השניות שבחרתם.',
     'Automatic mode is on.':'המצב האוטומטי פועל.', 'Automatic mode is off. The host presses Next.':'המצב האוטומטי כבוי. המנחה לוחץ הבא.', 'Automatic mode saved.':'המצב האוטומטי נשמר.',

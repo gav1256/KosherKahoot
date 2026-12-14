@@ -6,7 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
-import { Telnyx } from '../lib/telnyx.mjs';
+import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
 import { createTranslator } from '../lib/translation.mjs';
@@ -44,10 +44,11 @@ export class GameRoom extends DurableObject {
       return { url, configured: true, qrUrl: '/api/share/qr', code: this.cloud.code ?? '', site: this.cloud.origin };
     };
     this.web.setShare = () => { throw new AppError('The join link is set automatically online.', 409); };
-    this.phoneNumber = phone ? env.TELNYX_PHONE_NUMBER ?? '' : '';
+    this.phoneNumbers = phone ? phoneNumbersFrom(env) : [];
+    this.phoneNumber = this.phoneNumbers[0]?.number ?? '';
     // One shared number for every game: the phone line (cloud/phone.mjs) answers,
     // asks for the game code and hands the call over here. No per-game routing.
-    this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, timeoutMs: 10000 });
+    this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, phoneNumbers: this.phoneNumbers, timeoutMs: 10000 });
     const google = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
     // Online: Google Translate when a credential is set, otherwise Cloudflare Workers AI.
     this.translate = env.GOOGLE_TRANSLATION_CREDENTIALS || !env.AI ? google : async input => {
@@ -95,7 +96,7 @@ export class GameRoom extends DurableObject {
 
   // ----- live screens over websockets -----
   hostState(view) {
-    const state = { ...this.game.state({ phoneNumber: this.phoneNumber }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto' } };
+    const state = { ...this.game.state({ phoneNumber: this.phoneNumber, phoneNumbers: this.phoneNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto' } };
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }

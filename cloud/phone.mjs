@@ -3,7 +3,7 @@
 // webhook for the call goes straight to the game's room.
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat } from '../lib/store.mjs';
-import { verifyWebhook } from '../lib/telnyx.mjs';
+import { verifyWebhook, phoneNumbersFrom, isOurNumber } from '../lib/telnyx.mjs';
 import { json, errorResponse } from './common.mjs';
 
 const ROUTE_TTL = 12 * 3600 * 1000;
@@ -71,8 +71,7 @@ export class PhoneLine extends DurableObject {
     }
     if (type === 'call.initiated') {
       if (p.direction !== 'incoming' || call) return json(200, { ignored: true });
-      const destination = typeof p.to === 'string' ? p.to.replace(/\D/g, '') : '';
-      if (this.env.TELNYX_PHONE_NUMBER && destination !== this.env.TELNYX_PHONE_NUMBER.replace(/\D/g, '')) return json(200, { ignored: true });
+      if (!isOurNumber(phoneNumbersFrom(this.env), p.to)) return json(200, { ignored: true });
       this.prune();
       this.kv.put(key, { from: p.from ?? '', connectionId: p.connection_id ?? null, initiatedAt: Date.parse(event.occurred_at) || Date.now(), tries: 0, at: Date.now() });
       await this.command(callId, 'answer', { send_silence_when_idle: true });

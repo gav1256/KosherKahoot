@@ -80,6 +80,23 @@ over, then **End event** gives it back, as before. Without them, set the Telnyx
 Voice API application's webhook URL to `https://<worker>/api/telnyx` once.
 Phone calls go to the game named by `PHONE_GAME` (`rosenthal`).
 
+### More than one dial-in number (Israel + US)
+
+List every number in `TELNYX_PHONE_NUMBERS`, e.g. `IL:+972XXXXXXXXX,US:+1XXXXXXXXXX`
+(a Worker variable or secret). Assign each number in Telnyx to the same Voice API
+application. Callers on any number type the game code and reach the same games;
+screens show all the numbers with their country. `TELNYX_PHONE_NUMBER` alone still works.
+
+### Later: LiveKit instead of Telnyx call control
+
+Call control costs Telnyx's inbound rate plus $0.002/min and scales without our
+servers. At high volume (roughly 20,000+ phone minutes a month) LiveKit SIP on the
+Oracle VM `livekit-quiz` saves that $0.002/min. It is installed (`/opt/livekit`,
+Docker: redis, livekit-server, livekit/sip) and Telnyx has an IP SIP connection
+"Party Quiz LiveKit" pointing at it, with no number yet. Switching needs a phone
+agent that speaks the prompts (recorded audio) and reads DTMF, routed by game code
+exactly like `cloud/phone.mjs`; moving a number to that SIP connection switches it.
+
 ## Local test
 
 ```sh
