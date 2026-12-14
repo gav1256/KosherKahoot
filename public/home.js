@@ -8,7 +8,7 @@
   const m = await me();
   const signedIn = Boolean(m.user || m.admin);
   page.innerHTML = `${top()}<main class="home">
-    <div class="kp-hero" aria-label="KavPop!"><img class="kp-mascot" src="/mascot.svg" alt="">${logo('kp-big')}</div>
+    <div class="kp-hero" aria-label="KavPop!"><img class="kp-mascot" src="/mascot.webp" alt="">${logo('kp-big')}</div>
     <form class="card code-card" id="join">
       <h1>${bi('הצטרפות למשחק', 'Join a game')}</h1>
       <label for="code">${bi('הקוד שעל המסך', 'The code on the screen')}</label>
