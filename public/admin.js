@@ -20,7 +20,7 @@
     const ok = games.some(g => g.slug === current) || (isAdmin && (current === 'new' || special[current]));
     if (!ok) current = games[0]?.slug ?? (isAdmin ? 'new' : '');
     subs = []; extra = {};
-    if (current === '_users') extra.users = (await api('/api/admin/users')).users;
+    if (current === '_users') [extra.users, extra.pricing] = await Promise.all([api('/api/admin/users').then(r => r.users), api('/api/pricing').then(r => r.pricing)]);
     else if (current === '_prices') extra.pricing = (await api('/api/pricing')).pricing;
     else if (current === '_orders') extra.orders = (await api('/api/admin/orders')).orders;
     else if (current === '_phone') extra.line = await api('/api/admin/phone-line').catch(error => ({ error: error.message }));
@@ -109,7 +109,7 @@
   const day = t => t ? new Date(t).toLocaleDateString('he-IL') : '—';
   function usersPage() {
     return `<div class="card"><h2>${bi('חשבונות', 'Accounts')}</h2>${extra.users.length ? extra.users.map(u => `<div class="user-row"><div><strong dir="ltr">${esc(u.email)}</strong>${u.name ? ` · ${esc(u.name)}` : ''}</div>
-      <div class="hint">${esc(`${u.games} משחקים · ${u.memberUntil > Date.now() ? `מנוי עד ${day(u.memberUntil)}` : 'חינם'}${u.isAdmin ? ' · מנהל' : ''}`)} · ${esc(`${u.games} games · ${u.memberUntil > Date.now() ? 'member' : 'free'}`)}</div>
+      <div class="hint">${esc(`${u.games} משחקים · ${u.memberUntil > Date.now() ? `מנוי עד ${day(u.memberUntil)} · ${u.phoneMinutes ?? 0} דקות` : 'חינם'}${u.isAdmin ? ' · מנהל' : ''}`)} · ${esc(`${u.games} games · ${u.memberUntil > Date.now() ? `member · ${u.phoneMinutes ?? 0} min` : 'free'}`)}</div>
       <div class="actions">${button('member30', u.id, '+30 ימי מנוי', '+30 member days', 'small ok')}${u.memberUntil > Date.now() ? button('member0', u.id, 'ביטול מנוי', 'End membership', 'small bad') : ''}${button('setpass', u.id, 'סיסמה חדשה', 'New password', 'small alt')}</div></div>`).join('') : bi('עדיין אין חשבונות', 'No accounts yet')}</div>`;
   }
   function pricesPage() {
@@ -117,10 +117,12 @@
     return `<form class="card" id="prices"><h2>${bi('מחירים ומגבלות', 'Prices and limits')}</h2>
       <label>${bi('מטבע', 'Currency')} <input id="pcur" maxlength="3" value="${esc(p.currency)}" style="width:90px" dir="ltr"></label>
       <h3>${bi('חינם ואורחים', 'Free and guests')}</h3><label>${bi('שחקנים', 'Players')} ${n('pfree', p.free.players)}</label>
-      <h3>${bi('מנוי', 'Membership')}</h3><label>${bi('מחיר', 'Price')} ${n('pmp', p.member.price, '0.01')}</label> <label>${bi('ימים', 'Days')} ${n('pmd', p.member.days)}</label> <label>${bi('שחקנים', 'Players')} ${n('pmn', p.member.players)}</label>
+      <h3>${bi('מנוי', 'Membership')}</h3><label>${bi('מחיר', 'Price')} ${n('pmp', p.member.price, '0.01')}</label> <label>${bi('ימים', 'Days')} ${n('pmd', p.member.days)}</label> <label>${bi('שחקנים', 'Players')} ${n('pmn', p.member.players)}</label> <label>${bi('דקות טלפון', 'Phone minutes')} ${n('pmm', p.member.minutes)}</label>
       <label>${bi('הנחת מנוי על כרטיסים (%)', 'Member discount on passes (%)')} ${n('pdisc', p.memberDiscountPercent)}</label>
       <h3>${bi('כרטיסים למשחק אחד', 'One-game passes')}</h3><label>${bi('ימים', 'Days')} ${n('pdays', p.passDays)}</label>
-      ${p.passes.map((x, i) => `<div class="row"><label>${bi('שחקנים', 'Players')} ${n(`pp${i}`, x.players)}</label> <label>${bi('מחיר', 'Price')} ${n(`pr${i}`, x.price, '0.01')}</label></div>`).join('')}
+      ${p.passes.map((x, i) => `<div class="row"><label>${bi('שחקנים', 'Players')} ${n(`pp${i}`, x.players)}</label> <label>${bi('מחיר', 'Price')} ${n(`pr${i}`, x.price, '0.01')}</label> <label>${bi('דקות טלפון', 'Phone minutes')} ${n(`pm${i}`, x.minutes)}</label></div>`).join('')}
+      <h3>${bi('דקות נוספות למשחק', 'Extra minutes for a game')}</h3><label>${bi('דקות', 'Minutes')} ${n('pxm', p.extra.minutes)}</label> <label>${bi('מחיר', 'Price')} ${n('pxp', p.extra.price, '0.01')}</label>
+      <p class="hint">${bi('דקות נספרות לכל מתקשר, מעוגלות לדקה שלמה.', 'Minutes count per caller, rounded up to whole minutes.')}</p>
       <div class="actions"><button class="btn" type="submit">${bi('שמירה', 'Save')}</button></div></form>`;
   }
   function phonePage() {
@@ -160,7 +162,7 @@
     if (action === 'cancel') { editing = null; render(); return; }
     if (['member30', 'member0', 'setpass', 'line-online', 'line-pc'].includes(action)) {
       try {
-        if (action === 'member30') await api(`/api/admin/users/${id}`, { memberDays: 30 });
+        if (action === 'member30') await api(`/api/admin/users/${id}`, { addPhoneMinutes: extra.pricing?.member?.minutes ?? 0, memberDays: 30 });
         if (action === 'member0' && confirm('לבטל את המנוי? · End the membership?')) await api(`/api/admin/users/${id}`, { memberDays: 0 });
         if (action === 'setpass') { const pw = prompt('סיסמה חדשה (לפחות 6 תווים) · New password (6+ characters)'); if (pw) { await api(`/api/admin/users/${id}`, { password: pw }); note = `<div class="card msg ok">${bi('הסיסמה נקבעה', 'Password set')}</div>`; } }
         if (action === 'line-online' || action === 'line-pc') { el.disabled = true; await api('/api/admin/phone-line', { target: action === 'line-online' ? 'online' : 'pc' }); }
@@ -195,7 +197,7 @@
       event.preventDefault();
       const v = id => document.getElementById(id).value, p = extra.pricing;
       try {
-        await api('/api/admin/pricing', { currency: v('pcur').toUpperCase(), free: { players: v('pfree') }, member: { price: v('pmp'), days: v('pmd'), players: v('pmn') }, memberDiscountPercent: v('pdisc'), passDays: v('pdays'), passes: p.passes.map((x, i) => ({ id: x.id, players: v(`pp${i}`), price: v(`pr${i}`) })) }, 'PUT');
+        await api('/api/admin/pricing', { currency: v('pcur').toUpperCase(), free: { players: v('pfree') }, member: { price: v('pmp'), days: v('pmd'), players: v('pmn'), minutes: v('pmm') }, extra: { minutes: v('pxm'), price: v('pxp') }, memberDiscountPercent: v('pdisc'), passDays: v('pdays'), passes: p.passes.map((x, i) => ({ id: x.id, players: v(`pp${i}`), price: v(`pr${i}`), minutes: v(`pm${i}`) })) }, 'PUT');
         note = `<div class="card msg ok">${bi('המחירים נשמרו', 'Prices saved')}</div>`;
       } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
       await refresh(); return;

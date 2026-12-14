@@ -6,6 +6,7 @@
   const [{ pricing: p }, m] = await Promise.all([api('/api/pricing'), me()]);
   const member = m.user?.member;
   const cur = v => money(v, p.currency);
+  const num = n => Number(n ?? 0).toLocaleString('en-US');
   const params = new URLSearchParams(location.search);
   page.innerHTML = `${top()}<main><h1>${bi('מחירים', 'Prices')}</h1>
     ${params.get('paid') === '0' ? `<div class="card msg err">${bi('התשלום לא הושלם. לא חויבתם.', 'The payment was not finished. You were not charged.')}</div>` : ''}
@@ -17,12 +18,13 @@
         <div class="meta">${bi(`עד ${p.free.players} שחקנים · רק באתר · אפשר גם כאורח`, `Up to ${p.free.players} players · web only · guests too`)}</div>
         <div class="actions"><a class="btn alt" href="/">${bi('להתחיל', 'Start')}</a></div></section>
       <section class="card game"><h2>${bi('מנוי', 'Membership')} · ${cur(p.member.price)}</h2>
-        <div class="meta">${bi(`${p.member.days} ימים · עד ${p.member.players} שחקנים בכל משחק · אפשר להתקשר · ${p.memberDiscountPercent}% הנחה על משחקים גדולים`, `${p.member.days} days · up to ${p.member.players} players in every game · phone call-in · ${p.memberDiscountPercent}% off big games`)}</div>
+        <div class="meta">${bi(`${p.member.days} ימים · עד ${p.member.players} שחקנים בכל משחק · ${num(p.member.minutes)} דקות טלפון · ${p.memberDiscountPercent}% הנחה על משחקים גדולים`, `${p.member.days} days · up to ${p.member.players} players in every game · ${num(p.member.minutes)} phone minutes · ${p.memberDiscountPercent}% off big games`)}</div>
         <div class="actions">${m.user ? `<button class="btn" type="button" data-buy="member">${bi(member ? 'הארכת המנוי' : 'הצטרפות', member ? 'Extend' : 'Join')}</button>` : `<a class="btn" href="/login?mode=signup&next=/plans">${bi('פתיחת חשבון', 'Create an account')}</a>`}</div></section>
       <section class="card game"><h2>${bi('משחק גדול חד-פעמי', 'One big game')}</h2>
         <div class="meta">${bi(`כרטיס למשחק אחד, פעיל ${p.passDays} ימים, עם טלפון`, `A pass for one game, for ${p.passDays} days, with phone call-in`)}</div>
-        <ol class="aq-answers">${p.passes.map(x => `<li>${bi(`עד ${x.players} שחקנים · ${cur(x.price)}${member ? ` · למנויים ${cur(x.price * (100 - p.memberDiscountPercent) / 100)}` : ''}`, `Up to ${x.players} players · ${cur(x.price)}${member ? ` · members ${cur(x.price * (100 - p.memberDiscountPercent) / 100)}` : ''}`)}</li>`).join('')}</ol>
+        <ol class="aq-answers">${p.passes.map(x => `<li>${bi(`עד ${x.players} שחקנים · ${num(x.minutes)} דקות טלפון · ${cur(x.price)}${member ? ` · למנויים ${cur(x.price * (100 - p.memberDiscountPercent) / 100)}` : ''}`, `Up to ${x.players} players · ${num(x.minutes)} phone minutes · ${cur(x.price)}${member ? ` · members ${cur(x.price * (100 - p.memberDiscountPercent) / 100)}` : ''}`)}</li>`).join('')}</ol>
         <p class="hint">${bi('קונים את הכרטיס בדף "המשחקים שלי", ליד המשחק.', 'Buy the pass on "My games", next to the game.')}</p>
+        <p class="hint">${bi(`דקות טלפון נספרות לכל מתקשר: 50 מתקשרים במשחק של 20 דקות = 1,000 דקות. שחקנים באתר לא נספרים. נגמרו? ${num(p.extra.minutes)} דקות נוספות ב-${cur(p.extra.price)}.`, `Phone minutes count per caller: 50 callers in a 20-minute game = 1,000 minutes. Web players don't count. Ran out? ${num(p.extra.minutes)} more minutes for ${cur(p.extra.price)}.`)}</p>
         <div class="actions"><a class="btn alt" href="/games">${bi('המשחקים שלי', 'My games')}</a></div></section>
     </div></main>`;
   page.addEventListener('click', async event => {

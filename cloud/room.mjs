@@ -8,6 +8,8 @@ const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
 const FILLER_NUMBERS = Object.freeze([{ country: 'IL', number: '+972 3-000-0000' }, { country: 'US', number: '+1 800-000-0000' }]);
+// A call still open this long is charged and stops counting (a lost hang-up).
+const MAX_CALL_MS = 4 * 3600 * 1000;
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
 import { createTranslator } from '../lib/translation.mjs';
@@ -81,6 +83,7 @@ export class GameRoom extends DurableObject {
     if (g.phase !== 'lobby') for (const p of g.players) if (animalPending(p)) times.push(p.animalChoiceEndsAt);
     for (const c of d.commands) if (c.status === 'queued') times.push(c.retryAt ?? now);
     for (const c of Object.values(d.calls)) if (c.capacity && c.state === 'answered') times.push(c.capacityEndsAt);
+    for (const start of Object.values(d.cloud?.meter ?? {})) times.push(start + MAX_CALL_MS + 1000);
     const valid = times.filter(Number.isFinite);
     return valid.length ? Math.min(...valid) : null;
   }
@@ -95,12 +98,58 @@ export class GameRoom extends DurableObject {
     try { this.advance(); } catch { /* the next request or alarm retries */ }
     this.background();
     this.pushNow();
+    await this.settle();
     this.schedule();
+  }
+
+  phoneMinutesLeft() { const left = this.phoneSecondsLeft(); return left === null ? null : Math.floor(left / 60); }
+  // ----- phone minutes -----
+  // phoneSeconds: what the plan has left (null = no limit). Calls still running
+  // count against it, so a full line cannot start more calls than it has time for.
+  phoneSecondsLeft(now = Date.now()) {
+    const left = this.cloud.phoneSeconds;
+    if (left === null || left === undefined) return null;
+    const running = Object.values(this.cloud.meter ?? {}).reduce((sum, start) => sum + Math.max(0, now - start) / 1000, 0);
+    return Math.max(0, Math.floor(left - running));
+  }
+  // Every finished call is charged in whole minutes (as the phone company bills us),
+  // taken off here at once and sent to the hub, which keeps the real balance.
+  async settle(now = Date.now()) {
+    const d = this.store.data;
+    if (!d?.cloud) return;
+    const meter = d.cloud.meter ?? {}, done = [];
+    for (const [callId, start] of Object.entries(meter)) {
+      const c = d.calls[callId];
+      if (!c || ['ended', 'replaced'].includes(c.state) || now - start > MAX_CALL_MS) done.push([callId, Math.ceil(Math.max(1, now - start) / 60000) * 60]);
+    }
+    if (done.length) this.store.transact(x => {
+      for (const [callId, seconds] of done) {
+        delete x.cloud.meter[callId];
+        x.cloud.unreported = (x.cloud.unreported ?? 0) + seconds;
+        x.cloud.phoneUsed = (x.cloud.phoneUsed ?? 0) + seconds;
+        if (typeof x.cloud.phoneSeconds === 'number') x.cloud.phoneSeconds = Math.max(0, x.cloud.phoneSeconds - seconds);
+      }
+    });
+    const seconds = this.cloud.unreported ?? 0;
+    if (!seconds || this.reporting) return;
+    this.reporting = true;
+    try {
+      const response = await this.hub().fetch(`https://hub/games/${this.cloud.slug}/phone-usage`, { method: 'POST', body: JSON.stringify({ seconds }) });
+      if (response.ok) {
+        const plan = await response.json();
+        this.store.transact(x => {
+          x.cloud.unreported = Math.max(0, (x.cloud.unreported ?? 0) - seconds);
+          // Anything used while we waited is taken off the hub's fresh number too.
+          if (plan.phoneSeconds === null || typeof plan.phoneSeconds === 'number') x.cloud.phoneSeconds = plan.phoneSeconds === null ? null : Math.max(0, plan.phoneSeconds - x.cloud.unreported);
+        });
+        this.push();
+      }
+    } catch { /* kept in unreported; sent with the next call */ } finally { this.reporting = false; }
   }
 
   // ----- live screens over websockets -----
   hostState(view) {
-    const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto' } };
+    const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }
@@ -176,7 +225,11 @@ export class GameRoom extends DurableObject {
       if (path === '/internal/entitlement' && method === 'POST') return json(200, this.applyPlan(await request.json()));
       if (path === '/internal/phone-adopt' && method === 'POST') {
         requireThat(this.isPhoneGame, 'This game has no phone line.', 409);
-        const result = this.telnyx.adopt(await request.json());
+        const input = await request.json();
+        await this.settle();
+        requireThat(this.phoneSecondsLeft() !== 0, 'This game has used all its phone minutes.', 402);
+        const result = this.telnyx.adopt(input);
+        if (!result.duplicate) this.store.transact(d => { (d.cloud.meter ??= {})[input.callId] = Date.now(); });
         this.advance(); this.background(); this.push(); this.schedule();
         return json(200, result);
       }
@@ -200,6 +253,7 @@ export class GameRoom extends DurableObject {
         const headers = Object.fromEntries(request.headers);
         const result = this.telnyx.receive(Buffer.from(raw), headers);
         this.advance(); this.background(); this.push(); this.schedule();
+        await this.settle();
         return json(200, result);
       }
 
@@ -294,6 +348,7 @@ export class GameRoom extends DurableObject {
     this.store.transact(d => {
       if (typeof input.code === 'string') d.cloud.code = input.code;
       if (typeof input.phone === 'boolean') d.cloud.phone = input.phone;
+      if (input.phoneSeconds === null || Number.isFinite(input.phoneSeconds)) d.cloud.phoneSeconds = input.phoneSeconds === null ? null : Math.max(0, input.phoneSeconds - (d.cloud.unreported ?? 0));
       if (typeof input.themeChoice === 'string') d.cloud.themeChoice = input.themeChoice;
       if (['hanukkah', 'animals'].includes(input.theme)) d.settings.theme = input.theme;
       if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(200, input.players));
@@ -318,7 +373,7 @@ export class GameRoom extends DurableObject {
   }
   summary() {
     const d = this.store.data, g = d.game;
-    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame };
+    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame, phoneMinutesLeft: this.phoneMinutesLeft(), phoneMinutesUsed: Math.round((d.cloud.phoneUsed ?? 0) / 60) };
   }
   removeSamples() {
     // Drop the example questions every new game starts with (only if real ones remain).

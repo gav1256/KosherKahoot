@@ -127,7 +127,7 @@ async function handle(request, env) {
       const outcome = await marked.json().catch(() => ({}));
       if (!marked.ok || outcome.needsAdmin) return redirect('/plans?paid=pending');
     } else if (order.status === 'paid-not-given') return redirect('/plans?paid=pending');
-    return redirect(order.kind === 'pass' ? `/games?paid=${encodeURIComponent(order.slug)}` : '/games?paid=member');
+    return redirect(order.kind === 'minutes' ? '/games?paid=minutes' : order.kind === 'pass' ? `/games?paid=${encodeURIComponent(order.slug)}` : '/games?paid=member');
   }
   if (path === '/pay/cancel') return redirect('/plans?paid=0');
 
@@ -230,6 +230,7 @@ async function handle(request, env) {
     }
     if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') return hub(env, `/games/${match[1]}`, who, { method: 'PATCH', body: JSON.stringify(await readJson(request, 4096)) });
     if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/pass$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/pass`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/minutes$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/minutes`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
     if (path === '/api/admin/backup' && method === 'GET') {
       const response = await hub(env, '/backup', who);
       if (!response.ok) return response;

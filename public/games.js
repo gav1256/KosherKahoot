@@ -7,9 +7,11 @@
   const btn = (href, he, en, cls = '') => `<a class="btn ${cls}" href="${esc(href)}"><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></a>`;
   const button = (attrs, he, en, cls = '') => `<button type="button" class="btn ${cls}" ${attrs}><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></button>`;
   const themes = { auto: ['לפי התאריך (חנוכה בחנוכה)', 'By date (Hanukkah in Hanukkah)'], hanukkah: ['חנוכה: יוונים מול חשמונאים', 'Hanukkah: Greeks vs Maccabees'], animals: ['חיות, בלי קבוצות', 'Animals, no teams'] };
+  const num = n => Number(n ?? 0).toLocaleString('en-US');
   const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
   let note = '';
   if (params.get('paid') === 'member') note = `<div class="card msg ok">${bi('תודה! המנוי פעיל.', 'Thank you! Your membership is on.')}</div>`;
+  else if (params.get('paid') === 'minutes') note = `<div class="card msg ok">${bi('תודה! הדקות נוספו.', 'Thank you! The minutes were added.')}</div>`;
   else if (params.get('paid')) note = `<div class="card msg ok">${bi('תודה! הכרטיס למשחק פעיל.', 'Thank you! The game pass is on.')}</div>`;
 
   async function render() {
@@ -18,10 +20,10 @@
     const cards = data.games.map(g => {
       const base = `/g/${g.slug}`, plan = planNames[g.plan] ?? planNames.free;
       const passes = g.owner !== 'guest' && g.owner !== 'admin' && g.plan !== 'admin' && m.user
-        ? `<details class="buy"><summary>${bi('עוד שחקנים וטלפון', 'More players and phone')}</summary><div class="actions">${pricing.passes.map(p => button(`data-buy="${esc(p.id)}" data-slug="${esc(g.slug)}"`, `עד ${p.players} שחקנים · ${money(member ? p.price * (100 - pricing.memberDiscountPercent) / 100 : p.price, pricing.currency)}`, `Up to ${p.players} · ${money(member ? p.price * (100 - pricing.memberDiscountPercent) / 100 : p.price, pricing.currency)}`, 'alt')).join('')}</div><p class="hint">${bi(`הכרטיס פעיל ${pricing.passDays} ימים${member ? ` · ${pricing.memberDiscountPercent}% הנחת מנוי` : ''}`, `The pass lasts ${pricing.passDays} days${member ? ` · ${pricing.memberDiscountPercent}% member discount` : ''}`)}</p></details>` : '';
+        ? `<details class="buy"><summary>${bi('עוד שחקנים וטלפון', 'More players and phone')}</summary><div class="actions">${pricing.passes.map(p => button(`data-buy="${esc(p.id)}" data-slug="${esc(g.slug)}"`, `עד ${p.players} שחקנים · ${num(p.minutes)} דק׳ · ${money(member ? p.price * (100 - pricing.memberDiscountPercent) / 100 : p.price, pricing.currency)}`, `Up to ${p.players} · ${num(p.minutes)} min · ${money(member ? p.price * (100 - pricing.memberDiscountPercent) / 100 : p.price, pricing.currency)}`, 'alt')).join('')}</div><p class="hint">${bi(`הכרטיס פעיל ${pricing.passDays} ימים${member ? ` · ${pricing.memberDiscountPercent}% הנחת מנוי` : ''}`, `The pass lasts ${pricing.passDays} days${member ? ` · ${pricing.memberDiscountPercent}% member discount` : ''}`)}</p>${g.phone && g.phoneMinutes !== null ? `<div class="actions">${button(`data-buy="minutes" data-slug="${esc(g.slug)}"`, `${num(pricing.extra.minutes)} דקות טלפון נוספות · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} more phone minutes · ${money(pricing.extra.price, pricing.currency)}`, 'alt')}</div>` : ''}</details>` : '';
       return `<section class="card game">
         <h2>${bi(g.titleHe, g.title)}</h2>
-        <div class="meta">${bi(`${g.questionCount} שאלות · עד ${g.players} שחקנים · ${g.phone ? 'אפשר להתקשר' : 'רק באתר'} · ${plan[0]}${g.code ? ` · קוד ${g.code}` : ''}`, `${g.questionCount} questions · up to ${g.players} players · ${g.phone ? 'phone call-in' : 'web only'} · ${plan[1]}${g.code ? ` · code ${g.code}` : ''}`)}${g.owner === 'guest' ? `<div class="hint">${bi('משחק אורח: נמחק אחרי יום בלי שימוש. שמרו את השאלות כקובץ zip במסך המנחה.', 'Guest game: deleted after a day unused. Save the questions as a zip on the host screen.')}</div>` : ''}${data.admin && g.ownerEmail ? `<div class="hint" dir="ltr">${esc(g.ownerEmail)}</div>` : ''}</div>
+        <div class="meta">${bi(`${g.questionCount} שאלות · עד ${g.players} שחקנים · ${g.phone ? (g.phoneMinutes === null ? 'אפשר להתקשר' : `${num(g.phoneMinutes)} דקות טלפון נשארו`) : 'רק באתר'} · ${plan[0]}${g.code ? ` · קוד ${g.code}` : ''}`, `${g.questionCount} questions · up to ${g.players} players · ${g.phone ? (g.phoneMinutes === null ? 'phone call-in' : `${num(g.phoneMinutes)} phone minutes left`) : 'web only'} · ${plan[1]}${g.code ? ` · code ${g.code}` : ''}`)}${g.owner === 'guest' ? `<div class="hint">${bi('משחק אורח: נמחק אחרי יום בלי שימוש. שמרו את השאלות כקובץ zip במסך המנחה.', 'Guest game: deleted after a day unused. Save the questions as a zip on the host screen.')}</div>` : ''}${data.admin && g.ownerEmail ? `<div class="hint" dir="ltr">${esc(g.ownerEmail)}</div>` : ''}</div>
         <div class="actions">
           ${btn(`${base}/`, 'מסך המנחה', 'Host screen')}
           ${btn(`${base}/board`, 'לוח למקרן', 'Projector board', 'alt')}
@@ -59,7 +61,7 @@
     const del = event.target.closest('[data-delete]'), buy = event.target.closest('[data-buy]');
     try {
       if (del && confirm('למחוק את המשחק וכל השאלות שלו? · Delete this game and all its questions?')) { await api(`/api/games/${del.dataset.delete}/delete`, {}); await render(); }
-      if (buy) { const { url } = await api('/api/buy', { kind: 'pass', slug: buy.dataset.slug, passId: buy.dataset.buy }); location.href = url; }
+      if (buy) { const { url } = await api('/api/buy', buy.dataset.buy === 'minutes' ? { kind: 'minutes', slug: buy.dataset.slug } : { kind: 'pass', slug: buy.dataset.slug, passId: buy.dataset.buy }); location.href = url; }
     } catch (error) { show(error); }
   });
   try { await render(); } catch (error) { page.innerHTML = `${top()}<main><div class="card msg err">${esc(error.message)}</div></main>`; }

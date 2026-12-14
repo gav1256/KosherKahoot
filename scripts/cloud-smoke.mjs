@@ -94,6 +94,31 @@ r = await alice(`/g/${slug}/api/state?view=host`);
 ok(r.body.game.players.find(p => p.id === caller.id)?.avatar === 56, 'caller picks character 57 by phone', r.body.game.players);
 r = await telnyx('call.hangup', { call_control_id: call2 });
 ok(r.status === 200, 'hangup forwarded');
+// Phone minutes: the call is charged in whole minutes against the pass.
+await new Promise(res => setTimeout(res, 300));
+r = await alice('/api/games');
+ok(r.body.games[0]?.phoneMinutes === 1999 && r.body.games[0].phoneMinutesUsed === 1, 'one minute taken off the pass (2000 -> 1999)', r.body.games[0]);
+// A pass with no minutes left: callers are turned away, extra minutes let them in.
+await admin(`/api/admin/games/${slug}/pass`, { players: 100, days: 0 }, 'POST', A);
+r = await admin(`/api/admin/games/${slug}/pass`, { players: 100, days: 3, minutes: 0 }, 'POST', A);
+ok(r.status === 200 && r.body.phoneSeconds === 0, 'pass with 0 minutes', r.body);
+const call3 = `v3:${crypto.randomUUID()}`;
+await telnyx('call.initiated', { call_control_id: call3, direction: 'incoming', from: '+972501234569', to: '+972555077780', connection_id: 'c1' });
+await telnyx('call.answered', { call_control_id: call3 });
+r = await telnyx('call.gather.ended', { call_control_id: call3, digits: code, client_state: btoa('route') });
+r = await alice(`/g/${slug}/api/state?view=host`);
+ok(r.body.game.players.length === 2 && r.body.cloud.phoneMinutesLeft === 0, 'no minutes: caller not let in', { n: r.body.game.players.length, cloud: r.body.cloud });
+r = await admin(`/api/admin/games/${slug}/minutes`, { minutes: 1000 }, 'POST', A);
+ok(r.status === 200 && r.body.phoneSeconds === 60000, 'admin adds 1000 extra minutes', r.body);
+const call4 = `v3:${crypto.randomUUID()}`;
+await telnyx('call.initiated', { call_control_id: call4, direction: 'incoming', from: '+972501234570', to: '+972555077780', connection_id: 'c1' });
+await telnyx('call.answered', { call_control_id: call4 });
+r = await telnyx('call.gather.ended', { call_control_id: call4, digits: code, client_state: btoa('route') });
+ok(r.body?.routed, 'with extra minutes the caller is routed', r.body);
+await telnyx('call.hangup', { call_control_id: call4 });
+await new Promise(res => setTimeout(res, 300));
+r = await alice('/api/games');
+ok(r.body.games[0]?.phoneMinutes === 999, 'extra minutes used after the pass is empty (1000 -> 999)', r.body.games[0]);
 
 // Guest game
 r = await guest('/api/guest', {});
@@ -128,11 +153,11 @@ ok(r.status === 503, 'buying says payments are not set up (no PayPal keys)', r.b
 r = await admin('/api/admin/users', undefined, 'GET', A);
 const bobUser = r.body.users?.find(u => u.email === `bob${RUN}@example.com`);
 ok(bobUser, 'admin lists accounts', r.body);
-r = await admin(`/api/admin/users/${bobUser.id}`, { memberDays: 30 }, 'POST', A);
+r = await admin(`/api/admin/users/${bobUser.id}`, { memberDays: 30, addPhoneMinutes: 1500 }, 'POST', A);
 ok(r.body.user?.memberUntil > Date.now(), 'admin makes bob a member', r.body);
 r = await bob('/api/games', { title: 'Bob game' });
 r = await bob('/api/games');
-ok(r.body.games[0]?.players === 50 && r.body.games[0].phone, 'member game: 50 players and phone', r.body);
+ok(r.body.games[0]?.players === 50 && r.body.games[0].phone && r.body.games[0].phoneMinutes === 1500, 'member game: 50 players, phone, 1500 minutes', r.body);
 // Owner moderation
 r = await bob(`/api/submit/${slug}`, { author: 'Bob', text: 'Q?', answers: ['a', 'b'], answersHe: ['', ''], correctIndex: 0 });
 ok(r.status === 201, 'anyone can send a question');

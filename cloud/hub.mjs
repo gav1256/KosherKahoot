@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
-import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, MAX_PLAYERS } from './plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -70,6 +70,7 @@ export class Hub extends DurableObject {
     try { this.sql.exec(`ALTER TABLE submissions ADD COLUMN question_id TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', pass TEXT NOT NULL, created_at INTEGER NOT NULL, member_until INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0)`);
+    try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
     this.attempts = new Map();
   }
@@ -79,7 +80,7 @@ export class Hub extends DurableObject {
   ownerOf(game) { return game.owner ?? 'admin'; }
   user(id) {
     const row = id ? [...this.sql.exec(`SELECT * FROM users WHERE id = ?`, id)][0] : null;
-    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at } : null;
+    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0 } : null;
   }
   entitlementOf(game) {
     const owner = this.ownerOf(game);
@@ -95,7 +96,7 @@ export class Hub extends DurableObject {
   }
   async pushEntitlement(game) {
     const e = this.entitlementOf(game);
-    await this.room(game.slug).fetch('https://room/internal/entitlement', { method: 'POST', body: JSON.stringify({ players: e.players, phone: e.phone, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' }) }).catch(() => {});
+    await this.room(game.slug).fetch('https://room/internal/entitlement', { method: 'POST', body: JSON.stringify({ players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' }) }).catch(() => {});
     return e;
   }
   room(slug) { return this.env.ROOM.get(this.env.ROOM.idFromName(slug)); }
@@ -150,7 +151,7 @@ export class Hub extends DurableObject {
       const response = await this.room(game.slug).fetch('https://room/internal/summary');
       const summary = response.ok ? await response.json() : {};
       const e = this.entitlementOf(game);
-      return { ...game, owner: this.ownerOf(game), ownerEmail: who.admin && game.owner && game.owner !== 'guest' && game.owner !== 'admin' ? this.user(game.owner)?.email : undefined, theme: game.theme ?? 'auto', players: e.players, phone: e.phone, plan: e.reason, passUntil: e.until, code: game.code, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', playing: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, pending: pending[game.slug] ?? 0 };
+      return { ...game, owner: this.ownerOf(game), ownerEmail: who.admin && game.owner && game.owner !== 'guest' && game.owner !== 'admin' ? this.user(game.owner)?.email : undefined, theme: game.theme ?? 'auto', players: e.players, phone: e.phone, phoneMinutes: e.phone && e.phoneSeconds !== null ? Math.floor(e.phoneSeconds / 60) : null, phoneMinutesUsed: Math.round((game.phoneUsedSeconds ?? 0) / 60), plan: e.reason, passUntil: e.until, code: game.code, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', playing: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, pending: pending[game.slug] ?? 0 };
     }));
   }
 
@@ -251,7 +252,7 @@ export class Hub extends DurableObject {
     if (game.owner === 'guest') game.guestUntil = Date.now() + GUEST_HOURS * 3600000;
     this.saveGames(games);
     const e = this.entitlementOf(game);
-    return { code, players: e.players, phone: e.phone, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' };
+    return { code, players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' };
   }
   findCode(code) {
     const entry = this.ctx.storage.kv.get(`code:${code}`);
@@ -279,7 +280,7 @@ export class Hub extends DurableObject {
     return this.user(row.id);
   }
   listUsers() {
-    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), createdAt: r.created_at, games: this.games().filter(g => g.owner === r.id).length }));
+    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
   }
   async updateUser(id, input) {
     const user = this.user(id);
@@ -290,6 +291,14 @@ export class Hub extends DurableObject {
       const until = days === 0 ? 0 : Math.max(Date.now(), user.memberUntil) + days * 86400000;
       this.sql.exec(`UPDATE users SET member_until = ? WHERE id = ?`, until, id);
     }
+    // Membership phone minutes: addPhoneMinutes on a purchase, phoneMinutes to set them (admin).
+    if (input.addPhoneMinutes !== undefined || input.phoneMinutes !== undefined) {
+      const n = Number(input.addPhoneMinutes ?? input.phoneMinutes);
+      requireThat(Number.isInteger(n) && n >= 0 && n <= 1000000, 'Minutes must be a whole number from 0 to 1,000,000.');
+      // Minutes left from a membership that already ended do not carry over.
+      const keep = input.addPhoneMinutes !== undefined && user.memberUntil > Date.now() ? user.phoneSeconds : 0;
+      this.sql.exec(`UPDATE users SET phone_seconds = ? WHERE id = ?`, keep + n * 60, id);
+    }
     if (input.isAdmin !== undefined) this.sql.exec(`UPDATE users SET is_admin = ? WHERE id = ?`, input.isAdmin ? 1 : 0, id);
     if (input.password !== undefined) {
       requireThat(typeof input.password === 'string' && input.password.length >= 6 && input.password.length <= 200, 'The password needs at least 6 characters.');
@@ -298,13 +307,17 @@ export class Hub extends DurableObject {
     for (const game of this.games().filter(g => g.owner === id)) await this.pushEntitlement(game);
     return this.user(id);
   }
-  async grantPass(slug, players, days) {
+  // minutes: phone minutes the pass brings (added to what a live pass has left).
+  async grantPass(slug, players, days, minutes) {
     const games = this.games(), game = games.find(g => g.slug === slug);
     requireThat(game, 'This game does not exist.', 404);
     requireThat(Number.isInteger(players) && players >= 1 && players <= MAX_PLAYERS, `Players must be 1 to ${MAX_PLAYERS}.`);
     requireThat(Number.isInteger(days) && days >= 0 && days <= 366, 'Days must be 0 to 366.');
+    minutes ??= this.pricing().passes.find(p => p.players === players)?.minutes ?? players * 20;
+    requireThat(Number.isInteger(minutes) && minutes >= 0 && minutes <= 1000000, 'Minutes must be a whole number from 0 to 1,000,000.');
     const live = game.pass && game.pass.until > Date.now();
-    game.pass = days === 0 ? null : { players: live ? Math.max(players, game.pass.players) : players, until: Math.max(Date.now(), game.pass?.until ?? 0) + days * 86400000 };
+    const seconds = (live ? Math.max(0, game.pass.seconds ?? 0) : 0) + minutes * 60;
+    game.pass = days === 0 ? null : { players: live ? Math.max(players, game.pass.players) : players, until: Math.max(Date.now(), game.pass?.until ?? 0) + days * 86400000, seconds };
     this.saveGames(games);
     return this.pushEntitlement(game);
   }
@@ -317,19 +330,54 @@ export class Hub extends DurableObject {
     if (kind === 'member') { slug = null; passId = null; }
     requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
     let amount, players = null, description;
-    if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days`; }
-    else {
+    if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days, ${pricing.member.minutes} phone minutes`; }
+    else if (kind === 'minutes') {
+      passId = null;
+      const game = this.game(slug);
+      requireThat(game && this.ownerOf(game) === uid, 'You can only buy minutes for your own game.', 403);
+      requireThat(this.entitlementOf(game).phone, 'This game has no phone line yet. Buy a pass or membership first.', 409);
+      amount = pricing.extra.price; players = pricing.extra.minutes;
+      description = `${pricing.extra.minutes} extra phone minutes for one game`;
+    } else {
       requireThat(kind === 'pass', 'Unknown purchase.');
       const game = this.game(slug), pass = pricing.passes.find(p => p.id === passId);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy a pass for your own game.', 403);
       requireThat(pass, 'Unknown pass.');
       amount = passPrice(pricing, pass, user.memberUntil > Date.now()); players = pass.players;
-      description = `Game pass: up to ${pass.players} players for ${pricing.passDays} days`;
+      description = `Game pass: up to ${pass.players} players and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
     }
     requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
     const id = crypto.randomUUID();
     this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now());
     return { id, amount, currency: pricing.currency, description };
+  }
+  // Bought extra minutes belong to one game and do not run out with a pass.
+  // (For a 'minutes' order the orders.players column holds the minutes.)
+  async addMinutes(slug, minutes) {
+    const games = this.games(), game = games.find(g => g.slug === slug);
+    requireThat(game, 'This game does not exist.', 404);
+    requireThat(Number.isInteger(minutes) && minutes > 0 && minutes <= 1000000, 'Minutes must be a whole number from 1 to 1,000,000.');
+    game.extraSeconds = Math.max(0, game.extraSeconds ?? 0) + minutes * 60;
+    this.saveGames(games);
+    return this.pushEntitlement(game);
+  }
+  // A game's room reports phone time its calls used (whole minutes).
+  async phoneUsage(slug, seconds) {
+    requireThat(Number.isInteger(seconds) && seconds > 0 && seconds <= 7 * 86400 * 200, 'Bad usage.');
+    const games = this.games(), game = games.find(g => g.slug === slug);
+    requireThat(game, 'This game does not exist.', 404);
+    const owner = this.ownerOf(game), user = owner === 'admin' || owner === 'guest' ? null : this.user(owner);
+    const split = splitUsage(this.entitlementOf(game), game, user, seconds);
+    if (split.pass && game.pass) game.pass.seconds = Math.max(0, (game.pass.seconds ?? 0) - split.pass);
+    if (split.extra) game.extraSeconds = Math.max(0, (game.extraSeconds ?? 0) - split.extra);
+    game.phoneUsedSeconds = (game.phoneUsedSeconds ?? 0) + seconds;
+    this.saveGames(games);
+    if (split.member && user) {
+      this.sql.exec(`UPDATE users SET phone_seconds = MAX(0, phone_seconds - ?) WHERE id = ?`, split.member, user.id);
+      // A member's minutes are shared by all their games: tell the others.
+      for (const other of games.filter(g => g.owner === user.id && g.slug !== slug)) await this.pushEntitlement(other);
+    }
+    return { phoneSeconds: this.entitlementOf(game).phoneSeconds };
   }
   order(id) { return [...this.sql.exec(`SELECT * FROM orders WHERE id = ?`, id)][0] ?? null; }
   async markPaid(id, { amount, currency, providerId }) {
@@ -340,8 +388,9 @@ export class Hub extends DurableObject {
     requireThat(Math.abs(Number(amount) - row.amount) < 0.01 && currency === row.currency, 'The paid amount does not match the order.', 409);
     const pricing = this.pricing();
     try {
-      if (row.kind === 'member') await this.updateUser(row.user_id, { memberDays: pricing.member.days });
-      else await this.grantPass(row.slug, row.players, pricing.passDays);
+      if (row.kind === 'member') await this.updateUser(row.user_id, { addPhoneMinutes: pricing.member.minutes, memberDays: pricing.member.days });
+      else if (row.kind === 'minutes') await this.addMinutes(row.slug, row.players);
+      else await this.grantPass(row.slug, row.players, pricing.passDays, pricing.passes.find(p => p.id === row.pass_id)?.minutes);
     } catch (error) {
       // Money taken but nothing to give (the game was deleted): the admin sorts it out.
       this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), id);
@@ -466,8 +515,14 @@ export class Hub extends DurableObject {
       if ((m = /^\/games\/([a-z0-9-]+)\/pass$/.exec(path)) && method === 'POST') {
         requireThat(who.admin, 'Admin only.', 403);
         const input = await request.json();
-        return json(200, await this.grantPass(m[1], Number(input.players), Number(input.days)));
+        return json(200, await this.grantPass(m[1], Number(input.players), Number(input.days), input.minutes === undefined || input.minutes === '' ? undefined : Number(input.minutes)));
       }
+      if ((m = /^\/games\/([a-z0-9-]+)\/minutes$/.exec(path)) && method === 'POST') {
+        requireThat(who.admin, 'Admin only.', 403);
+        return json(200, await this.addMinutes(m[1], Number((await request.json()).minutes)));
+      }
+      // Internal only: the Worker never forwards this path.
+      if ((m = /^\/games\/([a-z0-9-]+)\/phone-usage$/.exec(path)) && method === 'POST') return json(200, await this.phoneUsage(m[1], Number((await request.json()).seconds)));
       if (path === '/upload-ok' && method === 'POST') {
         // Pictures and quiz files from hosts: guests get a smaller allowance.
         const { ip } = await request.json();
