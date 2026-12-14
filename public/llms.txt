@@ -13,4 +13,5 @@
 ## Pages
 - [Home: join or host a game](https://kavpop.com/)
 - [Prices](https://kavpop.com/plans)
+- [Blog: quiz guides and ideas](https://kavpop.com/blog/)
 - [Create an account](https://kavpop.com/login?mode=signup)

@@ -1,4 +1,4 @@
-# KavPop! (קו פופ!) – search engines and AI assistants are welcome on the public pages.
+# KavPop! (kavpop.com): search engines and AI assistants are welcome on the public pages.
 User-agent: *
 Allow: /
 Disallow: /api/

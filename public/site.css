@@ -190,3 +190,22 @@ h1 .bi .en{color:var(--k-on-page-muted)}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .user-row{border-top:1px solid var(--line);padding:8px 0}
 .user-row:first-of-type{border-top:0}
+/* Home: about + FAQ (static in home.html, for visitors and search engines). */
+.kp-about{max-width:980px;margin:0 auto;padding:0 max(16px,3vw) 48px}
+.kp-about h2{display:flex;flex-direction:column;margin:0 0 10px;font-size:28px;line-height:1.15}
+.kp-about h2 .en{font-size:17px;color:var(--k-muted);font-weight:600}
+.kp-about p{font-size:18px;line-height:1.55;margin:0 0 8px}
+.kp-about p.en{font-size:16px;color:var(--k-muted)}
+.kp-steps{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;counter-reset:s}
+.kp-steps li{counter-increment:s;display:flex;flex-direction:column;gap:2px;background:var(--k-tint);border:2px solid var(--k-ink);border-radius:16px;padding:10px 12px;font-size:16px}
+.kp-steps li::before{content:counter(s);font-weight:700;font-size:22px;color:var(--k-accent)}
+.kp-steps b{font-size:19px}.kp-steps .en{font-size:13px;color:var(--k-muted)}
+.kp-faq{border-top:2px solid var(--k-line);padding:10px 2px}
+.kp-faq summary{position:relative;padding-inline-end:30px;cursor:pointer;font-weight:700;font-size:19px;display:flex;flex-direction:column;list-style:none}
+.kp-faq summary::-webkit-details-marker{display:none}
+.kp-faq summary::after{content:'+';position:absolute;inset-inline-end:4px;top:0;font-size:24px;color:var(--k-accent)}
+.kp-faq[open] summary::after{content:'−'}
+.kp-faq summary .en{font-size:14px;font-weight:600;color:var(--k-muted)}
+.kp-faq p{margin:8px 0 2px}
+.kp-more{margin-top:12px!important;font-weight:600}.kp-more a{color:var(--k-accent)}
+.kp-more .en{display:none}
