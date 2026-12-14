@@ -126,6 +126,7 @@ ${cta(p.lang)}
   </article>
 ${more.length ? `  <nav class="card blog-more"><h2>${UI[p.lang].more}</h2><ul>${more.map(o => `<li><a href="/blog/${o.slug}">${esc(o.title)}</a></li>`).join('')}</ul></nav>` : ''}
 </main>
+<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a></footer>
 </body>
 </html>
 `);
@@ -140,6 +141,7 @@ ${header('he')}
   ${group('he', 'עברית')}${group('yi', 'יידיש')}${group('en', 'English')}${group('fr', 'Français')}
   ${posts.length ? '' : '<p class="card">בקרוב · Coming soon</p>'}
 </main>
+<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a></footer>
 </body>
 </html>
 `);
@@ -149,7 +151,7 @@ ${header('he')}
   const lastPost = posts[0]?.date || today;
   writeFileSync(join(ROOT, 'public/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${[entry(`${SITE}/`, today), entry(`${SITE}/plans`, today), ...(posts.length ? [entry(`${SITE}/blog/`, lastPost)] : []),
+${[entry(`${SITE}/`, today), entry(`${SITE}/plans`, today), entry(`${SITE}/terms`, today), entry(`${SITE}/privacy`, today), ...(posts.length ? [entry(`${SITE}/blog/`, lastPost)] : []),
   ...posts.map(p => { const alts = twins(p).map(o => ({ lang: o.lang, url: url(o) })); return entry(url(p), p.updated || p.date, alts.length > 1 ? alts : []); })].join('\n')}
 </urlset>
 `);

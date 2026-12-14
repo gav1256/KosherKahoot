@@ -5,10 +5,13 @@
   "main": "cloud/worker.mjs",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Only kavpop.com serves the site; the old workers.dev address is off.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/home", "/games", "/games/", "/plans", "/plans/", "/admin", "/admin/", "/login", "/j/*", "/pay/*", "/g/*", "/api/*", "/uploads/*", "/play-image/*"]
+    "run_worker_first": ["/", "/home", "/games", "/games/", "/plans", "/plans/", "/admin", "/admin/", "/login", "/terms", "/terms/", "/privacy", "/privacy/", "/j/*", "/pay/*", "/g/*", "/api/*", "/uploads/*", "/play-image/*"]
   },
   "durable_objects": {
     "bindings": [

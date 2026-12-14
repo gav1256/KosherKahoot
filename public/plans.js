@@ -26,7 +26,7 @@
         <p class="hint">${bi('קונים את הכרטיס בדף "המשחקים שלי", ליד המשחק.', 'Buy the pass on "My games", next to the game.')}</p>
         <p class="hint">${bi(`דקות טלפון נספרות לכל מתקשר: 50 מתקשרים במשחק של 20 דקות = 1,000 דקות. שחקנים באתר לא נספרים. נגמרו? ${num(p.extra.minutes)} דקות נוספות ב-${cur(p.extra.price)}.`, `Phone minutes count per caller: 50 callers in a 20-minute game = 1,000 minutes. Web players don't count. Ran out? ${num(p.extra.minutes)} more minutes for ${cur(p.extra.price)}.`)}</p>
         <div class="actions"><a class="btn alt" href="/games">${bi('המשחקים שלי', 'My games')}</a></div></section>
-    </div></main>`;
+    </div>${window.Site.agree('בתשלום אתם מסכימים', 'By paying you agree to the')}</main>`;
   page.addEventListener('click', async event => {
     if (!event.target.closest('[data-buy]')) return;
     try { const { url } = await api('/api/buy', { kind: 'member' }); location.href = url; }

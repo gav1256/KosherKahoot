@@ -61,6 +61,15 @@ window.Site = (() => {
     document.getElementById('signout')?.addEventListener('click', async () => { await api('/api/logout', {}); location.href = '/'; });
   }
   new MutationObserver(() => { const box = document.getElementById('acct'); if (box && !box.dataset.done) { box.dataset.done = '1'; account(); } }).observe(document.documentElement, { childList: true, subtree: true });
+  // Footer with the terms, privacy and support links on the public pages (not on game screens).
+  function footer() {
+    return `<footer class="site-foot"><a href="/terms"><span lang="he">${esc(heOrYi('תנאי שימוש'))}</span> · <span lang="en">Terms</span></a><a href="/privacy"><span lang="he">${esc(heOrYi('פרטיות'))}</span> · <span lang="en">Privacy</span></a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} KavPop!</span></footer>`;
+  }
+  // Short "you agree" line for sign-up and checkout.
+  const agree = (he, en) => `<p class="hint agree"><span lang="he">${esc(he)} <a href="/terms">לתנאי השימוש</a> ו<a href="/privacy">למדיניות הפרטיות</a>.</span> <span class="en" lang="en" dir="ltr">${esc(en)} <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.</span></p>`;
+  if (['/', '/home', '/games', '/games/', '/plans', '/plans/', '/login', '/terms', '/privacy'].includes(location.pathname)) {
+    document.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('.site-foot')) document.body.insertAdjacentHTML('beforeend', footer()); });
+  }
   const money = (amount, currency = 'ILS') => new Intl.NumberFormat('he-IL', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
   const navLink = (href, he, en) => `<a href="${esc(href)}"><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></a>`;
   // − / + buttons next to a zoom slider: step it and let the page react as if dragged.
@@ -70,5 +79,5 @@ window.Site = (() => {
     const next = Math.min(Number(range.max), Math.max(Number(range.min), Number(range.value) + Number(button.dataset.step)));
     range.value = next; range.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  return { esc, bi, api, top, logo, navLink, me, money, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
+  return { esc, bi, api, top, agree, logo, navLink, me, money, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
 })();

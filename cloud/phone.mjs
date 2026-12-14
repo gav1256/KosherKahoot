@@ -125,6 +125,11 @@ export class PhoneLine extends DurableObject {
   async setLine(target, origin) {
     const env = this.env;
     requireThat(env.TELNYX_API_KEY && env.TELNYX_PHONE_NUMBER_ID && env.TELNYX_GAME_CONNECTION_ID, 'The phone settings are missing on the server.', 503);
+    // Never move a number that isn't one of the game's own numbers (an old setting
+    // can name a number that now belongs to another app on the same account).
+    const current = await this.telnyx('GET', `phone_numbers/${encodeURIComponent(env.TELNYX_PHONE_NUMBER_ID)}`);
+    const ours = phoneNumbersFrom({ TELNYX_PHONE_NUMBERS: env.TELNYX_PHONE_NUMBERS });
+    requireThat(ours.length && isOurNumber(ours, current?.phone_number), 'The saved phone number is not one of the game numbers. Nothing was changed.', 409);
     if (target === 'online') {
       await this.telnyx('PATCH', `call_control_applications/${encodeURIComponent(env.TELNYX_GAME_CONNECTION_ID)}`, { webhook_event_url: `${origin}/api/telnyx`, webhook_api_version: '2' });
       await this.telnyx('PATCH', `phone_numbers/${encodeURIComponent(env.TELNYX_PHONE_NUMBER_ID)}`, { connection_id: env.TELNYX_GAME_CONNECTION_ID });

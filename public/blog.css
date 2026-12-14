@@ -24,3 +24,5 @@
 .blog-more h2{margin:0 0 8px;font-size:22px}
 .blog-more ul{margin:0;padding-inline-start:22px;line-height:1.7}
 .blog-more a{color:var(--k-ink)}
+.site-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;max-width:980px;margin:0 auto;padding:18px 16px 32px;font-size:14px;opacity:.75}
+.site-foot a{color:inherit}

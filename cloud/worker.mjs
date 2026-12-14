@@ -101,6 +101,8 @@ async function handle(request, env) {
   if (path === '/games' || path === '/games/') return asset(request, env, 'games.html');
   if (path === '/plans' || path === '/plans/') return asset(request, env, 'plans.html');
   if (path === '/login') return asset(request, env, 'login.html');
+  if (path === '/terms' || path === '/terms/') return asset(request, env, 'terms.html');
+  if (path === '/privacy' || path === '/privacy/') return asset(request, env, 'privacy.html');
   if (path === '/admin' || path === '/admin/') {
     const who = await whoIs(request, env);
     if (!who.admin && !who.uid && !who.guest) return redirect(`/login?next=${encodeURIComponent('/admin')}`);
