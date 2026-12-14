@@ -573,7 +573,7 @@
     const quizName = (language === 'en' ? state?.quiz?.title : hebrewSide(state?.quiz?.titleHe, state?.quiz?.titleYi)) || state?.quiz?.title || '';
     document.title = window.KK_CLOUD ? `${quizName || (language === 'en' ? 'KavPop!' : 'קו פופ!')}` : language !== 'en' ? 'Rosenthal Channukah · חנוכה של רוזנטל' : 'Rosenthal Channukah · Play along';
     { const next = nextLanguage(); languageButton.textContent = LANGUAGE_NAMES[next]; languageButton.lang = next; languageButton.dir = next === 'en' ? 'ltr' : 'rtl'; }
-    if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && brandName.textContent !== 'KavPop!') { brandName.innerHTML = '<span>KavPop!</span>'; brandName.parentElement.setAttribute('aria-label', 'KavPop!'); } }
+    if (window.KK_CLOUD) { const brandName = document.querySelector('.brand-name'); if (brandName && !brandName.querySelector('.kp-logo')) { brandName.innerHTML = '<span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span>'; brandName.parentElement.setAttribute('aria-label', 'KavPop!'); } }
     document.getElementById('footer').textContent = window.KK_CLOUD ? (language === 'en' ? 'KavPop!' : 'קו פופ!') : t('footer');
     const message = notice(); if (message) root.append(message);
     if (!token) { joinScreen(); return; }

@@ -14,7 +14,10 @@
   // same split in each later group of 50). Theme 'animals': no costumes, no sides.
   const TEAM = 25, SPECIES = 50, MAX = 150;
   let COUNT = 50, THEME = 'hanukkah';
-  function setup({theme,count}={}) {
+  // 'kavpop' (online site): bold mascot faces, sport headbands, idle animation.
+  let STYLE = globalThis.KK_CLOUD ? 'kavpop' : 'classic';
+  function setup({theme,count,style}={}) {
+    if(style==='kavpop'||style==='classic')STYLE=style;
     if(theme==='hanukkah'||theme==='animals')THEME=theme;
     if(Number.isInteger(count)&&count>=1&&count<=MAX)COUNT=count;
   }
@@ -72,6 +75,17 @@
     };
   }
 
+
+  const classicFace='<ellipse cx="63" cy="72" rx="4" ry="5" fill="#433a49"/><ellipse cx="97" cy="72" rx="4" ry="5" fill="#433a49"/><circle cx="64" cy="70.7" r="1.3" fill="#fffdf6"/><circle cx="98" cy="70.7" r="1.3" fill="#fffdf6"/><ellipse cx="49" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/><ellipse cx="111" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/>';
+  const classicMouths='<path class="character-mouth-neutral" d="M70 93q5 5 10 0 5 5 10 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/><path class="character-mouth-happy" d="M69 92q11 12 22 0" fill="none" stroke="#856473" stroke-width="2.8" stroke-linecap="round"/><path class="character-mouth-sad" d="M71 99q9-7 18 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/>';
+  // KavPop! style, after the red panda mascot: sport headband, determined brows,
+  // big shiny eyes and an open grin. Outlines come from brand.css.
+  const INK='#1a0a24', BANDS=['#2fe0c8','#ff5c8a','#ffc81f','#8b5cf6'];
+  function kavpopFace(id,dressed) {
+    const band=dressed?'':`<path class="kp-band" d="M45 53q35-21 70 0l-2 8q-33-17-66 0Z" fill="${BANDS[id%BANDS.length]}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>`;
+    return `${band}<path d="M53 61l13 4M107 61l-13 4" stroke="${INK}" stroke-width="3.6" stroke-linecap="round"/><g class="character-eyes"><ellipse cx="63" cy="74" rx="6" ry="7.5" fill="${INK}"/><ellipse cx="97" cy="74" rx="6" ry="7.5" fill="${INK}"/><circle cx="65.2" cy="71" r="2.4" fill="#fff"/><circle cx="99.2" cy="71" r="2.4" fill="#fff"/><circle cx="61" cy="77.5" r="1" fill="#fff"/><circle cx="95" cy="77.5" r="1" fill="#fff"/></g><ellipse cx="48" cy="87" rx="7" ry="4" fill="#ff7f9c" opacity=".55"/><ellipse cx="112" cy="87" rx="7" ry="4" fill="#ff7f9c" opacity=".55"/>`;
+  }
+  const kavpopMouths=`<g class="character-mouth-neutral"><path d="M69 89q11 14 22 0-11 5-22 0Z" fill="#6b1530" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M75 96q5-4 10 0-5 4-10 0Z" fill="#ff6f8e"/></g><g class="character-mouth-happy"><path d="M67 88q13 19 26 0-13 5-26 0Z" fill="#6b1530" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><path d="M74 97q6-4 12 0-6 5-12 0Z" fill="#ff6f8e"/></g><path class="character-mouth-sad" d="M71 99q9-8 18 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
   const knownReactions = new Set(['idle','fast','happy','sad','wrong']);
 
   function animalArt(kind,fur) {
@@ -319,9 +333,9 @@
     const count=candleCount(streak),hot=count>0;
     const kind = species[avatar % SPECIES];
     const fur = coatFor(avatar);
-    const art = animalArt(kind,fur);
+    const art = animalArt(kind,fur), kp = STYLE==='kavpop';
     const costume=dressed?costumeArt(variant):{tunic:'',head:'',shield:''},costumeName=dressed?(variant===0?'greek':'chashmonai'):'none';
-    return `<span class="party-character costume-${costumeName} reaction-${mood}${hot?' has-streak':''}${count===8?' has-festival-streak':''}" data-avatar="${avatar}" data-animal="${kind}" data-costume="${costumeName}" aria-hidden="true"><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true"><g class="character-body">${art.tail}<g class="character-feet" fill="${art.paws}"><ellipse cx="59" cy="171" rx="17" ry="9"/><ellipse cx="101" cy="171" rx="17" ry="9"/></g>${art.body}${costume.tunic}<g class="character-arm character-arm-left">${art.armLeft}</g><g class="character-arm character-arm-right">${art.armRight}${costume.shield}</g><g class="character-head">${art.ears}<ellipse cx="80" cy="73" rx="43" ry="38" fill="${fur}"/>${art.mask}${art.muzzle}<ellipse cx="63" cy="72" rx="4" ry="5" fill="#433a49"/><ellipse cx="97" cy="72" rx="4" ry="5" fill="#433a49"/><circle cx="64" cy="70.7" r="1.3" fill="#fffdf6"/><circle cx="98" cy="70.7" r="1.3" fill="#fffdf6"/><ellipse cx="49" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/><ellipse cx="111" cy="85" rx="7" ry="4" fill="#e9a4ad" opacity=".5"/>${art.whiskers}<path class="character-mouth-neutral" d="M70 93q5 5 10 0 5 5 10 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/><path class="character-mouth-happy" d="M69 92q11 12 22 0" fill="none" stroke="#856473" stroke-width="2.8" stroke-linecap="round"/><path class="character-mouth-sad" d="M71 99q9-7 18 0" fill="none" stroke="#856473" stroke-width="2.4" stroke-linecap="round"/>${costume.head}</g></g><g class="character-excitement" fill="#e7b74b"><path d="m130 48 3-8 3 8 8 3-8 3-3 8-3-8-8-3ZM23 29l2-6 3 6 6 2-6 3-3 6-2-6-6-3Z"/><path d="M127 75h10M132 70v10" fill="none" stroke="#698cbc" stroke-width="3" stroke-linecap="round"/></g>${hot?`<g class="character-menorah" transform="translate(106 3) scale(.29)">${THEME==='animals'?flameArt(Math.min(99,Math.trunc(streak))):menorahArt(count)}</g>`:''}</svg></span>`;
+    return `<span class="party-character${kp?' style-kavpop':''} costume-${costumeName} reaction-${mood}${hot?' has-streak':''}${count===8?' has-festival-streak':''}" data-avatar="${avatar}" data-animal="${kind}" data-costume="${costumeName}" aria-hidden="true"${kp?` style="--kp-delay:-${(avatar*0.37%2).toFixed(2)}s"`:''}><svg viewBox="0 0 160 190" focusable="false" aria-hidden="true"><g class="character-body"><g class="character-tail">${art.tail}</g><g class="character-feet" fill="${art.paws}"><ellipse cx="59" cy="171" rx="17" ry="9"/><ellipse cx="101" cy="171" rx="17" ry="9"/></g>${art.body}${costume.tunic}<g class="character-arm character-arm-left">${art.armLeft}</g><g class="character-arm character-arm-right">${art.armRight}${costume.shield}</g><g class="character-head">${art.ears}<ellipse cx="80" cy="73" rx="43" ry="38" fill="${fur}"/>${art.mask}${art.muzzle}${kp?kavpopFace(avatar,dressed):classicFace}${art.whiskers}${kp?kavpopMouths:classicMouths}${costume.head}</g></g><g class="character-excitement" fill="#e7b74b"><path d="m130 48 3-8 3 8 8 3-8 3-3 8-3-8-8-3ZM23 29l2-6 3 6 6 2-6 3-3 6-2-6-6-3Z"/><path d="M127 75h10M132 70v10" fill="none" stroke="#698cbc" stroke-width="3" stroke-linecap="round"/></g>${hot?`<g class="character-menorah" transform="translate(106 3) scale(.29)">${THEME==='animals'?flameArt(Math.min(99,Math.trunc(streak))):menorahArt(count)}</g>`:''}</svg></span>`;
   }
-  globalThis.PartyCharacters = Object.freeze({html,describe,menorah,setup,team:TEAM,teamOf:team,get count(){return COUNT;},get theme(){return THEME;}});
+  globalThis.PartyCharacters = Object.freeze({html,describe,menorah,setup,get style(){return STYLE;},team:TEAM,teamOf:team,get count(){return COUNT;},get theme(){return THEME;}});
 })();

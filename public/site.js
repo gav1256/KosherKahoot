@@ -29,8 +29,10 @@ window.Site = (() => {
   }
   // The site's name (one place to change it).
   const BRAND = { he: 'קו פופ!', en: 'KavPop!' };
+  // KavPop! wordmark: קו פופ! on top, KavPop! under it; the ! is teal like the logo.
+  const logo = (size = '') => `<span class="kp-logo ${size}"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span>`;
   function top(links = '') {
-    return `<header class="top"><a class="brand kp-logo kp-small" href="/" aria-label="${BRAND.en}"><span class="kp-he" lang="he">קו <b>פופ!</b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop!</b></bdi></span></a><nav>${links}${languageSwitch()}<span id="acct"></span></nav></header>`;
+    return `<header class="top"><a class="brand kp-brand" href="/" aria-label="${BRAND.en}"><img class="kp-icon" src="/favicon.svg" alt="">${logo('kp-small')}</a><nav>${links}${languageSwitch()}<span id="acct"></span></nav></header>`;
   }
   // Fills the account corner of the top bar: sign in, or the signed-in email and sign out.
   let mePromise = null;
@@ -54,5 +56,5 @@ window.Site = (() => {
     const next = Math.min(Number(range.max), Math.max(Number(range.min), Number(range.value) + Number(button.dataset.step)));
     range.value = next; range.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  return { esc, bi, api, top, navLink, me, money, BRAND, heOrYi, yiddish };
+  return { esc, bi, api, top, logo, navLink, me, money, BRAND, heOrYi, yiddish };
 })();

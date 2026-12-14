@@ -149,7 +149,7 @@
   };
   const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name] || paths.arrow}"/></svg>`;
   const festivalMark = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v22M10 28h12M4 11v4q0 9 12 9t12-9v-4M7 11v4q0 6 9 6t9-6v-4M10 11v4q0 3 6 3t6-3v-4M13 11v4h6v-4"/><path class="candle-flames" d="M4 7V6m3 1V6m3 1V6m3 1V6m3-3V2m3 5V6m3 1V6m3 1V6m3 1V6"/></svg>';
-  const brand = cloudMode ? `<span class="brand-mark">${festivalMark}</span><span class="brand-text"><span>KavPop!</span></span>` : `<span class="brand-mark">${festivalMark}</span><span class="brand-text"><span>Rosenthal</span> <span>Channukah</span></span>`;
+  const brand = cloudMode ? `<span class="brand-mark">${festivalMark}</span><span class="brand-text"><span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span></span>` : `<span class="brand-mark">${festivalMark}</span><span class="brand-text"><span>Rosenthal</span> <span>Channukah</span></span>`;
   const phaseLabels = {idle:'Ready when you are', lobby:'Lobby is open', question:'Question in play', reveal:'Answers revealed', leaderboard:'Leaderboard', finished:'That’s a wrap!'};
   const viewLabels = {studio:'Live studio', editor:'Quiz workshop', results:'Results', setup:'Phone setup'};
   let state = null;

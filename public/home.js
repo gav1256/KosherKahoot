@@ -1,13 +1,14 @@
 'use strict';
 // Home: join a game with its code, play as a guest, or sign in.
 (async () => {
-  const { esc, bi, api, top, me, heOrYi } = window.Site;
+  const { esc, bi, api, top, logo, me, heOrYi } = window.Site;
   const page = document.getElementById('page');
   const params = new URLSearchParams(location.search);
   const btn = (attrs, he, en, cls = '') => `<${attrs.startsWith('href') ? 'a' : 'button'} class="btn ${cls}" ${attrs}><span lang="he">${esc(heOrYi(he))}</span><span class="en" lang="en">${esc(en)}</span></${attrs.startsWith('href') ? 'a' : 'button'}>`;
   const m = await me();
   const signedIn = Boolean(m.user || m.admin);
   page.innerHTML = `${top()}<main class="home">
+    <div class="kp-hero" aria-label="KavPop!"><img class="kp-mascot" src="/mascot.svg" alt="">${logo('kp-big')}</div>
     <form class="card code-card" id="join">
       <h1>${bi('הצטרפות למשחק', 'Join a game')}</h1>
       <label for="code">${bi('הקוד שעל המסך', 'The code on the screen')}</label>
