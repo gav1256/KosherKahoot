@@ -78,7 +78,7 @@ With the three optional IDs, the host's **Activate phone line** button points th
 Telnyx game application at `https://<worker>/api/telnyx` and moves the number
 over, then **End event** gives it back, as before. Without them, set the Telnyx
 Voice API application's webhook URL to `https://<worker>/api/telnyx` once.
-Phone calls go to the game named by `PHONE_GAME` (`rosenthal`).
+Phone calls go to whichever game's join code the caller types (one shared number). `PHONE_GAME` is no longer needed.
 
 ### More than one dial-in number (Israel + US)
 
