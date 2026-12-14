@@ -1,0 +1,40 @@
+/* KavPop! brand: rounded heavy type, navy + yellow + cream, purple drop shadow,
+   teal and pink accents. Shared by every page. */
+@font-face{font-family:'Fredoka';src:url('/fonts/fredoka-hebrew.woff2') format('woff2');font-weight:300 700;font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:'Fredoka';src:url('/fonts/fredoka-latin.woff2') format('woff2');font-weight:300 700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--kp-navy:#17123f;--kp-navy-2:#221a5c;--kp-yellow:#ffcc29;--kp-cream:#fff8e8;--kp-purple:#7a22e0;--kp-teal:#3ee6cf;--kp-pink:#ff5c8a;--kp-ink:#120d33}
+
+/* Wordmark: קו פופ big on top, KavPop under it. */
+.kp-logo{display:inline-flex;flex-direction:column;align-items:center;line-height:.95;font-family:'Fredoka',system-ui,sans-serif;font-weight:700;text-decoration:none;position:relative}
+.kp-logo .kp-he,.kp-logo .kp-en{color:var(--kp-cream);-webkit-text-stroke:.06em var(--kp-ink);paint-order:stroke fill;text-shadow:.04em .09em 0 var(--kp-purple),.02em .11em 0 var(--kp-ink)}
+.kp-logo .kp-he{font-size:1em;letter-spacing:.01em}
+.kp-logo .kp-en{font-size:.52em;margin-top:.08em;direction:ltr;unicode-bidi:isolate}
+.kp-logo b{color:var(--kp-yellow);font-weight:700}
+.kp-logo .kp-burst{position:absolute;top:-.38em;inset-inline-end:42%;width:.45em;height:.4em}
+.kp-small{font-size:30px}
+.kp-big{font-size:96px}
+
+/* Characters as chunky stickers: ink outline on every shape, brighter colours,
+   a white sticker edge and a purple drop shadow. */
+.kp-sticker .character-body :is(ellipse,circle,path,rect):not([fill=none]):not([stroke]):not([opacity]):not([fill="#fffdf6"]):not([fill="#433a49"]),
+.kp-sticker .character-body [stroke]:not([fill=none]):not([fill="#fffdf6"]){stroke:var(--kp-ink);stroke-width:3.2px;paint-order:stroke fill;stroke-linejoin:round}
+.kp-sticker .character-body [class^=character-mouth]{stroke:var(--kp-ink);stroke-width:3.4px}
+.kp-sticker .party-character>svg{filter:saturate(1.35) contrast(1.05) drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(3px 4px 0 var(--kp-purple))}
+
+/* Online pages (player, host, board): KavPop look over the classic styles. */
+html.kp,html.kp body{background:radial-gradient(circle at 15% 0,#2c1f78 0,#17123f 55%) fixed!important;color:var(--kp-cream)}
+html.kp body,html.kp button,html.kp input,html.kp h1,html.kp h2,html.kp .brand-name,html.kp .result-pop-title{font-family:'Fredoka',Arial,sans-serif!important}
+html.kp .party-character>svg{filter:saturate(1.35) contrast(1.05) drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(3px 4px 0 var(--kp-purple))}
+html.kp .character-body :is(ellipse,circle,path,rect):not([fill=none]):not([stroke]):not([opacity]):not([fill="#fffdf6"]):not([fill="#433a49"]),
+html.kp .character-body [stroke]:not([fill=none]):not([fill="#fffdf6"]){stroke:var(--kp-ink);stroke-width:3.2px;paint-order:stroke fill;stroke-linejoin:round}
+html.kp .card{background:var(--kp-cream)!important;color:var(--kp-ink);border:3px solid var(--kp-ink)!important;box-shadow:6px 7px 0 var(--kp-purple)!important}
+html.kp .card h1,html.kp .card h2{color:var(--kp-ink)}
+html.kp .card .primary,html.kp .card button[type=submit],html.kp .button.lime,html.kp .button.primary{background:var(--kp-yellow)!important;color:var(--kp-ink)!important;border:2px solid var(--kp-ink)!important;box-shadow:0 4px 0 var(--kp-ink)!important}
+html.kp .card input{border:2px solid var(--kp-ink)!important;background:#fff!important}
+html.kp .brand-mark{background:url('/favicon.svg') center/contain no-repeat!important;border:0!important;box-shadow:none!important}
+html.kp .brand-mark>*{display:none}
+html.kp .brand-name{color:var(--kp-cream);-webkit-text-stroke:.06em var(--kp-ink);paint-order:stroke fill;text-shadow:.04em .09em 0 var(--kp-purple)}
+html.kp .sidebar{background:var(--kp-ink)!important;border-inline-end:3px solid var(--kp-purple)!important}
+html.kp .topbar,html.kp .board-top{background:#120d33cc!important;border-color:#7a22e055!important}
+html.kp .board-shell{background:radial-gradient(circle at 12% 22%,#ffcc29 0 2px,transparent 3px),radial-gradient(circle at 87% 35%,#3ee6cf 0 3px,transparent 4px),radial-gradient(circle at 75% 8%,#ff5c8a 0 2px,transparent 3px),radial-gradient(circle at 20% 0,#2c1f78 0,#17123f 60%)!important;background-size:240px 240px,300px 300px,260px 260px,100% 100%!important}
+html.kp .board-main h1,html.kp .board-main h2{color:var(--kp-cream);-webkit-text-stroke:.05em var(--kp-ink);paint-order:stroke fill;text-shadow:.04em .08em 0 var(--kp-purple)}

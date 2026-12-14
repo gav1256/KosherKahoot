@@ -10,6 +10,7 @@
   const rest = location.pathname.slice(base.length).replace(/\/$/, '');
   const view = rest === '/join' ? 'player' : rest === '/board' ? 'board' : 'host';
   window.KK_CLOUD = { base, slug: match[1], view };
+  document.documentElement.classList.add('kp');
   const prefix = url => typeof url === 'string' && /^\/(api|board|join)(\/|\?|$)/.test(url) ? base + url : url;
   const realFetch = window.fetch.bind(window);
 

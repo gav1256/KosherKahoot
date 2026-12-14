@@ -30,7 +30,7 @@ window.Site = (() => {
   // The site's name (one place to change it).
   const BRAND = { he: 'קו פופ!', en: 'KavPop!' };
   function top(links = '') {
-    return `<header class="top"><a class="brand" href="/"><span class="he" lang="he">${heOrYi(BRAND.he)}</span><span class="en" lang="en"><bdi>${BRAND.en}</bdi></span></a><nav>${links}${languageSwitch()}<span id="acct"></span></nav></header>`;
+    return `<header class="top"><a class="brand kp-logo kp-small" href="/" aria-label="${BRAND.en}"><span class="kp-he" lang="he">קו <b>פופ!</b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop!</b></bdi></span></a><nav>${links}${languageSwitch()}<span id="acct"></span></nav></header>`;
   }
   // Fills the account corner of the top bar: sign in, or the signed-in email and sign out.
   let mePromise = null;

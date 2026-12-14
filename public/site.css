@@ -1,9 +1,9 @@
 /* Shared look for the online pages: choose your game, send a question, admin, sign in.
    Hebrew first and bigger, English right under it. Big text, little whitespace. */
-:root{--ink:#172c4d;--muted:#5d6c82;--line:#d6dfeb;--royal:#164bcc;--sky:#dbeafe;--gold:#f5b700;--ok:#11823b;--bad:#b42318}
+:root{--ink:#120d33;--muted:#5f5880;--line:#ddd6ee;--royal:#7a22e0;--sky:#efe6ff;--gold:#ffcc29;--ok:#11823b;--bad:#b42318}
 *{box-sizing:border-box}
-html{background:#164bcc}
-body{margin:0;background:linear-gradient(160deg,#0f2a5c 0,#164bcc 55%,#3f7ae0 100%) fixed;color:var(--ink);font-family:Arial,"Segoe UI",sans-serif;font-size:20px;min-height:100vh}
+html{background:#17123f}
+body{margin:0;background:radial-gradient(circle at 20% 0,#2c1f78 0,#17123f 55%) fixed;color:var(--ink);font-family:Fredoka,Arial,"Segoe UI",sans-serif;font-size:20px;min-height:100vh}
 a{color:inherit}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;color:#fff}
 .top .brand{display:flex;flex-direction:column;text-decoration:none;line-height:1.1}
@@ -13,22 +13,23 @@ a{color:inherit}
 .top nav a,.top nav button{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:10px;padding:6px 10px;text-decoration:none;font:inherit;font-size:17px;cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:1.1}
 .top nav .en{font-size:13px;opacity:.85}
 main{max-width:980px;margin:0 auto;padding:0 10px 30px}
-.card{background:#fff;border-radius:16px;padding:12px 14px;margin:0 0 10px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.card{background:var(--kp-cream);border:3px solid var(--kp-ink);border-radius:18px;padding:12px 14px;margin:0 0 12px;box-shadow:5px 6px 0 var(--kp-purple)}
 .bi{display:flex;flex-direction:column;line-height:1.15}
 .bi .he{direction:rtl;font-weight:800}
 .bi .en{direction:ltr;font-size:.72em;color:var(--muted);font-weight:600}
 [dir=rtl] .bi .en{text-align:right}
 h1{margin:0 0 8px;font-size:38px;color:#fff}
-h1 .en{color:#dbeafe}
+h1 .en{color:var(--kp-teal)}
 h2{margin:0 0 6px;font-size:30px}
 .games{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .game h2{font-size:32px}
 .meta{color:var(--muted);font-size:17px;margin:2px 0 8px}
 .actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
-.btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:0;border-radius:12px;padding:9px 8px;background:var(--royal);color:#fff;text-decoration:none;font:inherit;font-size:21px;font-weight:800;cursor:pointer;line-height:1.1;text-align:center}
+.btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:0;border-radius:14px;padding:9px 8px;background:var(--kp-yellow);color:var(--kp-ink);box-shadow:0 4px 0 var(--kp-ink);border:2px solid var(--kp-ink);text-decoration:none;font:inherit;font-size:21px;font-weight:800;cursor:pointer;line-height:1.1;text-align:center}
 .btn .en{font-size:14px;font-weight:600;opacity:.9}
-.btn.alt{background:var(--sky);color:var(--ink)}
-.btn.ok{background:var(--ok)}
+.btn.alt{background:#fff;color:var(--ink)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--kp-ink)}
+.btn.ok{background:var(--kp-teal)}
 .btn.bad{background:#fde8e6;color:var(--bad)}
 .btn.small{font-size:17px;padding:6px 8px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
