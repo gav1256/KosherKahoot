@@ -6,7 +6,6 @@ lang: en
 date: 2026-12-14
 pair: phone-quiz
 keywords: phone quiz, quiz without smartphone, dial-in quiz, quiz for grandparents
-draft: true
 ---
 Most event quiz games need a smartphone and internet. But plenty of families and communities have guests with a basic phone, or who just don't want to deal with apps. A phone quiz solves that.
 

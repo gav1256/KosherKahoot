@@ -6,7 +6,6 @@ lang: en
 date: 2026-12-14
 pair: quiz-for-events
 keywords: party quiz, quiz for events, bar mitzvah quiz, family quiz night
-draft: true
 ---
 A good quiz can turn an ordinary get-together into the part of the evening everyone talks about. The trick isn't hard questions; it's a good pace and making every guest feel part of the game.
 

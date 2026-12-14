@@ -6,7 +6,6 @@ lang: en
 date: 2026-12-14
 pair: quiz-question-ideas
 keywords: quiz questions, family quiz ideas, bar mitzvah quiz questions, party quiz questions
-draft: true
 ---
 The hardest part of a quiz is getting started. Here are ideas you can adapt to any family, with room to fill in your own details.
 
