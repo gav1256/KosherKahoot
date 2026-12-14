@@ -28,5 +28,9 @@
     "PHONE_GAME": "rosenthal"
   },
   "ai": { "binding": "AI" },
+  // Monthly revenue email (cloud/finance.mjs): sent with Cloudflare Email Routing to
+  // REPORT_EMAIL_TO (a secret; must be a verified destination address), on the 1st at 07:00 UTC.
+  "send_email": [{ "name": "REPORT_MAIL" }],
+  "triggers": { "crons": ["0 7 1 * *"] },
   "observability": { "enabled": true }
 }

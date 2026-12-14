@@ -45,5 +45,8 @@ export async function captureOrder(env, paypalId) {
     order = await call(env, 'GET', `/v2/checkout/orders/${encodeURIComponent(paypalId)}`, undefined, t).catch(() => { throw error; });
   }
   const capture = order.purchase_units?.[0]?.payments?.captures?.[0];
-  return { paid: order.status === 'COMPLETED' && capture?.status === 'COMPLETED', amount: Number(capture?.amount?.value), currency: capture?.amount?.currency_code, customId: order.purchase_units?.[0]?.custom_id ?? capture?.custom_id };
+  // PayPal's own fee figure, when it is in the same currency as the sale.
+  const breakdown = capture?.seller_receivable_breakdown, sameCurrency = breakdown?.paypal_fee?.currency_code === capture?.amount?.currency_code;
+  const fee = sameCurrency ? Number(breakdown.paypal_fee.value) : null;
+  return { paid: order.status === 'COMPLETED' && capture?.status === 'COMPLETED', amount: Number(capture?.amount?.value), currency: capture?.amount?.currency_code, customId: order.purchase_units?.[0]?.custom_id ?? capture?.custom_id, fee: Number.isFinite(fee) ? fee : null };
 }

@@ -14,6 +14,7 @@ import { AppError, requireThat } from '../lib/store.mjs';
 import { json, readJson, errorResponse, storeImage } from './common.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
+import { reportText, mimeMessage, previousMonth } from './finance.mjs';
 export { GameRoom } from './room.mjs';
 export { Hub } from './hub.mjs';
 export { PhoneLine } from './phone.mjs';
@@ -123,7 +124,7 @@ async function handle(request, env) {
       if (result.customId !== orderId) return redirect('/plans?paid=0');
       // Captured but not final yet (PayPal review): don't tell them they weren't charged.
       if (!result.paid) return redirect('/plans?paid=pending');
-      const marked = await hub(env, `/orders/${orderId}/paid`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, providerId: order.provider_id }) });
+      const marked = await hub(env, `/orders/${orderId}/paid`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, providerId: order.provider_id, fee: result.fee }) });
       const outcome = await marked.json().catch(() => ({}));
       if (!marked.ok || outcome.needsAdmin) return redirect('/plans?paid=pending');
     } else if (order.status === 'paid-not-given') return redirect('/plans?paid=pending');
@@ -240,6 +241,17 @@ async function handle(request, env) {
     if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
     if (path === '/api/admin/pricing' && method === 'PUT') return hub(env, '/pricing', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
     if (path === '/api/admin/orders' && method === 'GET') return hub(env, '/orders', who);
+    if ((match = /^\/api\/admin\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') return hub(env, `/orders/${match[1]}/refund`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 1024)) });
+    if (path === '/api/admin/money' && method === 'GET') return hub(env, `/money?month=${encodeURIComponent(url.searchParams.get('month') ?? '')}`, who);
+    if (path === '/api/admin/money/csv' && method === 'GET') return hub(env, `/money/csv?month=${encodeURIComponent(url.searchParams.get('month') ?? '')}`, who);
+    if (path === '/api/admin/money/settings' && method === 'PUT') return hub(env, '/money/settings', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
+    if (path === '/api/admin/money/expenses' && method === 'POST') return hub(env, '/money/expenses', who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if ((match = /^\/api\/admin\/money\/expenses\/([a-f0-9-]{36})\/delete$/.exec(path)) && method === 'POST') return hub(env, `/money/expenses/${match[1]}/delete`, who, { method: 'POST' });
+    if (path === '/api/admin/money/send-report' && method === 'POST') {
+      requireThat(who.admin, 'Admin only.', 403);
+      const { month } = await readJson(request, 1024);
+      return json(200, await sendReport(env, month, origin));
+    }
     if (path === '/api/admin/phone-line' && method === 'GET') return phoneOf(env).fetch(`https://phone/line?origin=${encodeURIComponent(origin)}`);
     if (path === '/api/admin/phone-line' && method === 'POST') {
       const input = await readJson(request, 1024);
@@ -312,7 +324,25 @@ async function handle(request, env) {
   return env.ASSETS.fetch(request);
 }
 
+// The monthly revenue email: Cloudflare Email Routing sends it to REPORT_EMAIL_TO,
+// which must be a verified destination address of the kavpop.com zone.
+async function sendReport(env, month, site = 'https://kavpop.com') {
+  requireThat(env.REPORT_MAIL && env.REPORT_EMAIL_TO, 'The report email is not set up yet (REPORT_MAIL binding and REPORT_EMAIL_TO).', 503);
+  month = /^\d{4}-\d{2}$/.test(month ?? '') ? month : previousMonth();
+  const { report } = await (await hubOf(env).fetch(`https://hub/money/report?month=${month}`)).json();
+  const from = env.REPORT_EMAIL_FROM || 'reports@kavpop.com';
+  const { subject, text, html } = reportText(report, site);
+  const { EmailMessage } = await import('cloudflare:email');
+  await env.REPORT_MAIL.send(new EmailMessage(from, env.REPORT_EMAIL_TO, mimeMessage({ from, to: env.REPORT_EMAIL_TO, subject, text, html })));
+  return { ok: true, month };
+}
+
 export default {
+  // Cron (wrangler.jsonc): 1st of each month, last month's report.
+  async scheduled(event, env, ctx) {
+    const { settings } = await (await hubOf(env).fetch(`https://hub/money/report?month=${previousMonth()}`)).json();
+    if (settings.reportEmail) ctx.waitUntil(sendReport(env, previousMonth(event.scheduledTime)));
+  },
   async fetch(request, env) {
     // Never trust these from outside; only this Worker sets them for a game.
     if (['x-kk-admin', 'x-kk-origin', 'x-kk-who'].some(h => request.headers.has(h))) {

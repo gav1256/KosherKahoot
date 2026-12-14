@@ -4,6 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
+import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv } from './finance.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 
@@ -72,8 +73,12 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', pass TEXT NOT NULL, created_at INTEGER NOT NULL, member_until INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0)`);
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
+    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS phone_usage (month TEXT PRIMARY KEY, seconds INTEGER NOT NULL)`);
     this.attempts = new Map();
   }
+  finance() { return cleanFinance(this.ctx.storage.kv.get('finance') ?? DEFAULT_FINANCE); }
   pricing() { return cleanPricing(this.ctx.storage.kv.get('pricing') ?? DEFAULT_PRICING); }
   saveGames(games) { this.ctx.storage.kv.put('games', games); }
   game(slug) { return this.games().find(g => g.slug === slug); }
@@ -371,6 +376,7 @@ export class Hub extends DurableObject {
     if (split.pass && game.pass) game.pass.seconds = Math.max(0, (game.pass.seconds ?? 0) - split.pass);
     if (split.extra) game.extraSeconds = Math.max(0, (game.extraSeconds ?? 0) - split.extra);
     game.phoneUsedSeconds = (game.phoneUsedSeconds ?? 0) + seconds;
+    this.sql.exec(`INSERT INTO phone_usage (month, seconds) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET seconds = seconds + excluded.seconds`, monthOf(Date.now()), seconds);
     this.saveGames(games);
     if (split.member && user) {
       this.sql.exec(`UPDATE users SET phone_seconds = MAX(0, phone_seconds - ?) WHERE id = ?`, split.member, user.id);
@@ -380,7 +386,7 @@ export class Hub extends DurableObject {
     return { phoneSeconds: this.entitlementOf(game).phoneSeconds };
   }
   order(id) { return [...this.sql.exec(`SELECT * FROM orders WHERE id = ?`, id)][0] ?? null; }
-  async markPaid(id, { amount, currency, providerId }) {
+  async markPaid(id, { amount, currency, providerId, fee }) {
     const row = this.order(id);
     requireThat(row, 'Order not found.', 404);
     if (row.status === 'paid') return { ok: true, already: true, kind: row.kind, slug: row.slug };
@@ -393,11 +399,43 @@ export class Hub extends DurableObject {
       else await this.grantPass(row.slug, row.players, pricing.passDays, pricing.passes.find(p => p.id === row.pass_id)?.minutes);
     } catch (error) {
       // Money taken but nothing to give (the game was deleted): the admin sorts it out.
-      this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), id);
+      this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), Number.isFinite(fee) ? fee : null, id);
       return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     }
-    this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ? WHERE id = ?`, Date.now(), providerId ?? null, id);
+    this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, Number.isFinite(fee) ? fee : null, id);
     return { ok: true, kind: row.kind, slug: row.slug };
+  }
+  // ----- money: monthly reports, expenses, refunds -----
+  paidOrders(month) {
+    const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
+    return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.status IN ('paid', 'paid-not-given', 'refunded') AND o.paid_at >= ? AND o.paid_at < ? ORDER BY o.paid_at DESC`, from, to)];
+  }
+  report(month) {
+    const expenses = [...this.sql.exec(`SELECT * FROM expenses WHERE month = ?`, month)];
+    const phoneSeconds = [...this.sql.exec(`SELECT seconds FROM phone_usage WHERE month = ?`, month)][0]?.seconds ?? 0;
+    return monthReport(month, { orders: this.paidOrders(month), expenses, phoneSeconds }, this.finance());
+  }
+  money(month) {
+    requireThat(/^\d{4}-\d{2}$/.test(month), 'Pick a month.');
+    const months = lastMonths(12, Date.parse(`${month}-15T00:00:00Z`)).map(m => this.report(m));
+    return { month, settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? ORDER BY created_at DESC`, month)] };
+  }
+  addExpense(input) {
+    const amount = Math.round(Number(input.amount) * 100) / 100;
+    requireThat(/^\d{4}-\d{2}$/.test(input.month ?? ''), 'Pick a month.');
+    requireThat(Number.isFinite(amount) && amount > 0 && amount <= 1e6, 'Enter an amount.');
+    const id = crypto.randomUUID();
+    this.sql.exec(`INSERT INTO expenses (id, month, category, note, amount, currency, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, id, input.month, String(input.category ?? 'Other').trim().slice(0, 40) || 'Other', String(input.note ?? '').trim().slice(0, 200), amount, input.currency === 'USD' ? 'USD' : 'ILS', Date.now());
+    return { id };
+  }
+  // The money goes back in PayPal (done there by the admin); this records it.
+  refund(id, amount) {
+    const row = this.order(id);
+    requireThat(row && ['paid', 'paid-not-given', 'refunded'].includes(row.status), 'Only paid orders can be refunded.', 409);
+    const value = amount === undefined || amount === '' ? row.amount : Math.round(Number(amount) * 100) / 100;
+    requireThat(Number.isFinite(value) && value > 0 && value <= row.amount, 'The refund is more than was paid.');
+    this.sql.exec(`UPDATE orders SET status = 'refunded', refunded = ?, refunded_at = ? WHERE id = ?`, value, Date.now(), id);
+    return this.order(id);
   }
   listOrders() { return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id ORDER BY o.created_at DESC LIMIT 300`)]; }
 
@@ -543,6 +581,19 @@ export class Hub extends DurableObject {
         return json(200, { pricing: this.pricing() });
       }
       if (path === '/orders' && method === 'POST') return json(201, this.createOrder({ ...(await request.json()), uid: who.uid }));
+      if (path === '/money' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, this.money(url.searchParams.get('month') || monthOf(Date.now()))); }
+      if (path === '/money/csv' && method === 'GET') {
+        requireThat(who.admin, 'Admin only.', 403);
+        const month = url.searchParams.get('month') || monthOf(Date.now());
+        requireThat(/^\d{4}-\d{2}$/.test(month), 'Pick a month.');
+        return new Response(ordersCsv(this.paidOrders(month), this.finance()), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="kavpop-payments-${month}.csv"` } });
+      }
+      // Internal only (the monthly email): the Worker never forwards this path.
+      if (path === '/money/report' && method === 'GET') return json(200, { report: this.report(url.searchParams.get('month')), settings: this.finance() });
+      if (path === '/money/settings' && method === 'PUT') { requireThat(who.admin, 'Admin only.', 403); this.ctx.storage.kv.put('finance', cleanFinance(await request.json())); return json(200, { settings: this.finance() }); }
+      if (path === '/money/expenses' && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(201, this.addExpense(await request.json())); }
+      if ((m = /^\/money\/expenses\/([a-f0-9-]{36})\/delete$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); this.sql.exec(`DELETE FROM expenses WHERE id = ?`, m[1]); return json(200, { ok: true }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { order: this.refund(m[1], (await request.json()).amount) }); }
       if (path === '/orders' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { orders: this.listOrders() }); }
       if ((m = /^\/orders\/([a-f0-9-]{36})$/.exec(path)) && method === 'GET') { const o = this.order(m[1]); requireThat(o, 'Order not found.', 404); return json(200, { order: o }); }
       if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, m[1]); return json(200, { ok: true }); }

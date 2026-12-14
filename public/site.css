@@ -209,3 +209,57 @@ h1 .bi .en{color:var(--k-on-page-muted)}
 .kp-faq p{margin:8px 0 2px}
 .kp-more{margin-top:12px!important;font-weight:600}.kp-more a{color:var(--k-accent)}
 .kp-more .en{display:none}
+/* ----- admin Money page (admin-money.js). Charts sit on the cream card in both themes. ----- */
+.mv-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.mv-head select{font:inherit;font-weight:700;border:2px solid var(--k-ink);border-radius:12px;padding:6px 10px;background:var(--k-card);color:var(--k-ink)}
+.mv-head h3{margin:0}
+.mv-head .tabs{margin:0}
+.card .tabs.seg button{color:var(--k-ink);background:var(--k-tint);border-color:var(--k-line)}
+.card .tabs.seg button.on{background:var(--k-sun);border-color:var(--k-ink)}
+.mv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 16px}
+.mv-tile{background:var(--k-card);color:var(--k-ink);border:3px solid var(--k-ink);border-radius:18px;padding:12px 14px;box-shadow:4px 5px 0 var(--k-shadow)}
+.mv-tile.good .mv-tvalue{color:#0a7a68}.mv-tile.bad .mv-tvalue{color:#b3261e}
+.mv-tile.strong{background:var(--k-sun)}
+.mv-tlabel{font-size:15px;font-weight:700;line-height:1.15}.mv-tlabel .en{font-size:12px;color:var(--k-muted)}
+.mv-tvalue{font-size:26px;font-weight:800;direction:ltr;text-align:start;margin-top:4px;font-variant-numeric:tabular-nums}
+.mv-tsub{font-size:12.5px;color:var(--k-muted);direction:ltr;text-align:start}
+.mv-tile.strong .mv-tsub,.mv-tile.strong .mv-tlabel .en{color:#4a3a00}
+.mv-grid2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+@media (max-width:860px){.mv-grid2{grid-template-columns:1fr}}
+.mv-card h3{margin:0 0 8px}
+.mv-svg{width:100%;height:auto;display:block;direction:ltr}
+.mv-grid{stroke:#e6dcf5;stroke-width:1}.mv-grid.zero{stroke:#8f86ad}
+.mv-axis{fill:#5f5880;font-size:11px;font-family:inherit}
+.mv-hit{fill:transparent}.mv-col:hover .mv-hit{fill:rgba(123,31,255,.07)}
+.mv-bar.s1,.mv-key.s1,.mv-hfill{fill:#257de0;background:#257de0}
+.mv-bar.s2,.mv-key.s2{fill:#00b894;background:#00b894}
+.mv-bar.s3,.mv-key.s3{fill:#6a4ce2;background:#6a4ce2}
+.mv-legend{display:flex;gap:16px;font-size:13px;color:var(--k-muted);margin:0 0 4px;direction:ltr}
+.mv-legend span{display:inline-flex;align-items:center;gap:6px}
+.mv-key{display:inline-block;width:12px;height:12px;border-radius:3px}
+.mv-hbars{display:grid;gap:10px;direction:ltr}
+.mv-hrow{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:8px;font-size:14px}
+.mv-hname{font-weight:700}.mv-hval{color:var(--k-muted);font-variant-numeric:tabular-nums}
+.mv-htrack{height:14px;background:#f1e9ff;border-radius:4px;overflow:hidden}
+.mv-hfill{display:block;height:100%;border-radius:0 4px 4px 0}
+.mv-table{width:100%;border-collapse:collapse;font-size:15px}
+.mv-table td,.mv-table th{padding:7px 6px;border-top:1px solid var(--k-line);text-align:start;vertical-align:top}
+.mv-table th{font-size:13px;color:var(--k-muted);border-top:0}
+.mv-table td[dir=ltr]{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mv-table tr.b td{font-weight:800;border-top:2px solid var(--k-ink)}
+.mv-scroll{overflow-x:auto}
+.mv-orders td{white-space:nowrap}
+.mv-how{margin-top:10px;font-size:14px;color:var(--k-muted)}.mv-how summary{cursor:pointer;font-weight:700;color:var(--k-ink)}
+.mv-how ul{direction:ltr;text-align:left;padding-left:18px}
+.mv-form,.mv-fixed{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mv-form input,.mv-form select,.mv-settings input,.mv-settings select{font:inherit;border:2px solid var(--k-line);border-radius:10px;padding:6px 8px;background:#fff;color:var(--k-ink);min-width:0}
+.mv-settings{direction:ltr;text-align:left}
+.mv-settings fieldset{border:2px solid var(--k-line);border-radius:14px;margin:10px 0;padding:8px 12px;display:flex;flex-wrap:wrap;gap:10px 18px}
+.mv-settings label{display:flex;flex-direction:column;font-size:13px;font-weight:700;gap:3px}
+.mv-settings .mv-check{flex-direction:row;align-items:center;gap:8px;font-size:15px}
+.mv-settings input[type=number]{width:120px}
+details.mv-card summary{cursor:pointer}
+.mv-tip{position:fixed;z-index:50;max-width:300px;background:#1a0a24;color:#fff6e6;border-radius:10px;padding:7px 10px;font-size:13px;pointer-events:none;direction:ltr;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.mv-form input,.mv-form select{width:auto;flex:1 1 130px}.mv-form .btn{flex:0 0 auto}
+.mv-fixed input,.mv-fixed select{width:auto;flex:1 1 120px}
+.mv-grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
