@@ -12,9 +12,9 @@ test('monthly report math', () => {
   ];
   const r = monthReport('2026-12', { orders, expenses: [{ amount: 20, currency: 'ILS' }], phoneSeconds: 600 * 60 }, s);
   assert.equal(r.gross, 213); assert.equal(r.refunds, 69); assert.equal(r.revenue, 144);
-  // 5.5 reported + two estimates (4.99% + 1.2)
+  // 5.5 reported + one estimate (4.99% + 1.2); the fully refunded order with no fee costs nothing
   const est = n => Math.round((n * 0.0499 + 1.2) * 100) / 100;
-  assert.equal(r.fees, Math.round((5.5 + est(69) + est(45)) * 100) / 100);
+  assert.equal(r.fees, Math.round((5.5 + est(45)) * 100) / 100);
   assert.ok(r.feesEstimated);
   assert.equal(r.conversion, Math.round((144 - r.fees) * 0.035 * 100) / 100);
   assert.equal(r.phoneMinutes, 600); assert.equal(r.phone, 19.8);
@@ -25,6 +25,15 @@ test('monthly report math', () => {
   assert.ok(Math.abs(r.incomeTax - Math.max(0, net) * 0.12) < 0.02);
   assert.ok(Math.abs(r.afterTax - (r.net - r.taxes)) < 0.02);
   assert.deepEqual(Object.keys(r.products).sort(), ['member', 'minutes', 'pass100']);
+});
+
+test('other income tax (e.g. Israel) is added to the set-aside', () => {
+  const t = cleanFinance({ ...s, otherTaxPercent: 10 });
+  const r = monthReport('2026-12', { orders: [{ kind: 'pass', players: 100, amount: 1000, fee: 50, refunded: 0 }], expenses: [], phoneSeconds: 0 }, t);
+  const profit = Math.max(0, r.net);
+  assert.ok(Math.abs(r.otherTax - profit * 0.1) < 0.02);
+  assert.ok(Math.abs(r.taxes - (r.selfEmployment + r.incomeTax + r.otherTax)) < 0.02);
+  assert.ok(reportText(r, 'https://kavpop.com').text.includes('Israel'));
 });
 
 test('a loss has no tax', () => {

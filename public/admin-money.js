@@ -64,7 +64,7 @@ window.AdminMoney = (() => {
       ${tile(bi('עמלות PayPal והמרה', 'PayPal fees + conversion'), `-${ils(r.fees + r.conversion)}`, `${ils(r.fees)} fees${r.feesEstimated ? ' (est.)' : ''} · ${ils(r.conversion)} FX`)}
       ${tile(bi('הוצאות', 'Expenses'), `-${ils(r.expenses)}`, `${r.phoneMinutes.toLocaleString('en-US')} phone min · fixed · other`)}
       ${tile(bi('רווח נקי', 'Net profit'), ils(r.net), usd(r.usd.net), r.net >= 0 ? 'good' : 'bad')}
-      ${tile(bi('לשים בצד למס', 'Set aside for taxes'), ils(r.taxes), `${usd(r.usd.taxes)} · estimate`)}
+      ${tile(bi('לשים בצד למס', 'Set aside for taxes'), ils(r.taxes), `${usd(r.usd.taxes)} · ${month.slice(0, 4)} so far ${ils(months.filter(m => m.month.startsWith(month.slice(0, 4)) && m.month <= month).reduce((t, m) => t + (m.taxes ?? 0), 0))}`)}
       ${tile(bi('נשאר אחרי מס', 'Left after taxes'), ils(r.afterTax), usd(r.usd.afterTax), 'strong')}
     </div>`;
     const labels = months.map(m => monthName(m.month, 'short'));
@@ -77,7 +77,7 @@ window.AdminMoney = (() => {
       ['Gross sales', ils(r.gross)], ['Refunds', `-${ils(r.refunds)}`], ['Revenue', ils(r.revenue), 'b'],
       [`PayPal fees${r.feesEstimated ? ' (some estimated)' : ''}`, `-${ils(r.fees)}`], [`Currency conversion (${s.conversionPercent}%, est.)`, `-${ils(r.conversion)}`], ['After PayPal', ils(r.afterPaypal), 'b'],
       [`Phone: ${r.phoneMinutes.toLocaleString('en-US')} min × ₪${s.phoneCostPerMinute}`, `-${ils(r.phone)}`], ['Fixed monthly costs', `-${ils(r.fixed)}`], ['Other expenses', `-${ils(r.manual)}`], ['Net profit', ils(r.net), 'b'],
-      [`Self-employment tax (${s.selfEmploymentPercent}% of 92.35%)`, `-${ils(r.selfEmployment)}`], [`Income tax (federal ${s.federalPercent}% + state ${s.statePercent}%)`, `-${ils(r.incomeTax)}`], ['Left after taxes', ils(r.afterTax), 'b']
+      [`Self-employment tax (${s.selfEmploymentPercent}% of 92.35%)`, `-${ils(r.selfEmployment)}`], [`US income tax (federal ${s.federalPercent}% + state ${s.statePercent}%)`, `-${ils(r.incomeTax)}`], ...(s.otherTaxPercent ? [[`Other income tax, e.g. Israel (${s.otherTaxPercent}%)`, `-${ils(r.otherTax)}`]] : []), ['Total set aside for taxes', ils(r.taxes), 'b'], ['Left after taxes', ils(r.afterTax), 'b']
     ];
     const statement = `<section class="card mv-card"><h3>${bi(`הדוח של ${monthName(month)}`, `${monthName(month)} report`)}</h3>
       <table class="mv-table">${lines.map(([a, b, cls]) => `<tr class="${cls ?? ''}"><td>${esc(a)}</td><td dir="ltr">${esc(b)}</td></tr>`).join('')}</table>
@@ -86,7 +86,7 @@ window.AdminMoney = (() => {
         <li>PayPal fees = the fee PayPal reports on each payment. If it sent none, ${s.feePercent}% + ${ils(s.feeFixed)} per sale (marked "est.").</li>
         <li>Currency conversion = ${s.conversionPercent}% of what's left after fees, for turning shekels into dollars for your US bank.</li>
         <li>Phone = caller minutes used this month × ${ils(s.phoneCostPerMinute)} per minute. Fixed costs and other expenses in dollars use ₪${s.ilsPerUsd} per $1.</li>
-        <li>Taxes (only when there's a profit): self-employment ${s.selfEmploymentPercent}% on 92.35% of profit, plus federal ${s.federalPercent}% and state ${s.statePercent}% on profit. This is a rough amount to set aside, not tax advice. Ask your accountant for your real rates, then change them below.</li>
+        <li>Taxes (only when there's a profit): self-employment ${s.selfEmploymentPercent}% on 92.35% of profit, plus federal ${s.federalPercent}% and state ${s.statePercent}% on profit${s.otherTaxPercent ? `, plus ${s.otherTaxPercent}% other income tax (e.g. Israel)` : ''}. If you live in Israel, Israel also taxes this income; the US tax you pay is usually credited against it, so set "Other income tax" to the extra Israeli rate your accountant gives you. This is a rough amount to set aside, not tax advice. Ask your accountant for your real rates, then change them below.</li>
       </ul></details></section>`;
     const shown = data.orders.filter(o => filter === 'all' || o.status === filter);
     const orders = `<section class="card mv-card"><div class="mv-head"><h3>${bi('תשלומים', 'Payments')}</h3><div class="tabs seg">${[['all', 'הכול', 'All'], ['paid', 'שולמו', 'Paid'], ['refunded', 'הוחזרו', 'Refunded'], ['paid-not-given', 'לטיפול', 'Needs you']].map(([k, he, en]) => `<button type="button" data-money="filter" data-id="${k}" class="${filter === k ? 'on' : ''}">${bi(he, en)}</button>`).join('')}</div></div>
@@ -99,7 +99,7 @@ window.AdminMoney = (() => {
     const settings = `<details class="card mv-card"><summary><h3 style="display:inline">${bi('הגדרות החישוב', 'Calculation settings')}</h3></summary><form id="mv-settings" class="mv-settings">
       <fieldset><legend>PayPal</legend><label>Fee % (estimate) ${n('ms-fp', s.feePercent)}</label><label>Fixed fee ₪ ${n('ms-ff', s.feeFixed)}</label><label>Conversion % ${n('ms-cv', s.conversionPercent)}</label><label>₪ per $1 ${n('ms-fx', s.ilsPerUsd, '0.0001')}</label></fieldset>
       <fieldset><legend>Costs</legend><label>Phone ₪ per caller-minute ${n('ms-pm', s.phoneCostPerMinute, '0.0001')}</label>${[0, 1, 2].map(i => `<div class="mv-fixed"><input id="ms-fn${i}" placeholder="Monthly cost name" value="${esc(s.fixed[i]?.name ?? '')}"><input id="ms-fa${i}" type="number" min="0" step="0.01" value="${esc(s.fixed[i]?.amount ?? '')}" placeholder="Amount" dir="ltr"><select id="ms-fc${i}"><option ${s.fixed[i]?.currency !== 'ILS' ? 'selected' : ''}>USD</option><option ${s.fixed[i]?.currency === 'ILS' ? 'selected' : ''}>ILS</option></select></div>`).join('')}</fieldset>
-      <fieldset><legend>US taxes (estimate)</legend><label>Self-employment % ${n('ms-se', s.selfEmploymentPercent)}</label><label>Federal % ${n('ms-fed', s.federalPercent)}</label><label>State % ${n('ms-st', s.statePercent)}</label></fieldset>
+      <fieldset><legend>Taxes (estimate)</legend><label>Self-employment % ${n('ms-se', s.selfEmploymentPercent)}</label><label>Federal % ${n('ms-fed', s.federalPercent)}</label><label>State % ${n('ms-st', s.statePercent)}</label><label>Other income tax %, e.g. Israel ${n('ms-ot', s.otherTaxPercent)}</label></fieldset>
       <label class="mv-check"><input id="ms-mail" type="checkbox" ${s.reportEmail ? 'checked' : ''}> ${bi('לשלוח את הדוח במייל ב-1 לכל חודש', 'Email the report on the 1st of each month')}</label>
       <div class="actions"><button class="btn" type="submit">${bi('שמירה', 'Save')}</button></div></form></details>`;
     return `${msg}${head}${tiles}${trend}<div class="mv-grid2">${mix}${phone}</div>${statement}${orders}${expenses}${settings}<div class="mv-tip" hidden></div>`;
@@ -138,7 +138,7 @@ window.AdminMoney = (() => {
     try {
       if (id === 'mv-expense') await api('/api/admin/money/expenses', { month, category: v('mx-cat'), note: v('mx-note'), amount: v('mx-amount'), currency: v('mx-cur') });
       else {
-        await api('/api/admin/money/settings', { feePercent: v('ms-fp'), feeFixed: v('ms-ff'), conversionPercent: v('ms-cv'), ilsPerUsd: v('ms-fx'), phoneCostPerMinute: v('ms-pm'), selfEmploymentPercent: v('ms-se'), federalPercent: v('ms-fed'), statePercent: v('ms-st'), reportEmail: document.getElementById('ms-mail').checked, fixed: [0, 1, 2].map(i => ({ name: v(`ms-fn${i}`), amount: v(`ms-fa${i}`), currency: v(`ms-fc${i}`) })).filter(f => f.name.trim() && Number(f.amount) > 0) }, 'PUT');
+        await api('/api/admin/money/settings', { feePercent: v('ms-fp'), feeFixed: v('ms-ff'), conversionPercent: v('ms-cv'), ilsPerUsd: v('ms-fx'), phoneCostPerMinute: v('ms-pm'), selfEmploymentPercent: v('ms-se'), federalPercent: v('ms-fed'), statePercent: v('ms-st'), otherTaxPercent: v('ms-ot'), reportEmail: document.getElementById('ms-mail').checked, fixed: [0, 1, 2].map(i => ({ name: v(`ms-fn${i}`), amount: v(`ms-fa${i}`), currency: v(`ms-fc${i}`) })).filter(f => f.name.trim() && Number(f.amount) > 0) }, 'PUT');
         msg = `<div class="card msg ok">${bi('נשמר', 'Saved')}</div>`;
       }
       await load();

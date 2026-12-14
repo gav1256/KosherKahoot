@@ -14,6 +14,8 @@ export const DEFAULT_FINANCE = {
   ilsPerUsd: 3.7,
   // US set-aside estimate: self-employment tax on 92.35% of profit, plus income tax.
   selfEmploymentPercent: 15.3, federalPercent: 12, statePercent: 0,
+  // Other income tax on the profit, e.g. Israel for an Israeli resident (after the US credit). 0 = none.
+  otherTaxPercent: 0,
   reportEmail: true
 };
 
@@ -30,6 +32,7 @@ export function cleanFinance(input) {
     selfEmploymentPercent: num(i.selfEmploymentPercent, d.selfEmploymentPercent, 100),
     federalPercent: num(i.federalPercent, d.federalPercent, 100),
     statePercent: num(i.statePercent, d.statePercent, 100),
+    otherTaxPercent: num(i.otherTaxPercent, d.otherTaxPercent, 100),
     reportEmail: i.reportEmail === undefined ? d.reportEmail : Boolean(i.reportEmail)
   };
 }
@@ -45,6 +48,8 @@ export function previousMonth(now = Date.now()) { return lastMonths(2, now)[0]; 
 const round = n => Math.round(n * 100) / 100;
 // What PayPal kept on one order: its own figure when it sent one, else the estimate.
 export function orderFee(order, s) {
+  // A fully refunded order with no fee from PayPal (e.g. a test order) costs nothing.
+  if ((order.fee === null || order.fee === undefined) && Number(order.refunded) >= Number(order.amount)) return { fee: 0, estimated: false };
   if (Number.isFinite(order.fee) && order.fee !== null) return { fee: order.fee, estimated: false };
   return { fee: round(order.amount * s.feePercent / 100 + s.feeFixed), estimated: true };
 }
@@ -74,13 +79,14 @@ export function monthReport(month, { orders, expenses, phoneSeconds }, s) {
   const profit = Math.max(0, net);
   const selfEmployment = profit * 0.9235 * s.selfEmploymentPercent / 100;
   const income = profit * (s.federalPercent + s.statePercent) / 100;
-  const taxes = selfEmployment + income;
+  const otherTax = profit * s.otherTaxPercent / 100;
+  const taxes = selfEmployment + income + otherTax;
   const r = round;
   return {
     month, sales: orders.length, gross: r(gross), refunds: r(refunds), revenue: r(revenue),
     fees: r(fees), feesEstimated, conversion: r(conversion), afterPaypal: r(revenue - fees - conversion),
     phoneMinutes, phone: r(phone), fixed: r(fixed), manual: r(manual), expenses: r(expensesTotal),
-    net: r(net), selfEmployment: r(selfEmployment), incomeTax: r(income), taxes: r(taxes), afterTax: r(net - taxes),
+    net: r(net), selfEmployment: r(selfEmployment), incomeTax: r(income), otherTax: r(otherTax), taxes: r(taxes), afterTax: r(net - taxes),
     usd: { revenue: r(revenue / s.ilsPerUsd), net: r(net / s.ilsPerUsd), afterTax: r((net - taxes) / s.ilsPerUsd), taxes: r(taxes / s.ilsPerUsd) },
     products: Object.fromEntries(Object.entries(products).map(([k, v]) => [k, { count: v.count, amount: r(v.amount) }]))
   };
@@ -115,7 +121,7 @@ export function reportText(r, site) {
     ['After PayPal', ils(r.afterPaypal)],
     [`Phone minutes (${r.phoneMinutes.toLocaleString('en-US')} min)`, `-${ils(r.phone)}`], ['Fixed monthly costs', `-${ils(r.fixed)}`], ['Other expenses', `-${ils(r.manual)}`],
     ['Net profit', `${ils(r.net)}  (${usd(r.usd.net)})`],
-    ['Self-employment tax (est.)', `-${ils(r.selfEmployment)}`], ['Income tax (est.)', `-${ils(r.incomeTax)}`],
+    ['Self-employment tax (est.)', `-${ils(r.selfEmployment)}`], ['US income tax (est.)', `-${ils(r.incomeTax)}`], ...(r.otherTax ? [['Other income tax, e.g. Israel (est.)', `-${ils(r.otherTax)}`]] : []),
     ['Set aside for taxes', `${ils(r.taxes)}  (${usd(r.usd.taxes)})`],
     ['Left after taxes', `${ils(r.afterTax)}  (${usd(r.usd.afterTax)})`]
   ];
