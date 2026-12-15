@@ -4,6 +4,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
+import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv } from './finance.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
+import { hashPassword, checkPassword, sameText } from './auth.mjs';
+
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+const GUEST_HOURS = 24;
+const CODE_HOURS = 24;
+const FREE_GAME_LIMIT = 10;
 
 const CHUNK = 1024 * 1024;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -62,7 +70,39 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, slug TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER, author TEXT, data TEXT NOT NULL)`);
     try { this.sql.exec(`ALTER TABLE submissions ADD COLUMN question_id TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', pass TEXT NOT NULL, created_at INTEGER NOT NULL, member_until INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0)`);
+    try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
+    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS phone_usage (month TEXT PRIMARY KEY, seconds INTEGER NOT NULL)`);
     this.attempts = new Map();
+  }
+  finance() { return cleanFinance(this.ctx.storage.kv.get('finance') ?? DEFAULT_FINANCE); }
+  pricing() { return cleanPricing(this.ctx.storage.kv.get('pricing') ?? DEFAULT_PRICING); }
+  saveGames(games) { this.ctx.storage.kv.put('games', games); }
+  game(slug) { return this.games().find(g => g.slug === slug); }
+  ownerOf(game) { return game.owner ?? 'admin'; }
+  user(id) {
+    const row = id ? [...this.sql.exec(`SELECT * FROM users WHERE id = ?`, id)][0] : null;
+    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0 } : null;
+  }
+  entitlementOf(game) {
+    const owner = this.ownerOf(game);
+    return entitlement(this.pricing(), { ...game, owner }, owner === 'admin' || owner === 'guest' ? null : this.user(owner));
+  }
+  // Who may run (host) a game: the site admin, its owner, or the guest who made it.
+  canHost(game, who) {
+    if (!game || !who) return false;
+    if (who.admin) return true;
+    const owner = this.ownerOf(game);
+    if (who.uid && owner === who.uid) return true;
+    return owner === 'guest' && who.guest === game.slug;
+  }
+  async pushEntitlement(game) {
+    const e = this.entitlementOf(game);
+    await this.room(game.slug).fetch('https://room/internal/entitlement', { method: 'POST', body: JSON.stringify({ players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' }) }).catch(() => {});
+    return e;
   }
   room(slug) { return this.env.ROOM.get(this.env.ROOM.idFromName(slug)); }
   games() { return this.ctx.storage.kv.get('games') ?? []; }
@@ -78,33 +118,45 @@ export class Hub extends DurableObject {
 
   limit(key, max, windowMs) {
     const now = Date.now();
-    for (const [k, v] of this.attempts) if (now - v.start > windowMs * 2) this.attempts.delete(k);
+    for (const [k, v] of this.attempts) if (now - v.start > v.window * 2) this.attempts.delete(k);
     let entry = this.attempts.get(key);
-    if (!entry || now - entry.start > windowMs) { entry = { start: now, count: 0 }; this.attempts.set(key, entry); }
+    if (!entry || now - entry.start > windowMs) { entry = { start: now, count: 0, window: windowMs }; this.attempts.set(key, entry); }
     return ++entry.count <= max;
   }
 
-  async createGame({ slug, title, titleHe = '', origin = '', quiz }) {
+  async createGame({ slug, title, titleHe = '', origin = '', quiz, owner = 'admin', theme = 'auto' }) {
+    if (!slug) do { slug = `g${Buffer.from(crypto.getRandomValues(new Uint8Array(6))).toString('hex').slice(0, 9)}`; } while (this.game(slug));
     requireThat(typeof slug === 'string' && SLUG.test(slug), 'The game link name can use small English letters, numbers and dashes.');
+    requireThat(['auto', 'hanukkah', 'animals'].includes(theme), 'Unknown character theme.');
+    if (owner !== 'admin' && owner !== 'guest') {
+      const user = this.user(owner);
+      requireThat(user, 'Sign in again.', 401);
+      requireThat(user.isAdmin || this.games().filter(g => g.owner === owner).length < FREE_GAME_LIMIT, `You can have up to ${FREE_GAME_LIMIT} games. Delete one first.`, 409);
+    }
     const [en, he] = [typeof title === 'string' ? title.trim() : '', typeof titleHe === 'string' ? titleHe.trim() : ''];
     requireThat((en || he) && en.length <= 120 && he.length <= 120, 'Give the game a name in Hebrew or English.');
     requireThat(!this.games().some(g => g.slug === slug), 'A game with this link name already exists.', 409);
     const startQuiz = quiz ?? { ...sampleQuiz(), title: en || he, titleHe: he };
+    const record = { slug, title: en, titleHe: he, createdAt: Date.now(), owner, theme, ...(owner === 'guest' ? { guestUntil: Date.now() + GUEST_HOURS * 3600000 } : {}) };
     const response = await this.room(slug).fetch('https://room/internal/init', { method: 'POST', body: JSON.stringify({ slug, title: en, titleHe: he, origin, quiz: startQuiz }) });
     if (!response.ok && response.status !== 409) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not create the game.', response.status);
-    this.ctx.storage.kv.put('games', [...this.games(), { slug, title: en, titleHe: he, createdAt: Date.now() }]);
+    this.saveGames([...this.games(), record]);
+    await this.pushEntitlement(record);
+    if (owner === 'guest' && !(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 3600000);
     return { slug };
   }
   async ensureDefault(origin) {
     if (this.games().length) return;
     await this.createGame({ ...DEFAULT_GAME, origin, quiz: { ...sampleQuiz(), title: DEFAULT_GAME.title, titleHe: DEFAULT_GAME.titleHe } });
   }
-  async listGames() {
+  async listGames(who) {
     const pending = Object.fromEntries([...this.sql.exec(`SELECT slug, COUNT(*) AS n FROM submissions WHERE status = 'pending' GROUP BY slug`)].map(r => [r.slug, r.n]));
-    return Promise.all(this.games().map(async game => {
+    const mine = this.games().filter(g => this.canHost(g, who) && (who.admin || this.ownerOf(g) !== 'guest' || who.guest === g.slug));
+    return Promise.all(mine.map(async game => {
       const response = await this.room(game.slug).fetch('https://room/internal/summary');
       const summary = response.ok ? await response.json() : {};
-      return { ...game, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', players: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, phone: Boolean(summary.phone), pending: pending[game.slug] ?? 0 };
+      const e = this.entitlementOf(game);
+      return { ...game, owner: this.ownerOf(game), ownerEmail: who.admin && game.owner && game.owner !== 'guest' && game.owner !== 'admin' ? this.user(game.owner)?.email : undefined, theme: game.theme ?? 'auto', players: e.players, phone: e.phone, phoneMinutes: e.phone && e.phoneSeconds !== null ? Math.floor(e.phoneSeconds / 60) : null, phoneMinutesUsed: Math.round((game.phoneUsedSeconds ?? 0) / 60), plan: e.reason, passUntil: e.until, code: game.code, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', playing: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, pending: pending[game.slug] ?? 0 };
     }));
   }
 
@@ -120,7 +172,8 @@ export class Hub extends DurableObject {
     }
     this.ctx.storage.kv.put('linked-v1', true);
   }
-  submissions(slug, status) {
+  submissions(slug, status, who) {
+    if (!who?.admin) requireThat(slug && this.canHost(this.game(slug), who), 'Only the game owner can see its questions.', 403);
     const rows = [...this.sql.exec(`SELECT * FROM submissions WHERE (?1 IS NULL OR slug = ?1) AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC LIMIT 500`, slug ?? null, status ?? null)];
     return rows.map(r => ({ id: r.id, slug: r.slug, status: r.status, createdAt: r.created_at, decidedAt: r.decided_at, author: r.author, question: JSON.parse(r.data) }));
   }
@@ -150,9 +203,10 @@ export class Hub extends DurableObject {
     });
     return { id: ids[0], ids, count: ids.length, translated: translatedQuestions.filter(q => q.translated).length };
   }
-  async decide(id, action, input) {
+  async decide(id, action, input, who) {
     const row = [...this.sql.exec(`SELECT * FROM submissions WHERE id = ?`, id)][0];
     requireThat(row, 'Submission not found.', 404);
+    requireThat(this.canHost(this.game(row.slug), who), 'Only the game owner can decide on its questions.', 403);
     if (action === 'delete') { this.sql.exec(`DELETE FROM submissions WHERE id = ?`, id); return { ok: true }; }
     if (action === 'save') {
       // Edit a question that is waiting (or was rejected) without approving it.
@@ -191,6 +245,265 @@ export class Hub extends DurableObject {
     return { ok: true, questionCount: result.questionCount };
   }
 
+  // ----- join codes: a random 6-digit code for each lobby -----
+  newCode(slug) {
+    const games = this.games(), game = games.find(g => g.slug === slug);
+    requireThat(game, 'This game does not exist.', 404);
+    if (game.code) this.ctx.storage.kv.delete(`code:${game.code}`);
+    let code;
+    do { code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (this.ctx.storage.kv.get(`code:${code}`));
+    this.ctx.storage.kv.put(`code:${code}`, { slug, at: Date.now() });
+    game.code = code;
+    if (game.owner === 'guest') game.guestUntil = Date.now() + GUEST_HOURS * 3600000;
+    this.saveGames(games);
+    const e = this.entitlementOf(game);
+    return { code, players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' };
+  }
+  findCode(code) {
+    const entry = this.ctx.storage.kv.get(`code:${code}`);
+    if (!entry || Date.now() - entry.at > CODE_HOURS * 3600000) return null;
+    const game = this.game(entry.slug);
+    if (!game || game.code !== code) return null;
+    return { slug: game.slug, phone: this.entitlementOf(game).phone };
+  }
+
+  // ----- accounts -----
+  async signup({ email, password, name, ip }) {
+    requireThat(this.limit(`signup:${ip}`, 10, 3600000), 'Too many new accounts from here. Try again later.', 429);
+    email = String(email ?? '').trim().toLowerCase();
+    requireThat(EMAIL.test(email), 'Enter a valid email address.');
+    requireThat(typeof password === 'string' && password.length >= 6 && password.length <= 200, 'The password needs at least 6 characters.');
+    requireThat(![...this.sql.exec(`SELECT id FROM users WHERE email = ?`, email)].length, 'There is already an account with this email. Sign in instead.', 409);
+    const id = `u${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`;
+    this.sql.exec(`INSERT INTO users (id, email, name, pass, created_at) VALUES (?, ?, ?, ?, ?)`, id, email, String(name ?? '').trim().slice(0, 60), await hashPassword(password), Date.now());
+    return this.user(id);
+  }
+  async signin({ email, password, ip }) {
+    requireThat(this.limit(`signin:${ip}`, 15, 600000), 'Too many tries. Wait 10 minutes and try again.', 429);
+    const row = [...this.sql.exec(`SELECT id, pass FROM users WHERE email = ?`, String(email ?? '').trim().toLowerCase())][0];
+    requireThat(row && typeof password === 'string' && await checkPassword(password, row.pass), 'The email or password is not right.', 403);
+    return this.user(row.id);
+  }
+  listUsers() {
+    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
+  }
+  async updateUser(id, input) {
+    const user = this.user(id);
+    requireThat(user, 'Account not found.', 404);
+    if (input.memberDays !== undefined) {
+      const days = Number(input.memberDays);
+      requireThat(Number.isInteger(days) && days >= 0 && days <= 3660, 'Days must be a whole number from 0 to 3660.');
+      const until = days === 0 ? 0 : Math.max(Date.now(), user.memberUntil) + days * 86400000;
+      this.sql.exec(`UPDATE users SET member_until = ? WHERE id = ?`, until, id);
+    }
+    // Membership phone minutes: addPhoneMinutes on a purchase, phoneMinutes to set them (admin).
+    if (input.addPhoneMinutes !== undefined || input.phoneMinutes !== undefined) {
+      const n = Number(input.addPhoneMinutes ?? input.phoneMinutes);
+      requireThat(Number.isInteger(n) && n >= 0 && n <= 1000000, 'Minutes must be a whole number from 0 to 1,000,000.');
+      // Minutes left from a membership that already ended do not carry over.
+      const keep = input.addPhoneMinutes !== undefined && user.memberUntil > Date.now() ? user.phoneSeconds : 0;
+      this.sql.exec(`UPDATE users SET phone_seconds = ? WHERE id = ?`, keep + n * 60, id);
+    }
+    if (input.isAdmin !== undefined) this.sql.exec(`UPDATE users SET is_admin = ? WHERE id = ?`, input.isAdmin ? 1 : 0, id);
+    if (input.password !== undefined) {
+      requireThat(typeof input.password === 'string' && input.password.length >= 6 && input.password.length <= 200, 'The password needs at least 6 characters.');
+      this.sql.exec(`UPDATE users SET pass = ? WHERE id = ?`, await hashPassword(input.password), id);
+    }
+    for (const game of this.games().filter(g => g.owner === id)) await this.pushEntitlement(game);
+    return this.user(id);
+  }
+  // minutes: phone minutes the pass brings (added to what a live pass has left).
+  async grantPass(slug, players, days, minutes) {
+    const games = this.games(), game = games.find(g => g.slug === slug);
+    requireThat(game, 'This game does not exist.', 404);
+    requireThat(Number.isInteger(players) && players >= 1 && players <= MAX_PLAYERS, `Players must be 1 to ${MAX_PLAYERS}.`);
+    requireThat(Number.isInteger(days) && days >= 0 && days <= 366, 'Days must be 0 to 366.');
+    minutes ??= this.pricing().passes.find(p => p.players === players)?.minutes ?? players * 20;
+    requireThat(Number.isInteger(minutes) && minutes >= 0 && minutes <= 1000000, 'Minutes must be a whole number from 0 to 1,000,000.');
+    const live = game.pass && game.pass.until > Date.now();
+    const seconds = (live ? Math.max(0, game.pass.seconds ?? 0) : 0) + minutes * 60;
+    game.pass = days === 0 ? null : { players: live ? Math.max(players, game.pass.players) : players, until: Math.max(Date.now(), game.pass?.until ?? 0) + days * 86400000, seconds };
+    this.saveGames(games);
+    return this.pushEntitlement(game);
+  }
+
+  // ----- orders (PayPal) -----
+  createOrder({ uid, kind, slug, passId }) {
+    const user = this.user(uid), pricing = this.pricing();
+    requireThat(user, 'Sign in first.', 401);
+    requireThat(this.limit(`order:${uid}`, 20, 3600000), 'Too many purchases started. Try again later.', 429);
+    if (kind === 'member') { slug = null; passId = null; }
+    requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
+    let amount, players = null, description;
+    if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days, ${pricing.member.minutes} phone minutes`; }
+    else if (kind === 'minutes') {
+      passId = null;
+      const game = this.game(slug);
+      requireThat(game && this.ownerOf(game) === uid, 'You can only buy minutes for your own game.', 403);
+      requireThat(this.entitlementOf(game).phone, 'This game has no phone line yet. Buy a pass or membership first.', 409);
+      amount = pricing.extra.price; players = pricing.extra.minutes;
+      description = `${pricing.extra.minutes} extra phone minutes for one game`;
+    } else {
+      requireThat(kind === 'pass', 'Unknown purchase.');
+      const game = this.game(slug), pass = pricing.passes.find(p => p.id === passId);
+      requireThat(game && this.ownerOf(game) === uid, 'You can only buy a pass for your own game.', 403);
+      requireThat(pass, 'Unknown pass.');
+      amount = passPrice(pricing, pass, user.memberUntil > Date.now()); players = pass.players;
+      description = `Game pass: up to ${pass.players} players and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
+    }
+    requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
+    const id = crypto.randomUUID();
+    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now());
+    return { id, amount, currency: pricing.currency, description };
+  }
+  // Bought extra minutes belong to one game and do not run out with a pass.
+  // (For a 'minutes' order the orders.players column holds the minutes.)
+  async addMinutes(slug, minutes) {
+    const games = this.games(), game = games.find(g => g.slug === slug);
+    requireThat(game, 'This game does not exist.', 404);
+    requireThat(Number.isInteger(minutes) && minutes > 0 && minutes <= 1000000, 'Minutes must be a whole number from 1 to 1,000,000.');
+    game.extraSeconds = Math.max(0, game.extraSeconds ?? 0) + minutes * 60;
+    this.saveGames(games);
+    return this.pushEntitlement(game);
+  }
+  // A game's room reports phone time its calls used (whole minutes).
+  async phoneUsage(slug, seconds) {
+    requireThat(Number.isInteger(seconds) && seconds > 0 && seconds <= 7 * 86400 * 200, 'Bad usage.');
+    const games = this.games(), game = games.find(g => g.slug === slug);
+    requireThat(game, 'This game does not exist.', 404);
+    const owner = this.ownerOf(game), user = owner === 'admin' || owner === 'guest' ? null : this.user(owner);
+    const split = splitUsage(this.entitlementOf(game), game, user, seconds);
+    if (split.pass && game.pass) game.pass.seconds = Math.max(0, (game.pass.seconds ?? 0) - split.pass);
+    if (split.extra) game.extraSeconds = Math.max(0, (game.extraSeconds ?? 0) - split.extra);
+    game.phoneUsedSeconds = (game.phoneUsedSeconds ?? 0) + seconds;
+    this.sql.exec(`INSERT INTO phone_usage (month, seconds) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET seconds = seconds + excluded.seconds`, monthOf(Date.now()), seconds);
+    this.saveGames(games);
+    if (split.member && user) {
+      this.sql.exec(`UPDATE users SET phone_seconds = MAX(0, phone_seconds - ?) WHERE id = ?`, split.member, user.id);
+      // A member's minutes are shared by all their games: tell the others.
+      for (const other of games.filter(g => g.owner === user.id && g.slug !== slug)) await this.pushEntitlement(other);
+    }
+    return { phoneSeconds: this.entitlementOf(game).phoneSeconds };
+  }
+  order(id) { return [...this.sql.exec(`SELECT * FROM orders WHERE id = ?`, id)][0] ?? null; }
+  async markPaid(id, { amount, currency, providerId, fee }) {
+    const row = this.order(id);
+    requireThat(row, 'Order not found.', 404);
+    if (row.status === 'paid') return { ok: true, already: true, kind: row.kind, slug: row.slug };
+    if (row.status === 'paid-not-given') return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
+    requireThat(Math.abs(Number(amount) - row.amount) < 0.01 && currency === row.currency, 'The paid amount does not match the order.', 409);
+    const pricing = this.pricing();
+    try {
+      if (row.kind === 'member') await this.updateUser(row.user_id, { addPhoneMinutes: pricing.member.minutes, memberDays: pricing.member.days });
+      else if (row.kind === 'minutes') await this.addMinutes(row.slug, row.players);
+      else await this.grantPass(row.slug, row.players, pricing.passDays, pricing.passes.find(p => p.id === row.pass_id)?.minutes);
+    } catch (error) {
+      // Money taken but nothing to give (the game was deleted): the admin sorts it out.
+      this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), Number.isFinite(fee) ? fee : null, id);
+      return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
+    }
+    this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, Number.isFinite(fee) ? fee : null, id);
+    return { ok: true, kind: row.kind, slug: row.slug };
+  }
+  // ----- money: monthly reports, expenses, refunds -----
+  paidOrders(month) {
+    const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
+    return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.status IN ('paid', 'paid-not-given', 'refunded') AND o.paid_at >= ? AND o.paid_at < ? ORDER BY o.paid_at DESC`, from, to)];
+  }
+  report(month) {
+    const expenses = [...this.sql.exec(`SELECT * FROM expenses WHERE month = ?`, month)];
+    const phoneSeconds = [...this.sql.exec(`SELECT seconds FROM phone_usage WHERE month = ?`, month)][0]?.seconds ?? 0;
+    return monthReport(month, { orders: this.paidOrders(month), expenses, phoneSeconds }, this.finance());
+  }
+  money(month) {
+    requireThat(/^\d{4}-\d{2}$/.test(month), 'Pick a month.');
+    const months = lastMonths(12, Date.parse(`${month}-15T00:00:00Z`)).map(m => this.report(m));
+    return { month, settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? ORDER BY created_at DESC`, month)] };
+  }
+  addExpense(input) {
+    const amount = Math.round(Number(input.amount) * 100) / 100;
+    requireThat(/^\d{4}-\d{2}$/.test(input.month ?? ''), 'Pick a month.');
+    requireThat(Number.isFinite(amount) && amount > 0 && amount <= 1e6, 'Enter an amount.');
+    const id = crypto.randomUUID();
+    this.sql.exec(`INSERT INTO expenses (id, month, category, note, amount, currency, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, id, input.month, String(input.category ?? 'Other').trim().slice(0, 40) || 'Other', String(input.note ?? '').trim().slice(0, 200), amount, input.currency === 'USD' ? 'USD' : 'ILS', Date.now());
+    return { id };
+  }
+  // The money goes back in PayPal (done there by the admin); this records it.
+  refund(id, amount) {
+    const row = this.order(id);
+    requireThat(row && ['paid', 'paid-not-given', 'refunded'].includes(row.status), 'Only paid orders can be refunded.', 409);
+    const value = amount === undefined || amount === '' ? row.amount : Math.round(Number(amount) * 100) / 100;
+    requireThat(Number.isFinite(value) && value > 0 && value <= row.amount, 'The refund is more than was paid.');
+    this.sql.exec(`UPDATE orders SET status = 'refunded', refunded = ?, refunded_at = ? WHERE id = ?`, value, Date.now(), id);
+    return this.order(id);
+  }
+  listOrders() { return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id ORDER BY o.created_at DESC LIMIT 300`)]; }
+
+  async deleteGame(slug) {
+    const games = this.games(), game = games.find(g => g.slug === slug);
+    requireThat(game, 'This game does not exist.', 404);
+    requireThat(slug !== DEFAULT_GAME.slug, 'The first game cannot be deleted here.', 409);
+    if (game.code) this.ctx.storage.kv.delete(`code:${game.code}`);
+    // Pictures only this game used go too (guest games especially).
+    const pictures = await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' }).then(r => r.json()).then(r => r.pictures).catch(() => []);
+    this.sql.exec(`DELETE FROM submissions WHERE slug = ?`, slug);
+    for (const name of pictures ?? []) this.sql.exec(`DELETE FROM images WHERE name = ?`, name);
+    this.saveGames(games.filter(g => g.slug !== slug));
+    return { ok: true };
+  }
+  // Every hour: remove guest games nobody has used for a day.
+  async alarm() {
+    const now = Date.now();
+    for (const game of this.games().filter(g => g.owner === 'guest' && g.guestUntil < now)) await this.deleteGame(game.slug).catch(() => {});
+    for (const [key, entry] of this.ctx.storage.kv.list({ prefix: 'code:' })) if (now - entry.at > CODE_HOURS * 3600000) this.ctx.storage.kv.delete(key);
+    if (this.games().some(g => g.owner === 'guest')) await this.ctx.storage.setAlarm(now + 3600000);
+  }
+
+  // The whole site in one file (games, accounts, orders, sent questions, pictures and
+  // every game's own data), to move it to another server: see host/restore.mjs.
+  // One JSON record per line, streamed, so a big site never has to fit in memory.
+  // The last line is an "end" record: a file without it is cut short. If any game
+  // cannot be read, the download fails instead of quietly leaving that game out.
+  backupStream() {
+    const hub = this;
+    async function* records() {
+      yield { format: 'partyquiz-site-backup', version: 2, createdAt: Date.now() };
+      for (const [key, value] of hub.ctx.storage.kv.list()) yield { type: 'kv', key, value };
+      const counts = {};
+      for (const table of ['submissions', 'users', 'orders']) {
+        const ids = [...hub.sql.exec(`SELECT rowid AS r FROM ${table} ORDER BY rowid`)].map(x => x.r);
+        for (const r of ids) {
+          const row = [...hub.sql.exec(`SELECT * FROM ${table} WHERE rowid = ?`, r)][0];
+          if (row) { yield { type: 'row', table, row }; counts[table] = (counts[table] ?? 0) + 1; }
+        }
+      }
+      const parts = [...hub.sql.exec(`SELECT name, idx FROM images ORDER BY name, idx`)].map(x => [x.name, x.idx]);
+      for (const [name, idx] of parts) {
+        const row = [...hub.sql.exec(`SELECT * FROM images WHERE name = ? AND idx = ?`, name, idx)][0];
+        if (!row) continue;
+        yield { type: 'row', table: 'images', row: { ...row, data: Buffer.from(new Uint8Array(row.data)).toString('base64') } };
+        counts.images = (counts.images ?? 0) + 1;
+      }
+      const slugs = hub.games().map(g => g.slug);
+      for (const slug of slugs) {
+        const response = await hub.room(slug).fetch('https://room/internal/backup');
+        if (!response.ok) throw new Error(`Game ${slug} could not be read (${response.status}), so the backup was stopped.`);
+        yield { type: 'room', slug, kv: (await response.json()).kv };
+      }
+      yield { type: 'end', rows: counts, rooms: slugs };
+    }
+    const it = records(), enc = new TextEncoder();
+    return new ReadableStream({
+      async pull(controller) {
+        try {
+          const { value, done } = await it.next();
+          if (done) controller.close(); else controller.enqueue(enc.encode(JSON.stringify(value) + '\n'));
+        } catch (error) { console.error('backup', error?.message || error); controller.error(error); }
+      },
+      cancel() { void it.return(); }
+    });
+  }
+
   putImage(name, type, bytes) {
     requireThat(/^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(name) && bytes.length > 0 && bytes.length <= MAX_IMAGE_BYTES, 'Invalid image.');
     for (let i = 0, idx = 0; i < bytes.length; i += CHUNK, idx++) {
@@ -211,39 +524,116 @@ export class Hub extends DurableObject {
       if (path === '/secret') return json(200, { secret: this.secret() });
       if (path === '/login' && method === 'POST') {
         const { password, ip } = await request.json();
-        requireThat(this.limit(`login:${ip}`, 10, 600000), 'Too many wrong passwords. Wait 10 minutes and try again.', 429);
-        requireThat(typeof password === 'string' && password === String(this.env.ADMIN_PASSWORD ?? '1212'), 'That password is not right.', 403);
+        requireThat(this.limit(`login:${ip}`, 10, 600000) && this.limit('login:all', 60, 600000), 'Too many wrong passwords. Wait 10 minutes and try again.', 429);
+        requireThat(this.env.ADMIN_PASSWORD, 'The site password is not set.', 503);
+        requireThat(typeof password === 'string' && sameText(password, String(this.env.ADMIN_PASSWORD)), 'That password is not right.', 403);
         this.attempts.delete(`login:${ip}`);
         return json(200, { ok: true });
       }
       if (path === '/ensure-default' && method === 'POST') { await this.ensureDefault((await request.json()).origin); return json(200, { ok: true }); }
+      const who = JSON.parse(request.headers.get('x-kk-who') || '{}');
+      let m;
+      if ((m = /^\/codes\/(\d{4,8})$/.exec(path)) && method === 'GET') {
+        const ip = url.searchParams.get('ip');
+        if (ip) requireThat(this.limit(`code:${ip}`, 30, 600000), 'Too many tries. Wait a few minutes.', 429);
+        const found = this.findCode(m[1]);
+        requireThat(found, 'No game has this code.', 404);
+        return json(200, found);
+      }
+      if ((m = /^\/games\/([a-z0-9-]+)\/lobby$/.exec(path)) && method === 'POST') return json(200, this.newCode(m[1]));
+      if ((m = /^\/games\/([a-z0-9-]+)\/access$/.exec(path)) && method === 'GET') {
+        const game = this.game(m[1]);
+        requireThat(game, 'This game does not exist.', 404);
+        return json(200, { host: this.canHost(game, who), title: game.title, titleHe: game.titleHe, owner: this.ownerOf(game) });
+      }
+      if ((m = /^\/games\/([a-z0-9-]+)\/delete$/.exec(path)) && method === 'POST') {
+        requireThat(this.canHost(this.game(m[1]), who), 'Only the owner can delete this game.', 403);
+        return json(200, await this.deleteGame(m[1]));
+      }
+      if ((m = /^\/games\/([a-z0-9-]+)\/pass$/.exec(path)) && method === 'POST') {
+        requireThat(who.admin, 'Admin only.', 403);
+        const input = await request.json();
+        return json(200, await this.grantPass(m[1], Number(input.players), Number(input.days), input.minutes === undefined || input.minutes === '' ? undefined : Number(input.minutes)));
+      }
+      if ((m = /^\/games\/([a-z0-9-]+)\/minutes$/.exec(path)) && method === 'POST') {
+        requireThat(who.admin, 'Admin only.', 403);
+        return json(200, await this.addMinutes(m[1], Number((await request.json()).minutes)));
+      }
+      // Internal only: the Worker never forwards this path.
+      if ((m = /^\/games\/([a-z0-9-]+)\/phone-usage$/.exec(path)) && method === 'POST') return json(200, await this.phoneUsage(m[1], Number((await request.json()).seconds)));
+      if (path === '/upload-ok' && method === 'POST') {
+        // Pictures and quiz files from hosts: guests get a smaller allowance.
+        const { ip } = await request.json();
+        requireThat(this.limit(`upload:${ip}`, who.uid || who.admin ? 200 : 40, 3600000), 'Too many pictures from here in one hour. Please try again later.', 429);
+        return json(200, { ok: true });
+      }
+      if (path === '/users/signup' && method === 'POST') return json(201, { user: await this.signup(await request.json()) });
+      if (path === '/users/signin' && method === 'POST') return json(200, { user: await this.signin(await request.json()) });
+      if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'GET') { const user = this.user(m[1]); requireThat(user, 'Account not found.', 404); return json(200, { user }); }
+      if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
+      if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }
+      if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return new Response(this.backupStream(), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } }); }
+      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing() });
+      if (path === '/pricing' && method === 'PUT') {
+        requireThat(who.admin, 'Admin only.', 403);
+        this.ctx.storage.kv.put('pricing', cleanPricing(await request.json()));
+        for (const game of this.games()) await this.pushEntitlement(game);
+        return json(200, { pricing: this.pricing() });
+      }
+      if (path === '/orders' && method === 'POST') return json(201, this.createOrder({ ...(await request.json()), uid: who.uid }));
+      if (path === '/money' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, this.money(url.searchParams.get('month') || monthOf(Date.now()))); }
+      if (path === '/money/csv' && method === 'GET') {
+        requireThat(who.admin, 'Admin only.', 403);
+        const month = url.searchParams.get('month') || monthOf(Date.now());
+        requireThat(/^\d{4}-\d{2}$/.test(month), 'Pick a month.');
+        return new Response(ordersCsv(this.paidOrders(month), this.finance()), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="kavpop-payments-${month}.csv"` } });
+      }
+      // Internal only (the monthly email): the Worker never forwards this path.
+      if (path === '/money/report' && method === 'GET') return json(200, { report: this.report(url.searchParams.get('month')), settings: this.finance() });
+      if (path === '/money/settings' && method === 'PUT') { requireThat(who.admin, 'Admin only.', 403); this.ctx.storage.kv.put('finance', cleanFinance(await request.json())); return json(200, { settings: this.finance() }); }
+      if (path === '/money/expenses' && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(201, this.addExpense(await request.json())); }
+      if ((m = /^\/money\/expenses\/([a-f0-9-]{36})\/delete$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); this.sql.exec(`DELETE FROM expenses WHERE id = ?`, m[1]); return json(200, { ok: true }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { order: this.refund(m[1], (await request.json()).amount) }); }
+      if (path === '/orders' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { orders: this.listOrders() }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})$/.exec(path)) && method === 'GET') { const o = this.order(m[1]); requireThat(o, 'Order not found.', 404); return json(200, { order: o }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, m[1]); return json(200, { ok: true }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/paid$/.exec(path)) && method === 'POST') return json(200, await this.markPaid(m[1], await request.json()));
       if (path === '/games' && method === 'GET') {
         // gav asked (8 Dec 2026) to remove the 5 sample questions from the Rosenthal game: done once.
         if (!this.ctx.storage.kv.get('rosenthal-samples-removed') && this.games().some(g => g.slug === 'rosenthal')) {
           const response = await this.room('rosenthal').fetch('https://room/internal/remove-samples', { method: 'POST' });
           if (response.ok) this.ctx.storage.kv.put('rosenthal-samples-removed', true);
         }
-        return json(200, { games: await this.listGames() });
+        return json(200, { games: await this.listGames(who) });
       }
-      if (path === '/games' && method === 'POST') return json(201, await this.createGame(await request.json()));
+      if (path === '/games' && method === 'POST') {
+        const input = await request.json();
+        // Signed-in people own what they make; the site password makes admin games; guests get a day.
+        const owner = who.admin && !who.uid ? 'admin' : who.uid ? who.uid : 'guest';
+        if (owner === 'guest') requireThat(this.limit(`guest:${input.ip}`, 10, 3600000), 'Too many guest games from here. Try again later.', 429);
+        return json(201, await this.createGame({ slug: owner === 'admin' ? input.slug : undefined, title: input.title, titleHe: input.titleHe, origin: input.origin, theme: input.theme ?? 'auto', owner }));
+      }
       let match;
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') {
         const game = this.games().find(g => g.slug === match[1]);
         requireThat(game, 'This game does not exist.', 404);
-        return json(200, { game });
+        return json(200, { game: { slug: game.slug, title: game.title, titleHe: game.titleHe } });
       }
       if ((match = /^\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
-        requireThat(this.games().some(g => g.slug === match[1]), 'This game does not exist.', 404);
+        requireThat(this.canHost(this.game(match[1]), who), 'Only the owner can change this game.', 403);
         return this.room(match[1]).fetch('https://room/internal/remove-samples', { method: 'POST' });
       }
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
         const input = await request.json(), games = this.games(), game = games.find(g => g.slug === match[1]);
         requireThat(game, 'This game does not exist.', 404);
+        requireThat(this.canHost(game, who), 'Only the owner can change this game.', 403);
+        if (input.theme !== undefined) { requireThat(['auto', 'hanukkah', 'animals'].includes(input.theme), 'Unknown character theme.'); game.theme = input.theme; }
         const title = String(input.title ?? game.title).trim().slice(0, 120), titleHe = String(input.titleHe ?? game.titleHe).trim().slice(0, 120);
         requireThat(title || titleHe, 'Give the game a name in Hebrew or English.');
         Object.assign(game, { title, titleHe });
         this.ctx.storage.kv.put('games', games);
         await this.room(game.slug).fetch('https://room/internal/update', { method: 'POST', body: JSON.stringify({ title, titleHe }) });
+        await this.pushEntitlement(game);
         return json(200, { game });
       }
       if ((match = /^\/submit-image-ok\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
@@ -257,9 +647,9 @@ export class Hub extends DurableObject {
         return json(201, await this.submit(match[1], input, ip));
       }
       if (path === '/submissions' && method === 'GET') await this.linkOldApprovals().catch(() => {});
-      if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status')) });
+      if (path === '/submissions' && method === 'GET') return json(200, { submissions: this.submissions(url.searchParams.get('slug'), url.searchParams.get('status'), who) });
       if ((match = /^\/submissions\/([a-f0-9-]+)\/(approve|reject|delete|save|update|unapprove)$/.exec(path)) && method === 'POST') {
-        return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({}))));
+        return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({})), who));
       }
       if ((match = /^\/images\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path))) {
         if (method === 'PUT') { this.putImage(match[1], request.headers.get('content-type') || 'application/octet-stream', new Uint8Array(await request.arrayBuffer())); return json(201, { ok: true }); }

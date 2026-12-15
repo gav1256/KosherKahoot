@@ -1,0 +1,94 @@
+// What each kind of account or paid game gets, and the default prices.
+// The admin page can change prices, player limits and the member discount;
+// the saved copy lives in the Hub ('pricing').
+export const DEFAULT_PRICING = {
+  currency: 'ILS',
+  // Guests and free accounts: web players only.
+  free: { players: 20, phone: false },
+  // Membership: bigger games with phone call-in, for one prepaid month.
+  // minutes = phone minutes included (every caller-minute counts).
+  member: { players: 50, phone: true, price: 69, days: 30, minutes: 1500 },
+  // One-time pass for one game: unlocks more players and the phone line.
+  passes: [
+    { id: 'p50', players: 50, price: 69, minutes: 1000 },
+    { id: 'p100', players: 100, price: 99, minutes: 2000 },
+    { id: 'p150', players: 150, price: 129, minutes: 3000 },
+    { id: 'p200', players: 200, price: 159, minutes: 4000 }
+  ],
+  passDays: 3,
+  memberDiscountPercent: 10,
+  // Top-up for one game when its phone minutes run out.
+  extra: { minutes: 1000, price: 45 }
+};
+// Phone minutes a pass includes when the saved prices name none: 20 per player.
+export function defaultMinutes(players) {
+  return DEFAULT_PRICING.passes.find(p => p.players === players)?.minutes ?? players * 20;
+}
+export const MAX_PLAYERS = 200;
+
+export function cleanPricing(input) {
+  const money = (v, fallback) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : fallback; };
+  const players = (v, fallback) => { const n = Math.trunc(Number(v)); return n >= 1 && n <= MAX_PLAYERS ? n : fallback; };
+  const minutes = (v, fallback) => { const n = Math.trunc(Number(v)); return v !== undefined && v !== null && v !== '' && n >= 0 && n <= 1000000 ? n : fallback; };
+  const d = DEFAULT_PRICING, i = input && typeof input === 'object' ? input : {};
+  const passes = Array.isArray(i.passes) && i.passes.length ? i.passes.slice(0, 6) : d.passes;
+  return {
+    currency: /^[A-Z]{3}$/.test(i.currency ?? '') ? i.currency : d.currency,
+    free: { players: players(i.free?.players, d.free.players), phone: false },
+    member: { players: players(i.member?.players, d.member.players), phone: true, price: money(i.member?.price, d.member.price), days: players(i.member?.days, d.member.days), minutes: minutes(i.member?.minutes, d.member.minutes) },
+    passes: passes.map((p, index) => { const n = players(p?.players, 50); return { id: /^[a-z0-9]{1,12}$/.test(p?.id ?? '') ? p.id : `p${index + 1}`, players: n, price: money(p?.price, 0), minutes: minutes(p?.minutes, defaultMinutes(n)) }; }),
+    extra: { minutes: minutes(i.extra?.minutes, d.extra.minutes), price: money(i.extra?.price, d.extra.price) },
+    passDays: Math.min(30, Math.max(1, Math.trunc(Number(i.passDays)) || d.passDays)),
+    memberDiscountPercent: Math.min(90, Math.max(0, Math.trunc(Number(i.memberDiscountPercent ?? d.memberDiscountPercent)) || 0))
+  };
+}
+
+export function passPrice(pricing, pass, isMember) {
+  const price = isMember ? pass.price * (100 - pricing.memberDiscountPercent) / 100 : pass.price;
+  return Math.round(price * 100) / 100;
+}
+
+// What one game may use right now.
+//   owner: 'admin' (games made with the site password, like rosenthal) -> everything
+//   a member's game -> member limits; any game with a live pass -> the pass
+//   phoneSeconds: phone time left (null = no limit). Pass time is the game's;
+//   member time is the account's, shared by all its games; bought extra time is the game's.
+export function entitlement(pricing, game, user, now = Date.now()) {
+  if (game.owner === 'admin') return { players: MAX_PLAYERS, phone: true, reason: 'admin', phoneSeconds: null };
+  const extra = Math.max(0, game.extraSeconds ?? 0);
+  let best = { players: pricing.free.players, phone: false, reason: 'free', phoneSeconds: 0 };
+  if (game.owner !== 'guest' && user && user.memberUntil > now) best = { players: pricing.member.players, phone: true, reason: 'member', phoneSeconds: Math.max(0, user.phoneSeconds ?? 0) + extra };
+  if (game.pass && game.pass.until > now && game.pass.players >= best.players) best = { players: game.pass.players, phone: true, reason: 'pass', until: game.pass.until, phoneSeconds: game.pass.seconds == null ? null : Math.max(0, game.pass.seconds) + extra };
+  if (game.owner !== 'guest' && user?.isAdmin) best = { players: MAX_PLAYERS, phone: true, reason: 'admin', phoneSeconds: null };
+  return best;
+}
+// Takes used phone time off what the game's current plan draws from: the pass
+// (or the member's account) first, then the game's bought extra time.
+// Returns { pass, extra, member } seconds to take from each.
+export function splitUsage(e, game, user, seconds) {
+  const out = { pass: 0, member: 0, extra: 0 };
+  let left = Math.max(0, Math.ceil(seconds));
+  const take = (have, key) => { const n = Math.min(left, Math.max(0, have)); out[key] += n; left -= n; };
+  if (e.reason === 'pass' && game.pass?.seconds != null) take(game.pass.seconds, 'pass');
+  if (e.reason === 'member') take(user?.phoneSeconds ?? 0, 'member');
+  take(game.extraSeconds ?? 0, 'extra');
+  // Anything past zero (calls already running when time ran out) comes off the main source.
+  if (left) { if (e.reason === 'pass' && game.pass?.seconds != null) out.pass += left; else if (e.reason === 'member') out.member += left; else out.extra += left; }
+  return out;
+}
+
+// Hanukkah (first candle evening -> last day), Israel dates.
+const HANUKKAH = [
+  ['2025-12-14', '2025-12-22'], ['2026-12-04', '2026-12-12'], ['2027-12-24', '2028-01-01'],
+  ['2028-12-12', '2028-12-20'], ['2029-12-01', '2029-12-09'], ['2030-12-20', '2030-12-28'],
+  ['2031-12-09', '2031-12-17'], ['2032-11-27', '2032-12-05'], ['2033-12-16', '2033-12-24']
+];
+export function isHanukkah(now = Date.now()) {
+  const day = new Date(now + 2 * 3600 * 1000).toISOString().slice(0, 10);
+  return HANUKKAH.some(([from, to]) => day >= from && day <= to);
+}
+// 'auto' follows the calendar: Greeks vs Maccabees during Hanukkah, plain animals otherwise.
+export function effectiveTheme(theme, now = Date.now()) {
+  if (theme === 'hanukkah' || theme === 'animals') return theme;
+  return isHanukkah(now) ? 'hanukkah' : 'animals';
+}

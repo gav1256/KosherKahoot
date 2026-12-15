@@ -1,0 +1,13 @@
+# KavPop! (kavpop.com): search engines and AI assistants are welcome on the public pages.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /games
+Disallow: /g/
+Disallow: /j/
+Disallow: /pay/
+Disallow: /uploads/
+Disallow: /play-image/
+
+Sitemap: https://kavpop.com/sitemap.xml

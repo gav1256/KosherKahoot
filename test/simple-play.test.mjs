@@ -53,19 +53,32 @@ test('Simple play: a Hebrew-only finished game is saved to history and survives 
   f.game.action('lobby'); const id = f.game.demoJoin('P'); f.game.action('start');
   assert.deepEqual(f.game.state({}, {}).game.answerCounts, [0, 0, 0]);
   assert.throws(() => f.game.answer(id, 3), /answers shown/); f.game.answer(id, 2);
+  f.game.action('next'); assert.equal(f.store.data.game.phase, 'reveal');
+  f.game.action('next'); assert.equal(f.store.data.game.phase, 'leaderboard');
   f.game.action('next'); assert.equal(f.store.data.game.phase, 'finished');
   assert.equal(f.store.data.history[0].title, 'חידון'); assert.ok(f.store.data.history[0].rounds[0].results[0].correct);
   assert.doesNotThrow(() => new Store(f.dir));
 });
-test('Simple play: Next works from the question, the reveal and the leaderboard, scoring each question once', t => {
+test('Simple play: Next goes question -> results -> leaderboard -> next question, scoring each question once', t => {
   const f = fixture(t); f.game.action('lobby'); const id = f.game.demoJoin('P');
   f.game.action('next'); assert.equal(f.store.data.game.questionIndex, 0);
   f.game.answer(id, f.store.data.game.quiz.questions[0].correctIndex);
+  f.game.action('next'); assert.equal(f.store.data.game.phase, 'reveal');
+  f.game.action('next'); assert.equal(f.store.data.game.phase, 'leaderboard');
   f.game.action('next'); assert.equal(f.store.data.game.questionIndex, 1); assert.equal(f.store.data.game.phase, 'question');
   assert.equal(f.store.data.game.rounds.length, 1); const score = f.store.data.game.players[0].score; assert.ok(score > 0);
-  f.game.action('reveal'); f.game.action('next'); assert.equal(f.store.data.game.questionIndex, 2);
-  f.game.action('reveal'); f.game.action('leaderboard'); f.game.action('next'); assert.equal(f.store.data.game.questionIndex, 3);
-  assert.equal(f.store.data.game.rounds.length, 3); assert.equal(f.store.data.game.players[0].score, score);
+  f.add(60000); f.game.tick(); assert.equal(f.store.data.game.phase, 'reveal');
+  f.game.action('next'); f.game.action('next'); assert.equal(f.store.data.game.questionIndex, 2);
+  assert.equal(f.store.data.game.rounds.length, 2); assert.equal(f.store.data.game.players[0].score, score);
+});
+test('Simple play: automatic mode moves from results to leaderboard to the next question by itself', t => {
+  const f = fixture(t); f.game.action('lobby'); f.game.demoJoin('P');
+  f.game.configureAuto({ on: true, resultsSeconds: 5, leaderboardSeconds: 7 });
+  f.game.action('start'); f.game.action('next'); assert.equal(f.store.data.game.phase, 'reveal');
+  f.add(4000); f.game.tick(); assert.equal(f.store.data.game.phase, 'reveal');
+  f.add(1500); f.game.tick(); assert.equal(f.store.data.game.phase, 'leaderboard');
+  f.add(7500); f.game.tick(); assert.equal(f.store.data.game.phase, 'question'); assert.equal(f.store.data.game.questionIndex, 1);
+  assert.throws(() => f.game.configureAuto({ on: true, resultsSeconds: 1, leaderboardSeconds: 7 }), /3 to 120/);
 });
 test('Simple play: the phone stays silent during a question and ignores keys that are not answers', async t => {
   const f = fixture(t);

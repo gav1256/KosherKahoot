@@ -7,7 +7,7 @@
   const page = document.getElementById('page');
   const slug = /^\/g\/([a-z0-9-]+)/.exec(location.pathname)?.[1];
   let game = null;
-  try { game = (await api('/api/games')).games.find(g => g.slug === slug); } catch { /* shown below */ }
+  try { game = (await api(`/api/games/${slug}`)).game; } catch { /* shown below */ }
   if (!game) { page.innerHTML = `${top(navLink('/', 'כל המשחקים', 'All games'))}<main><div class="card msg err">${bi('המשחק לא נמצא', 'Game not found')}</div></main>`; return; }
   const gameName = [game.titleHe, game.title].filter(Boolean);
   const MAX_ANSWERS = 4;

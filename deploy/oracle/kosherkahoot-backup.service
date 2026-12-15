@@ -1,0 +1,10 @@
+[Unit]
+Description=Party Quiz nightly backup
+
+[Service]
+Type=oneshot
+User=kosherkahoot
+Group=kosherkahoot
+WorkingDirectory=/opt/kosherkahoot
+EnvironmentFile=/etc/kosherkahoot.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning host/backup.mjs

@@ -1,0 +1,111 @@
+/* KavPop! brand: rounded heavy type, navy + yellow + cream, purple drop shadow,
+   teal and pink accents. Shared by every page. */
+@font-face{font-family:'Fredoka';src:url('/fonts/fredoka-hebrew.woff2') format('woff2');font-weight:300 700;font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:'Fredoka';src:url('/fonts/fredoka-latin.woff2') format('woff2');font-weight:300 700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+/* Theme. Dark (default) is the logo: deep purple night, cream cards, yellow and
+   teal. Light is the same idea by day. theme.js sets data-theme on <html>. */
+:root{--kp-navy:#1b0e4d;--kp-navy-2:#2a1670;--kp-yellow:#ffc81f;--kp-cream:#fff6e6;--kp-purple:#7b1fff;--kp-teal:#2fe0c8;--kp-pink:#ff5c8a;--kp-orange:#e9623d;--kp-ink:#1a0a24;
+  --k-page:#1b0e4d;--k-page-2:#33197f;--k-on-page:#fff6e6;--k-on-page-muted:#c9bdf0;--k-strong:#1b0e4d;--k-on-strong:#fff6e6;--k-on-strong-soft:#d9cdfa;
+  --k-card:#fff6e6;--k-tint:#f1e9ff;--k-soft:#d4c2ff;--k-line:#dcd0f2;--k-ink:#1a0a24;--k-muted:#5f5880;--k-accent:#7b1fff;--k-shadow:#7b1fff;
+  --k-sun:#ffc81f;--k-sun-tint:#fff1c2;--k-orange:#e9623d;--k-pink:#ff5c8a;--k-pink-tint:#ffe2eb;--k-teal:#2fe0c8;--k-teal-tint:#d6faf4;--k-good:#14b89e;--k-good-ink:#0a5a4e;color-scheme:dark}
+:root[data-theme=light]{--k-page:#f7f2ff;--k-page-2:#ffffff;--k-on-page:#1a0a24;--k-on-page-muted:#5f5880;--k-strong:#e9dfff;--k-on-strong:#1a0a24;--k-on-strong-soft:#4a4166;--k-card:#ffffff;--k-tint:#f3edff;--k-shadow:#cdb8ff;color-scheme:light}
+
+/* Wordmark: קו פופ big on top, KavPop under it. */
+.kp-logo{display:inline-flex;flex-direction:column;align-items:center;line-height:.95;font-family:'Fredoka',system-ui,sans-serif;font-weight:700;text-decoration:none;position:relative}
+.kp-logo .kp-he,.kp-logo .kp-en{color:var(--kp-cream);-webkit-text-stroke:.06em var(--kp-ink);paint-order:stroke fill;text-shadow:.04em .09em 0 var(--kp-purple),.02em .11em 0 var(--kp-ink)}
+.kp-logo .kp-he{font-size:1em;letter-spacing:.01em}
+.kp-logo .kp-en{font-size:.52em;margin-top:.08em;direction:ltr;unicode-bidi:isolate}
+.kp-logo b{color:var(--kp-yellow);font-weight:700}
+.kp-logo i{font-style:normal;color:var(--kp-teal)}
+.kp-logo .kp-burst{position:absolute;top:-.38em;inset-inline-end:42%;width:.45em;height:.4em}
+.kp-small{font-size:30px}
+.kp-big{font-size:96px}
+
+
+/* Online pages (player, host, board). The colours come from /kp/*.css (made by
+   scripts/kp-theme.mjs); these rules add the KavPop! shapes on top. */
+html.kp,html.kp body{background:radial-gradient(120% 60% at 50% -10%,var(--k-page-2) 0,var(--k-page) 70%) fixed!important;color:var(--k-on-page)}
+html.kp body,html.kp button,html.kp input,html.kp select,html.kp textarea,html.kp h1,html.kp h2,html.kp h3,html.kp .brand-name,html.kp .result-pop-title{font-family:'Fredoka',Arial,sans-serif!important}
+html.kp .card{border:3px solid var(--k-ink)!important;border-radius:22px!important;box-shadow:6px 7px 0 var(--k-shadow)!important}
+html.kp .card .primary,html.kp .card button[type=submit],html.kp .button.lime,html.kp .button.primary{background:var(--k-sun)!important;color:var(--k-ink)!important;border:2px solid var(--k-ink)!important;box-shadow:0 4px 0 var(--k-ink)!important}
+html.kp .card input:not([type=checkbox]):not([type=radio]):not([type=range]){border:2px solid var(--k-line)!important;background:#fff!important;color:var(--k-ink)!important}
+html.kp .card input:focus{border-color:var(--k-ink)!important}
+html.kp .brand-mark{background:url('/favicon.svg') center/contain no-repeat!important;border:0!important;box-shadow:none!important;width:46px!important;height:46px!important}
+html.kp .brand-mark>*{display:none}
+html.kp .brand-name,html.kp .brand-text{-webkit-text-stroke:0;text-shadow:none;font-size:inherit}
+html.kp .brand-name .kp-logo,html.kp .brand-text .kp-logo{font-size:30px}
+html.kp .sidebar{background:var(--k-strong)!important;border-inline-end:3px solid var(--k-ink)!important}
+html.kp .main>.topbar{background:color-mix(in srgb,var(--k-page) 85%,transparent)!important;border-color:color-mix(in srgb,var(--k-on-page) 14%,transparent)!important;color:var(--k-on-page)}
+html.kp .board-top{background:color-mix(in srgb,var(--k-strong) 80%,transparent)!important;border-color:color-mix(in srgb,var(--k-on-strong) 14%,transparent)!important}
+html.kp .board-shell{background:radial-gradient(circle at 12% 22%,var(--k-sun) 0 2px,transparent 3px),radial-gradient(circle at 87% 35%,var(--k-teal) 0 3px,transparent 4px),radial-gradient(circle at 75% 8%,var(--k-pink) 0 2px,transparent 3px),radial-gradient(120% 70% at 50% -10%,#33197f 0,#1b0e4d 70%)!important;background-size:240px 240px,300px 300px,260px 260px,100% 100%!important;color:#fff6e6}
+html.kp .board-main h1,html.kp .board-main h2{color:#fff6e6;-webkit-text-stroke:.05em var(--k-ink);paint-order:stroke fill;text-shadow:.04em .08em 0 var(--k-accent)}
+/* Light / dark switch (theme.js) */
+.kp-theme{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:14px;border:2px solid color-mix(in srgb,var(--k-on-page) 18%,transparent);background:color-mix(in srgb,var(--k-on-page) 10%,transparent);color:var(--k-on-page);font-size:20px;cursor:pointer;padding:0}
+[data-theme=light] .kp-moon,:root:not([data-theme=light]) .kp-sun{display:none}
+.kp-theme-float{position:fixed;inset-block-end:14px;inset-inline-start:14px;z-index:50;background:var(--k-card);color:var(--k-ink);border-color:var(--k-ink);box-shadow:0 3px 0 var(--k-ink)}
+.kp-theme svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+
+/* KavPop! characters: thick dark outline on every shape, punchy colours, purple
+   drop shadow, and they're alive: bounce, blink, wag. */
+.style-kavpop .character-body{transform-origin:80px 188px}
+.style-kavpop.reaction-idle .character-body{animation:kp-bounce 2.2s ease-in-out infinite var(--kp-delay,0s)}
+.style-kavpop .kp-art{transform-origin:80px 188px;animation:kp-tilt 3.8s ease-in-out infinite var(--kp-delay,0s)}
+.style-kavpop:is(.reaction-fast,.reaction-happy) .character-body{animation:kp-hop .55s ease-out 3}
+.style-kavpop:is(.reaction-sad,.reaction-wrong) .character-body{animation:kp-wobble .5s ease-in-out 2}
+@keyframes kp-hop{0%,100%{transform:translateY(0) scale(1,1)}20%{transform:translateY(0) scale(1.05,.93)}50%{transform:translateY(-16px) scale(.96,1.05)}80%{transform:translateY(0) scale(1.03,.97)}}
+@keyframes kp-wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+@keyframes kp-bounce{0%,100%{transform:translateY(0) scale(1,1)}45%{transform:translateY(-3px) scale(.985,1.02)}80%{transform:translateY(0) scale(1.02,.985)}}
+@keyframes kp-tilt{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
+@media (prefers-reduced-motion:reduce){.style-kavpop *,.kp-mascot *{animation:none!important}}
+
+/* Header brand and the home page hero: the red panda peeks over the wordmark. */
+.kp-brand{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;text-decoration:none}
+.kp-icon{width:46px;height:46px;transform:rotate(-6deg)}
+.kp-hero{display:flex;flex-direction:column;align-items:center;margin:0 0 6px}
+.kp-hero .kp-mascot{width:min(300px,62vw);margin-bottom:-34px;position:relative;z-index:1;animation:kp-peek 2.4s ease-in-out infinite;transform-origin:50% 100%}
+.kp-hero .kp-logo{font-size:clamp(60px,15vw,116px)}
+@keyframes kp-peek{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-8px) rotate(-3deg)}60%{transform:translateY(-2px) rotate(2deg)}}
+html.kp :is(.brand-name,.brand-text)>.kp-logo{display:inline-flex!important;flex-direction:column;align-items:center}
+html.kp :is(.brand-name,.brand-text) .kp-logo>span{display:block!important}
+.kp-logo .kp-he{direction:rtl;unicode-bidi:isolate}
+.kp-logo .kp-he,.kp-logo .kp-en{white-space:nowrap}
+@media (max-width:520px){.top{padding:10px 12px}.top .kp-small{font-size:24px}.top .kp-icon{width:36px;height:36px}.top nav{gap:6px}.top nav a,.top nav button{min-height:40px;padding:4px 9px;font-size:14px}}
+
+/* Player pages: one rounded type family, clear cards, big friendly controls. */
+html.kp body :not(svg):not(svg *){font-family:'Fredoka',Arial,sans-serif!important}
+html.kp .card{background:var(--k-card)!important;color:var(--k-ink)}
+html.kp .card .eyebrow{display:inline-block;background:var(--k-teal);color:var(--k-ink);border:2px solid var(--k-ink);border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600;letter-spacing:0;text-transform:none}
+html.kp .card h1{font-weight:700;letter-spacing:0;color:var(--k-ink)}
+html.kp .card input[type=text],html.kp .card input:not([type]){min-height:56px;border-width:3px!important;border-radius:16px!important;font-size:20px!important}
+html.kp .card .intro,html.kp .card p{color:var(--k-muted)}
+html.kp .card button[type=submit]{min-height:58px;border-radius:16px!important;font-size:22px!important;font-weight:700!important}
+/* Themed dropdowns (kp-select.js): a button showing the choice, and a list under it. */
+.kps{position:relative;display:block;width:100%;min-width:0}
+.kps-native{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0!important;pointer-events:none!important}
+.kps-btn{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;margin:0;padding:6px 12px;border:2px solid var(--k-ink);border-radius:14px;background:var(--k-card);color:var(--k-ink);font:inherit;font-size:17px;text-align:start;cursor:pointer;box-shadow:0 3px 0 var(--k-shadow)}
+.kps-btn:disabled{opacity:.55;cursor:default}
+.kps-btn:focus-visible{outline:3px solid var(--k-teal);outline-offset:2px}
+.kps-btn::after{content:"";flex:0 0 auto;width:9px;height:9px;margin-inline-start:auto;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+.kps.open .kps-btn::after{transform:translateY(2px) rotate(-135deg)}
+.kps-text{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.kps-main{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kps-sub{font-size:.76em;font-weight:500;color:var(--k-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kps-list{position:absolute;z-index:1000;inset-inline-start:0;top:calc(100% + 6px);min-width:100%;width:max-content;max-width:min(92vw,460px);max-height:min(320px,60vh);overflow:auto;margin:0;padding:6px;list-style:none;background:var(--k-card);color:var(--k-ink);border:2px solid var(--k-ink);border-radius:16px;box-shadow:5px 6px 0 var(--k-shadow)}
+.kps.up .kps-list{top:auto;bottom:calc(100% + 6px)}
+.kps-list li{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;cursor:pointer;font-size:17px}
+.kps-list li .kps-main,.kps-list li .kps-sub{white-space:normal}
+.kps-list li.active{background:var(--k-tint)}
+.kps-list li[aria-selected=true]{background:var(--k-teal-tint);box-shadow:inset 0 0 0 2px var(--k-teal)}
+.kps-list li[aria-selected=true]::after{content:"✓";margin-inline-start:auto;font-weight:800;color:var(--k-good-ink)}
+.kps-list li[aria-disabled=true]{opacity:.45;cursor:default}
+/* Small inline dropdowns (top bar, month, seconds) */
+.lang-switch .kps,.mv-head .kps,.sq-foot .sec .kps,.language-wrap .kps{display:inline-block;width:auto}
+.top nav .lang-switch .kps-btn{background:color-mix(in srgb,var(--k-on-page) 10%,transparent);border-color:color-mix(in srgb,var(--k-on-page) 16%,transparent);color:var(--k-on-page);box-shadow:none;min-height:44px;font-size:16px}
+.language-pickers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.language-picker{display:grid;gap:4px;font-weight:700;font-size:14px}
+@media (max-width:620px){.language-pickers{grid-template-columns:1fr}}
+.topbar .kps{display:inline-block;width:auto}
+.lang-switch .kps-btn,.mv-head .kps-btn,.sq-foot .sec .kps-btn,.topbar .kps-btn{width:auto}
+.lang-switch .kps-text,.mv-head .kps-text,.sq-foot .sec .kps-text,.topbar .kps-text{min-width:max-content}
+.top nav .lang-switch .kps-sub{color:color-mix(in srgb,var(--k-on-page) 70%,transparent)}
+.top nav .lang-switch .kps-btn{display:flex;flex-direction:row;align-items:center;gap:8px}

@@ -1,21 +1,40 @@
-# Rosenthal Channukah online (Cloudflare)
+# KavPop! online (Cloudflare)
 
-The same game, hosted on Cloudflare so it runs from a link with no laptop server.
+A multi-user quiz site on Cloudflare: accounts, guest games, random join codes,
+one shared phone number for every game, and paid plans (PayPal).
 
 | Page | Address | Who |
 | --- | --- | --- |
-| Choose your game | `/` | everyone |
+| Home: enter a game code, play as guest | `/` | everyone |
+| Join link with a code | `/j/<code>` | players |
+| Sign in / new account / site password | `/login` | everyone |
+| My games (make, delete, characters, buy a pass) | `/games` | account, guest, admin |
+| Prices | `/plans` | everyone |
 | Play on a phone | `/g/<game>/join` | players |
 | Send a question | `/g/<game>/submit` | anyone with the link |
-| Host screen | `/g/<game>/` | password |
-| Projector board | `/g/<game>/board` | password |
-| Approve questions, make games | `/admin` | password |
+| Host screen, projector board | `/g/<game>/`, `/g/<game>/board` | the game's owner, the guest who made it, or the admin |
+| Sent questions | `/admin` | owners see their games; the admin also gets accounts, prices, phone line, payments |
 | Phone calls (Telnyx webhook) | `/api/telnyx` | Telnyx, signed |
 
-The first game, `rosenthal`, is created automatically on the first visit.
-The host/admin password is `ADMIN_PASSWORD` in `wrangler.jsonc` (1212).
-Approved questions are added to the end of that game's quiz; a game already in
-progress picks them up at its next lobby.
+- **Join codes:** every New lobby gets a random 6-digit code. Players type it on
+  the home page; callers dial the shared number and type it then #.
+- **Guests:** "Play as a guest" makes a game that is deleted after a day unused.
+  Questions are saved and opened as a zip (`quiz.json` + `pictures/`). Old
+  `.jsonl` quiz files still open.
+- **Plans** (`cloud/plans.mjs`, editable on the admin page): free/guest games
+  have 20 players and no phone; members get 50 players and the phone line;
+  one-game passes give 50/100/150 players with phone for a few days, with a
+  member discount. Games made with the site password (like `rosenthal`) have
+  everything.
+- **Characters:** "By date" shows Greeks vs Maccabees during Hanukkah and plain
+  animals the rest of the year; each game can also pick one. After 50, the same
+  animals come back in new colours (up to 150).
+- **Payments:** PayPal Checkout. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`
+  as Worker secrets. It stays in the PayPal sandbox until `PAYPAL_ENV` is `live`.
+  Without keys, buying says payments aren't set up and the admin can give
+  memberships and passes by hand.
+- **Phone line:** the admin page's Phone line tab points the number at this site
+  (or gives it back to the PC program). The per-game "Unlock phone" button is gone.
 
 ## How it works
 
@@ -23,8 +42,10 @@ progress picks them up at its next lobby.
 - `cloud/room.mjs` is one Durable Object per game. It runs the unchanged game
   rules from `lib/` (scores, characters, phone calls, history) and saves after
   every change. Question timers use Durable Object alarms.
-- `cloud/hub.mjs` is one Durable Object holding the games list, the question
-  submissions and uploaded pictures.
+- `cloud/hub.mjs` is one Durable Object holding the games list, accounts,
+  join codes, orders, prices, the question submissions and uploaded pictures.
+- `cloud/phone.mjs` (PhoneLine) answers every call on the shared number, asks
+  for the game code, and hands the call to that game's room.
 - `public/cloud.js` lets the existing host, board and phone pages work under
   `/g/<game>/` and receive live updates over one websocket instead of polling.
 - Everything fits the Workers free plan (Durable Objects with SQLite storage).
@@ -57,7 +78,24 @@ With the three optional IDs, the host's **Activate phone line** button points th
 Telnyx game application at `https://<worker>/api/telnyx` and moves the number
 over, then **End event** gives it back, as before. Without them, set the Telnyx
 Voice API application's webhook URL to `https://<worker>/api/telnyx` once.
-Phone calls go to the game named by `PHONE_GAME` (`rosenthal`).
+Phone calls go to whichever game's join code the caller types (one shared number). `PHONE_GAME` is no longer needed.
+
+### More than one dial-in number (Israel + US)
+
+List every number in `TELNYX_PHONE_NUMBERS`, e.g. `IL:+972XXXXXXXXX,US:+1XXXXXXXXXX`
+(a Worker variable or secret). Assign each number in Telnyx to the same Voice API
+application. Callers on any number type the game code and reach the same games;
+screens show all the numbers with their country. Without it, `TELNYX_PHONE_NUMBER` (one number) is used.
+
+### Later: LiveKit instead of Telnyx call control
+
+Call control costs Telnyx's inbound rate plus $0.002/min and scales without our
+servers. At high volume (roughly 20,000+ phone minutes a month) LiveKit SIP on the
+Oracle VM `livekit-quiz` saves that $0.002/min. It is installed (`/opt/livekit`,
+Docker: redis, livekit-server, livekit/sip) and Telnyx has an IP SIP connection
+"Party Quiz LiveKit" pointing at it, with no number yet. Switching needs a phone
+agent that speaks the prompts (recorded audio) and reads DTMF, routed by game code
+exactly like `cloud/phone.mjs`; moving a number to that SIP connection switches it.
 
 ## Local test
 
@@ -66,3 +104,10 @@ npx wrangler@4 dev     # http://localhost:8787
 ```
 
 Put test secrets in `.dev.vars` (ignored by git).
+
+## Running it on your own server instead
+
+The same code also runs on plain Node (`host/server.mjs`) on any Linux VM, with
+Cloudflare Tunnel in front. Step-by-step for an Oracle Cloud free VM, moving the
+data over (`/api/admin/backup`) and the phone line: `deploy/oracle/README.md`.
+To try it on a PC: `Start-Server-Preview.bat`.
