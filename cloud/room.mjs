@@ -4,6 +4,7 @@
 // web layer are different here.
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
+const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx } from '../lib/telnyx.mjs';
 import { Event } from '../lib/event.mjs';
@@ -40,10 +41,21 @@ export class GameRoom extends DurableObject {
     };
     this.web.setShare = () => { throw new AppError('The join link is set automatically online.', 409); };
     this.phoneNumber = phone ? env.TELNYX_PHONE_NUMBER ?? '' : '';
-    this.event = new Event(this.store, { env: phoneEnv, trustSaved: true, onDisable: id => { this.telnyx.endManagedCalls(id); this.background(); } });
+    this.event = new Event(this.store, { env: phoneEnv, trustSaved: true, timeoutMs: 10000, adoptGameAssignment: true, onDisable: id => { this.telnyx.endManagedCalls(id); this.background(); } });
     this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, event: this.event });
     void this.event.ready.catch(() => {});
-    this.translate = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
+    const google = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
+    // Online: Google Translate when a credential is set, otherwise Cloudflare Workers AI.
+    this.translate = env.GOOGLE_TRANSLATION_CREDENTIALS || !env.AI ? google : async input => {
+      requireThat(Array.isArray(input?.items) && input.items.length >= 1 && input.items.length <= 6, 'Send between one and six quiz fields.');
+      return Promise.all(input.items.map(async item => {
+        requireThat(['en', 'he'].includes(item?.source) && typeof item.text === 'string' && item.text.trim() && item.text.length <= 2000, 'Provide English or Hebrew text for each quiz field.');
+        const result = await env.AI.run('@cf/meta/m2m100-1.2b', { text: item.text.trim(), source_lang: item.source, target_lang: item.source === 'en' ? 'he' : 'en' });
+        const text = String(result?.translated_text ?? '').trim();
+        requireThat(text, 'Translation returned nothing. Please try again.', 502);
+        return text;
+      }));
+    };
     this.demoEnabled = env.DEMO_MODE !== 'false';
   }
 
@@ -137,6 +149,10 @@ export class GameRoom extends DurableObject {
       if (origin && origin !== this.cloud.origin && !/^http:\/\/(localhost|127\.)/.test(origin)) this.store.transact(d => { d.cloud.origin = origin; });
 
       if (path === '/internal/summary') return json(200, this.summary());
+      if (path === '/internal/remove-samples' && method === 'POST') return json(200, this.removeSamples());
+      if (path === '/internal/link-submissions' && method === 'POST') return json(200, this.linkSubmissions((await request.json()).items));
+      if (path === '/internal/remove-question' && method === 'POST') { const { id } = await request.json(); return json(200, this.removeQuestion(id)); }
+      if (path === '/internal/edit-question' && method === 'POST') { const { id, question } = await request.json(); return json(200, this.editQuestion(id, question)); }
       if (path === '/internal/add-question' && method === 'POST') return json(200, this.addQuestion(await request.json()));
       if (path === '/internal/update' && method === 'POST') return json(200, this.updateInfo(await request.json()));
 
@@ -253,7 +269,19 @@ export class GameRoom extends DurableObject {
   }
   summary() {
     const d = this.store.data, g = d.game;
-    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame };
+    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame };
+  }
+  removeSamples() {
+    // Drop the example questions every new game starts with (only if real ones remain).
+    let quiz;
+    this.store.transact(d => {
+      const rest = d.quiz.questions.filter(q => !SAMPLE_IDS.includes(q.id));
+      requireThat(rest.length > 0, 'Add or approve at least one question before removing the samples.', 409);
+      quiz = validateQuiz({ ...d.quiz, questions: rest });
+      d.quiz = quiz;
+    });
+    this.push();
+    return { questionCount: quiz.questions.length };
   }
   addQuestion(question) {
     // The approved question joins the game's saved quiz. A game already in
@@ -265,6 +293,50 @@ export class GameRoom extends DurableObject {
     });
     this.push();
     return { questionCount: quiz.questions.length, questionId: quiz.questions.at(-1).id };
+  }
+
+  linkSubmissions(items) {
+    // One-time repair: questions approved before names were kept get their
+    // sender's name, matched by question and answer text. Returns key -> question id.
+    const same = (a, b) => JSON.stringify([a.text ?? '', a.textHe ?? '', a.answers, a.answersHe ?? []]) === JSON.stringify([b.text ?? '', b.textHe ?? '', b.answers, b.answersHe ?? []]);
+    const links = {};
+    this.store.transact(d => {
+      for (const item of items) {
+        const q = d.quiz.questions.find(x => !Object.values(links).includes(x.id) && same(x, item));
+        if (!q) continue;
+        links[item.key] = q.id;
+        if (item.author && !q.author) q.author = String(item.author).trim().slice(0, 60);
+      }
+    });
+    this.push();
+    return { links };
+  }
+
+  removeQuestion(id) {
+    let quiz;
+    this.store.transact(d => {
+      const rest = d.quiz.questions.filter(q => q.id !== id);
+      requireThat(rest.length < d.quiz.questions.length, 'This question is no longer in the game.', 404);
+      requireThat(rest.length > 0, 'The game needs at least one question.', 409);
+      quiz = validateQuiz({ ...d.quiz, questions: rest });
+      d.quiz = quiz;
+    });
+    this.push();
+    return { questionCount: quiz.questions.length };
+  }
+  editQuestion(id, question) {
+    // An approved question was edited on the admin page: change the game's saved copy.
+    let quiz;
+    this.store.transact(d => {
+      const index = d.quiz.questions.findIndex(q => q.id === id);
+      requireThat(index >= 0, 'This question is no longer in the game. It may have been deleted on the host screen.', 404);
+      const questions = [...d.quiz.questions];
+      questions[index] = { ...question, id };
+      quiz = validateQuiz({ ...d.quiz, questions });
+      d.quiz = quiz;
+    });
+    this.push();
+    return { questionCount: quiz.questions.length };
   }
 
   // ----- quiz backup file (same format as the Windows version) -----
