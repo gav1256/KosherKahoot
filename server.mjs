@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Store, AppError, requireThat } from './lib/store.mjs';
 import { Game } from './lib/game.mjs';
 import { Telnyx } from './lib/telnyx.mjs';
@@ -10,6 +13,10 @@ import { acquireDataLock } from './lib/ownership.mjs';
 import { Event } from './lib/event.mjs';
 import { WebPlayers, bearerToken } from './lib/web.mjs';
 import { qrSvg } from './scripts/qr.mjs';
+import { startTunnel } from './scripts/tunnel.mjs';
+import { createTranslator } from './lib/translation.mjs';
+import { createPaidAccess } from './lib/paid-access.mjs';
+import { exportQuiz, importQuiz, quizFilename } from './lib/quiz-file.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
@@ -19,11 +26,12 @@ export function isLocalRequest(req) {
   if (Object.keys(req.headers).some(h => h === 'forwarded' || h.startsWith('x-forwarded-') || h === 'x-real-ip')) return false;
   return typeof req.headers.host === 'string' && /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(req.headers.host);
 }
-function publicOrigin(req, store) {
+function publicOrigin(req, web) {
   if (isLocalRequest(req)) return `http://${req.headers.host}`;
-  const configured = store.data.settings.publicUrl;
-  requireThat(configured && typeof req.headers.host === 'string' && req.headers.host.toLowerCase() === new URL(configured).host, 'This public join address is not configured.', 403);
-  return configured;
+  const configured = web.share().url;
+  const publicUrl = configured ? new URL(configured) : null;
+  requireThat(publicUrl && typeof req.headers.host === 'string' && req.headers.host.toLowerCase() === publicUrl.host, 'This public join address is not configured.', 403);
+  return publicUrl.origin;
 }
 function publicMutation(req, origin) {
   requireThat(req.headers.origin === origin, 'Origin is not allowed.', 403);
@@ -73,14 +81,17 @@ function upload(store, input) {
   finally { if (fd !== undefined) fs.closeSync(fd); }
   return { url: `/uploads/${filename}` };
 }
-export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.join(root, 'public'), env = process.env, now = Date.now, fetchImpl = globalThis.fetch, timer = true, commandTimeoutMs } = {}) {
+const defaultDataDir = path.join(root, 'data');
+export function createApp({ dataDir = defaultDataDir, quizDir = dataDir === defaultDataDir ? path.join(root, 'Quiz Questions') : undefined, publicDir = path.join(root, 'public'), env = process.env, now = Date.now, fetchImpl = globalThis.fetch, timer = true, commandTimeoutMs } = {}) {
   const releaseLock = acquireDataLock(dataDir);
-  let store, game;
-  try { store = new Store(dataDir); game = new Game(store, { now }); }
+  let store, game, web;
+  try { store = new Store(dataDir, quizDir); game = new Game(store, { now }); web = new WebPlayers(store, game, { now, defaultOrigin: env.PUBLIC_GUEST_ORIGIN }); }
   catch (error) { releaseLock(); throw error; }
   const demoEnabled = env.DEMO_MODE !== 'false';
   const phoneNumber = env.TELNYX_PHONE_NUMBER ?? '';
-  const web = new WebPlayers(store, game, { now });
+  const translate = createTranslator({ credentialsPath: env.GOOGLE_TRANSLATION_CREDENTIALS || path.join(root, '.tools', 'google-translation.json'), fetchImpl, now });
+  const paidPasswordRequired = env.PAID_FEATURES_LOCK_REQUIRED === 'true';
+  const paid = createPaidAccess(env.PAID_FEATURES_PASSWORD_HASH, now, paidPasswordRequired);
   let fatal = null;
   const event = new Event(store, { env, fetchImpl, now, timeoutMs: commandTimeoutMs, onDisable: id => { telnyx.endManagedCalls(id); background(); } });
   const telnyx = new Telnyx(store, game, { apiKey: env.TELNYX_API_KEY ?? '', publicKey: env.TELNYX_PUBLIC_KEY ?? '', phoneNumber, fetchImpl, now, timeoutMs: commandTimeoutMs, event });
@@ -105,7 +116,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       const publicRoute = [...playerFiles, '/api/web/join', '/api/web/state', '/api/web/answer', '/api/web/animal'].includes(url.pathname) || url.pathname.startsWith('/play-image/');
       if (publicRoute) {
         requireThat(!fatal, fatal, 503);
-        const origin = publicOrigin(req, store);
+        const origin = publicOrigin(req, web);
         requireThat(!url.searchParams.has('token') && !url.searchParams.has('resumeToken'), 'Player tokens belong only in the authorization header.', 400);
         web.limit('public', 60000);
         if (req.method === 'POST') publicMutation(req, origin);
@@ -124,7 +135,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
           web.animal(token, input); json(res, 200, { ok: true });
         } else if (req.method === 'GET' && url.pathname.startsWith('/play-image/')) {
           const filename = web.currentImage(url.pathname.slice('/play-image/'.length), url.searchParams.get('game'), url.searchParams.get('q'));
-          serveFile(res, path.join(dataDir, 'uploads'), filename);
+          serveFile(res, store.uploadDirectory(filename), filename);
         } else throw new AppError('Route not found.', 404);
         background(); return;
       }
@@ -136,7 +147,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       }
       advance();
       if (req.method === 'GET' && url.pathname === '/api/state') {
-        const state = { ...game.state({ phoneNumber }, telnyx.status(demoEnabled)), share: web.share() };
+        const state = { ...game.state({ phoneNumber }, telnyx.status(demoEnabled)), share: web.share(), paid: paid.status(req) };
         if (url.searchParams.get('view') === 'host') for (const player of state.game.players) {
           const hostName = telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
         }
@@ -144,6 +155,28 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       }
       else if (req.method === 'GET' && url.pathname === '/api/export') json(res, 200, store.data, { 'Content-Disposition': 'attachment; filename="partyline-backup.json"' });
       else if (req.method === 'PUT' && url.pathname === '/api/quiz') json(res, 200, { quiz: game.saveQuiz(await readJson(req)) });
+      else if (req.method === 'GET' && url.pathname === '/api/quiz/file') {
+        const lines = await exportQuiz(store);
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Content-Disposition': `attachment; filename="${quizFilename}"` });
+        await pipeline(Readable.from(lines), res);
+      }
+      else if (req.method === 'POST' && url.pathname === '/api/quiz/file') {
+        requireThat(['idle', 'finished'].includes(store.data.game.phase), 'Finish the current game before editing the quiz.', 409);
+        requireThat(req.headers['content-type'] === 'application/x-ndjson', 'Choose a Rosenthal Channukah quiz file.');
+        json(res, 200, { quiz: await importQuiz(req, store, game, upload) });
+      }
+      else if (req.method === 'POST' && url.pathname === '/api/quiz/translate') {
+        paid.require(req);
+        requireThat(['idle', 'finished'].includes(store.data.game.phase), 'Finish the current game before editing the quiz.', 409);
+        json(res, 200, { suggestions: await translate(await readJson(req, 24 * 1024)) });
+      }
+      else if (req.method === 'POST' && url.pathname === '/api/paid-access') {
+        const input = await readJson(req, 2048);
+        requireThat(['unlock', 'lock'].includes(input.action), 'Unknown paid access action.');
+        const cookie = input.action === 'lock' ? paid.lock() : paid.unlock(input.password);
+        res.setHeader('Set-Cookie', cookie);
+        json(res, 200, { configured: Boolean(env.PAID_FEATURES_PASSWORD_HASH), unlocked: input.action === 'unlock' || (!paidPasswordRequired && !env.PAID_FEATURES_PASSWORD_HASH) });
+      }
       else if (req.method === 'POST' && url.pathname === '/api/upload') json(res, 201, upload(store, await readJson(req, 12 * 1024 * 1024)));
       else if (req.method === 'POST' && url.pathname === '/api/share') json(res, 200, { share: web.setShare((await readJson(req, 4096)).publicUrl) });
       else if (req.method === 'POST' && url.pathname === '/api/settings') json(res, 200, { settings: game.configureAnimalSeconds((await readJson(req, 4096)).animalChoiceSeconds) });
@@ -154,6 +187,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       else if (req.method === 'POST' && url.pathname === '/api/event') {
         const input = await readJson(req);
         requireThat(['activate', 'restore'].includes(input.action), 'Unknown event action.');
+        if (input.action === 'activate') paid.require(req);
         const status = input.action === 'activate' ? event.activate(input) : event.restore();
         json(res, 202, { event: status });
       }
@@ -173,7 +207,7 @@ export function createApp({ dataDir = path.join(root, 'data'), publicDir = path.
       } else if (req.method === 'GET' && url.pathname.startsWith('/uploads/')) {
         const filename = url.pathname.slice('/uploads/'.length);
         requireThat(/^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(filename), 'File not found.', 404);
-        serveFile(res, path.join(dataDir, 'uploads'), filename);
+        serveFile(res, store.uploadDirectory(filename), filename);
       } else if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
         const filename = ['/', '/board', '/board/'].includes(url.pathname) ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
         requireThat(filename && !filename.includes('..') && !filename.includes('\\') && !filename.includes('\0'), 'File not found.', 404);
@@ -212,8 +246,33 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const port = Number(process.env.PORT ?? 3000);
     requireThat(Number.isInteger(port) && port >= 1 && port <= 65535, 'PORT must be 1–65535.');
     const app = createApp();
+    let tunnel;
+    let closing = false;
     app.server.on('error', () => { console.error('PartyLine could not listen. Check whether PORT is already in use.'); process.exitCode = 1; });
-    app.server.listen(port, '127.0.0.1', () => console.log(`PartyLine is ready at http://127.0.0.1:${port}`));
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close().then(() => { process.exitCode = 0; }).catch(() => { console.error('Phone routing needs attention. Verify the original number assignment in Telnyx.'); process.exitCode = 1; }); });
+    app.server.listen(port, '127.0.0.1', () => {
+      const url = `http://127.0.0.1:${port}`;
+      console.log(`Rosenthal Channukah is ready at ${url}`);
+      if (process.argv.includes('--start-tunnel')) {
+        void startTunnel({phoneOnly:true, requireNamed:true}).then(connection => {
+          tunnel = connection;
+          if (closing) tunnel?.close();
+          else void tunnel?.done.then(code => { if (code && !closing) console.error('The public guest tunnel stopped. Local quiz editing is still available.'); });
+        }).catch(() => console.error('Could not start the public guest tunnel. Check the tunnel port and settings.'));
+      }
+      if (process.platform === 'win32' && process.argv.includes('--open-browser')) {
+        const browser = spawn('cmd.exe', ['/d', '/c', 'start', '""', url], { stdio: 'ignore', windowsHide: true });
+        browser.on('error', () => console.log(`Open ${url} in your browser.`));
+        browser.unref();
+      }
+    });
+    const shutdown = () => {
+      if (closing) return;
+      closing = true;
+      void app.close().then(() => { process.exitCode = 0; }).catch(() => {
+        console.error('Phone routing needs attention. Verify the original number assignment in Telnyx.');
+        process.exitCode = 1;
+      }).finally(() => tunnel?.close());
+    };
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, shutdown);
   } catch (error) { console.error(error instanceof AppError ? error.message : 'PartyLine could not start. Check the data folder.'); process.exitCode = 1; }
 }

@@ -87,15 +87,17 @@ function balanced(markup) {
 }
 test('Chanukah M1 all24 bounded cute animal costumes keep species and have visually distinct original artwork', () => {
   const rendered = new Set();
-  for (let id = 0; id < 24; id++) {
+  for (let id = 0; id < 50; id++) {
     const en = art.describe(id, 'en'), he = art.describe(id, 'he'), svg = art.html(id, 'idle', 0);
-    assert.equal(en.id, id); assert.equal(en.code, id + 1); assert.equal(en.costume, id < 12 ? 'greek' : 'chashmonai'); assert.match(en.costumeLabel, id < 12 ? /Greek/ : /Chashmonaim/); assert.match(he.costumeLabel, /[א-ת]/);
-    if (id >= 12) assert.equal(en.species, art.describe(id - 12, 'en').species);
-    assert.match(svg, /data-animal="(bear|rabbit|cat|fox|penguin|sheep)"/); assert.match(svg, id < 12 ? /costume-helmet/ : /costume-headband/); assert.match(svg, /costume-shield/); assert.match(svg, /costume-tunic/);
+    assert.equal(en.id, id); assert.equal(en.code, id + 1); assert.equal(en.costume, id < 25 ? 'greek' : 'chashmonai'); assert.match(en.costumeLabel, id < 25 ? /Greek/ : /Chashmonaim/); assert.match(he.costumeLabel, /[א-ת]/);
+    assert.ok(en.species);
+    assert.match(svg, /data-animal="[a-z]+"/); assert.match(svg, id < 25 ? /costume-helmet/ : /costume-headband/); assert.match(svg, /costume-shield/); assert.match(svg, /costume-tunic/);
     assert.doesNotMatch(svg, /human|teeth|finger|sword|weapon|foreignObject|<script|href=|onload=/i); balanced(svg);
     rendered.add(svg.replace(/\s(?:class|id|data-[\w-]+)="[^"]*"/g, ''));
   }
-  assert.equal(rendered.size, 24);
+  assert.equal(rendered.size, 50);
+  assert.equal(new Set(Array.from({ length: 50 }, (_, id) => art.describe(id, 'en').species)).size, 50);
+  assert.equal(new Set(Array.from({ length: 50 }, (_, id) => art.describe(id, 'he').species)).size, 50);
 });
 test('Chanukah M2 menorah has exactly8 bounded streak slots plus center shamash with correct lit counts', () => {
   for (const streak of [0, 1, 2, 7, 8, 9, 16, -2, 3.8, NaN, Infinity, '8', '<script>']) {
@@ -106,9 +108,9 @@ test('Chanukah M2 menorah has exactly8 bounded streak slots plus center shamash 
   }
 });
 test('Chanukah M1/M2 renderer preserves reaction hooks across every costume/streak combination and rejects injection', () => {
-  for (let id = 0; id < 24; id++) for (const reaction of ['idle', 'fast', 'happy', 'sad', 'wrong']) for (const streak of [0, 1, 8, 16]) {
+  for (let id = 0; id < 50; id++) for (const reaction of ['idle', 'fast', 'happy', 'sad', 'wrong']) for (const streak of [0, 1, 8, 16]) {
     const svg = art.html(id, reaction, streak); assert.match(svg, new RegExp(`reaction-${reaction}`)); assert.equal(svg.includes(' has-streak'), streak > 0); assert.equal(svg.includes(' has-festival-streak'), streak >= 8); assert.equal(svg.includes('character-menorah'), streak > 0); assert.doesNotMatch(svg, /character-flame/); balanced(svg);
   }
-  for (const id of [-1, 24, 1.5, null, '1', '<script>']) { const svg = art.html(id, 'happy', 8); assert.match(svg, /character-pending/); assert.doesNotMatch(svg, /has-festival-streak|<script/); }
+  for (const id of [-1, 50, 1.5, null, '1', '<script>']) { const svg = art.html(id, 'happy', 8); assert.match(svg, /character-pending/); assert.doesNotMatch(svg, /has-festival-streak|<script/); }
   assert.doesNotMatch(art.html(0, '\"><script>alert(1)</script>', '<script>'), /<script|alert\(/);
 });

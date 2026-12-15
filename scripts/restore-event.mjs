@@ -11,7 +11,11 @@ export async function restoreEventRouting({env=process.env,now=Date.now,request=
   let online=false;
   try{
     const res=await request(`${base}/api/state`,{signal:AbortSignal.timeout(3000)});
-    if(res.ok){const state=await res.json();online=Boolean(state.status?.event);}
+    if(res.ok){
+      const state=await res.json();
+      if(!force&&state.status?.event?.untilClose)return 'The running host restores this phone session on shutdown. No routing was changed.';
+      online=Boolean(state.status?.event);
+    }
   }catch{/* If no host is listening, the data lock guards standalone recovery. */}
   if(online){
     const res=await request(`${base}/api/event`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'restore'}),signal:AbortSignal.timeout(5000)});

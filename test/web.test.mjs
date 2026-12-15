@@ -30,12 +30,10 @@ async function fixture(t, { configured = true, timer = false } = {}) {
   return { dir, get app() { return app; }, now, add: ms => { time += ms; }, request, join, async restart() { await app.close(); await start(); } };
 }
 
-test('Web join requires an open game, validates code/name, and never merges equal names', async t => {
+test('Web join requires an open game, validates the name, and never merges equal names', async t => {
   const f = await fixture(t);
   assert.equal((await f.join()).status, 409);
   f.app.game.action('lobby', '1234');
-  assert.equal((await f.join('Example')).status, 403);
-  assert.equal((await f.join('Example', { joinCode: '9999' })).status, 403);
   assert.equal((await f.join('x'.repeat(41), { joinCode: '1234' })).status, 400);
   const a = await f.join('Example', { joinCode: '1234' }), b = await f.join('Example', { joinCode: '1234' });
   assert.equal(a.status, 201); assert.equal(b.status, 201); assert.notEqual(a.value.playerId, b.value.playerId); assert.notEqual(a.value.token, b.value.token);

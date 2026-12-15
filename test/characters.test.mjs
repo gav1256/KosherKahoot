@@ -16,7 +16,7 @@ function fixture(t) {
   return { dir, store, game, now, add: ms => { time += ms; }, players: () => game.state({}, {}).game.players };
 }
 test('Characters M1 metadata uses selected durable avatar rather than nickname or UUID hash', () => {
-  assert.equal(ANIMAL_COUNT, 24);
+  assert.equal(ANIMAL_COUNT, 50);
   assert.equal(playerCharacter({ id: 'same-id', name: 'Same', avatar: null }, null).avatar, null);
   assert.equal(playerCharacter({ id: 'same-id', name: 'Same', avatar: 23 }, null).avatar, 23);
 });

@@ -4,12 +4,12 @@
   const LANGUAGE_KEY = 'partyline.player.language';
   const ui = {
     en: {
-      full: 'This room already has 24 players. Ask your host about joining the next game.',
-      footer: 'Rosenthal Channukah · A little light. A lot of together.', welcome: 'YOU’RE INVITED', joinTitle: 'Good company.\nGreat questions.', joinIntro: 'Grab a name, join the room, and let’s play.', name: 'Your name', namePlaceholder: 'What should we call you?', code: 'Join code', optional: 'Optional · only if your host shared one', codePlaceholder: 'Enter the room’s code', join: 'Let’s play →', joining: 'Joining the room…', privacy: 'Your name appears on the game screen. Keep this page open to stay in the game.', nameRequired: 'Enter a name to join (up to 40 characters).', connecting: 'Finding your place…', online: 'You’re connected', offline: 'Reconnecting… keep this page open', retry: 'Try again', score: 'POINTS', streak: 'STREAK', waitingTitle: 'You’re in!', waitingIntro: 'Get comfortable. Your host will start the next question.', people: 'players in the room', question: 'QUESTION', seconds: 'sec', choose: 'Tap one answer. The numbers match the phone keys.', locked: 'Answer locked. Let’s see how you did!', sending: 'Locking your answer…', closed: 'Time’s up! Waiting for the reveal.', noAnswer: 'No answer this round', correct: 'You got it!', incorrect: 'Next one’s yours.', resultPending: 'Waiting for the answer reveal.', correctAnswer: 'Correct answer', yourAnswer: 'Your answer', next: 'Stay here. The next question is on its way.', scoresTitle: 'The leaderboard', scoresIntro: 'A little friendly competition.', finished: 'That’s a wrap!', finishedIntro: 'Thanks for being part of the party.', empty: 'Scores will appear here after the first round.', image: 'Current question image', session: 'Your place is saved on this browser. Reopen the join link to reconnect.', expired: 'Your saved place has expired or a new game has started. Enter your name to join again.', forbidden: 'Check the join code with your host, then try again.', noGame: 'The room isn’t ready yet. Ask your host to open a game, then try again.', rate: 'A few too many requests. Wait a moment, then try again.', network: 'Can’t reach the game. Check your connection; we’ll keep trying.', joinFailed: 'Couldn’t join. Check your name and code, then try again.', answerFailed: 'The answer could not be confirmed. Keep this page open while we check your saved answer.', answerClosed: 'This question has closed or changed. Waiting for the latest game state.', answerUncertain: 'Checking your answer… your first choice stays locked.', ready: 'Ready when you are', rank: 'Rank', unavailable: 'The game is updating. Please stay here.', preview: 'Waiting for your host'
+      full: 'This room already has 50 players. Ask your host about joining the next game.',
+      footer: 'Rosenthal Channukah · A little light. A lot of together.', welcome: 'YOU’RE INVITED', joinTitle: 'Good company.\nGreat questions.', joinIntro: 'Grab a name, join the room, and let’s play.', name: 'Your name', namePlaceholder: 'What should we call you?', join: 'Let’s play →', joining: 'Joining the room…', privacy: 'Your name appears on the game screen. Got disconnected? Join again with the same name to keep your points.', nameRequired: 'Enter a name to join (up to 40 characters).', connecting: 'Finding your place…', online: 'You’re connected', offline: 'Reconnecting… keep this page open', retry: 'Try again', score: 'POINTS', streak: 'STREAK', waitingTitle: 'You’re in!', waitingIntro: 'Get comfortable. Your host will start the next question.', people: 'players in the room', question: 'QUESTION', seconds: 'sec', choose: 'Tap one answer.', locked: 'Answer locked. Let’s see how you did!', sending: 'Locking your answer…', closed: 'Time’s up! Waiting for the reveal.', noAnswer: 'No answer this round', correct: 'You got it!', incorrect: 'Next one’s yours.', resultPending: 'Waiting for the answer reveal.', correctAnswer: 'Correct answer', yourAnswer: 'Your answer', next: 'Stay here. The next question is on its way.', scoresTitle: 'The leaderboard', scoresIntro: 'A little friendly competition.', finished: 'That’s a wrap!', finishedIntro: 'Thanks for being part of the party.', empty: 'Scores will appear here after the first round.', image: 'Current question image', session: 'Your place is saved on this browser. Reopen the join link to reconnect.', expired: 'Your saved place has expired or a new game has started. Enter your name to join again.', forbidden: 'Ask the host to check the join link, then try again.', noGame: 'The room isn’t ready yet. Ask your host to open a game, then try again.', rate: 'A few too many requests. Wait a moment, then try again.', network: 'Can’t reach the game. Check your connection; we’ll keep trying.', joinFailed: 'Couldn’t join. Check your name, then try again.', answerFailed: 'The answer could not be confirmed. Keep this page open while we check your saved answer.', answerClosed: 'This question has closed or changed. Waiting for the latest game state.', answerUncertain: 'Checking your answer… your first choice stays locked.', ready: 'Ready when you are', rank: 'Rank', unavailable: 'The game is updating. Please stay here.', preview: 'Waiting for your host'
     },
     he: {
-      full: 'בחדר כבר יש 24 משתתפים. אפשר לברר עם המנחה מתי יתחיל המשחק הבא.',
-      footer: 'חנוכה של רוזנטל · מאירים את המשחק ביחד.', welcome: 'מוזמנים לשחק', joinTitle: 'חברה טובה.\nשאלות מעולות.', joinIntro: 'בוחרים שם, מצטרפים לחדר ומתחילים לשחק.', name: 'השם שלך', namePlaceholder: 'איך לקרוא לך?', code: 'קוד הצטרפות', optional: 'לא חובה · רק אם קיבלת קוד מהמנחה', codePlaceholder: 'הקוד של החדר', join: 'מתחילים לשחק ←', joining: 'מצטרפים לחדר…', privacy: 'השם שלך יופיע על מסך המשחק. כדאי להשאיר את העמוד פתוח.', nameRequired: 'יש להזין שם באורך של עד 40 תווים.', connecting: 'מחפשים את המקום שלך…', online: 'מחוברים למשחק', offline: 'מתחברים מחדש… כדאי להשאיר את העמוד פתוח', retry: 'לנסות שוב', score: 'נקודות', streak: 'רצף הצלחות', waitingTitle: 'הצטרפת למשחק!', waitingIntro: 'אפשר להתרווח. המנחה יתחיל את השאלה הבאה.', people: 'משתתפים בחדר', question: 'שאלה', seconds: 'שנ׳', choose: 'בוחרים תשובה אחת. המספרים זהים למקשי הטלפון.', locked: 'התשובה ננעלה. עוד רגע מגלים!', sending: 'נועלים את התשובה…', closed: 'הזמן נגמר! מחכים לחשיפת התשובה.', noAnswer: 'לא נבחרה תשובה בסיבוב הזה', correct: 'תשובה נכונה!', incorrect: 'בשאלה הבאה נצליח.', resultPending: 'מחכים לחשיפת התשובה.', correctAnswer: 'התשובה הנכונה', yourAnswer: 'התשובה שלך', next: 'נשארים כאן. השאלה הבאה כבר בדרך.', scoresTitle: 'טבלת המובילים', scoresIntro: 'קצת תחרות ידידותית.', finished: 'היה כיף ביחד!', finishedIntro: 'תודה שהצטרפת למשחק.', empty: 'הניקוד יופיע כאן אחרי הסיבוב הראשון.', image: 'תמונת השאלה הנוכחית', session: 'המקום שלך נשמר בדפדפן הזה. אפשר לפתוח שוב את קישור ההצטרפות כדי להתחבר מחדש.', expired: 'המקום השמור שלך פג או שהתחיל משחק חדש. יש להזין שם ולהצטרף שוב.', forbidden: 'כדאי לבדוק את קוד ההצטרפות עם המנחה ולנסות שוב.', noGame: 'החדר עדיין לא מוכן. אפשר לבקש מהמנחה לפתוח משחק ולנסות שוב.', rate: 'נשלחו יותר מדי בקשות. כדאי להמתין רגע ולנסות שוב.', network: 'אין חיבור למשחק. כדאי לבדוק את האינטרנט; נמשיך לנסות להתחבר.', joinFailed: 'לא הצלחנו להצטרף. כדאי לבדוק את השם והקוד ולנסות שוב.', answerFailed: 'עדיין לא הצלחנו לאשר את התשובה. כדאי להשאיר את העמוד פתוח בזמן שנבדוק אם נשמרה.', answerClosed: 'השאלה נסגרה או התחלפה. מחכים לעדכון המשחק.', answerUncertain: 'בודקים את התשובה… הבחירה הראשונה נשארת נעולה.', ready: 'מוכנים להתחיל', rank: 'מקום', unavailable: 'המשחק מתעדכן. כדאי להישאר כאן.', preview: 'מחכים למנחה'
+      full: 'בחדר כבר יש 50 משתתפים. אפשר לברר עם המנחה מתי יתחיל המשחק הבא.',
+      footer: 'חנוכה של רוזנטל · מאירים את המשחק ביחד.', welcome: 'מוזמנים לשחק', joinTitle: 'חברה טובה.\nשאלות מעולות.', joinIntro: 'בוחרים שם, מצטרפים לחדר ומתחילים לשחק.', name: 'השם שלך', namePlaceholder: 'איך לקרוא לך?', join: 'מתחילים לשחק ←', joining: 'מצטרפים לחדר…', privacy: 'השם שלך יופיע על מסך המשחק. התנתקת? מצטרפים שוב עם אותו שם וממשיכים עם הנקודות.', nameRequired: 'יש להזין שם באורך של עד 40 תווים.', connecting: 'מחפשים את המקום שלך…', online: 'מחוברים למשחק', offline: 'מתחברים מחדש… כדאי להשאיר את העמוד פתוח', retry: 'לנסות שוב', score: 'נקודות', streak: 'רצף הצלחות', waitingTitle: 'הצטרפת למשחק!', waitingIntro: 'אפשר להתרווח. המנחה יתחיל את השאלה הבאה.', people: 'משתתפים בחדר', question: 'שאלה', seconds: 'שנ׳', choose: 'בוחרים תשובה אחת.', locked: 'התשובה ננעלה. עוד רגע מגלים!', sending: 'נועלים את התשובה…', closed: 'הזמן נגמר! מחכים לחשיפת התשובה.', noAnswer: 'לא נבחרה תשובה בסיבוב הזה', correct: 'תשובה נכונה!', incorrect: 'בשאלה הבאה נצליח.', resultPending: 'מחכים לחשיפת התשובה.', correctAnswer: 'התשובה הנכונה', yourAnswer: 'התשובה שלך', next: 'נשארים כאן. השאלה הבאה כבר בדרך.', scoresTitle: 'טבלת המובילים', scoresIntro: 'קצת תחרות ידידותית.', finished: 'היה כיף ביחד!', finishedIntro: 'תודה שהצטרפת למשחק.', empty: 'הניקוד יופיע כאן אחרי הסיבוב הראשון.', image: 'תמונת השאלה הנוכחית', session: 'המקום שלך נשמר בדפדפן הזה. אפשר לפתוח שוב את קישור ההצטרפות כדי להתחבר מחדש.', expired: 'המקום השמור שלך פג או שהתחיל משחק חדש. יש להזין שם ולהצטרף שוב.', forbidden: 'בקשו מהמנחה לבדוק את קישור ההצטרפות ונסו שוב.', noGame: 'החדר עדיין לא מוכן. אפשר לבקש מהמנחה לפתוח משחק ולנסות שוב.', rate: 'נשלחו יותר מדי בקשות. כדאי להמתין רגע ולנסות שוב.', network: 'אין חיבור למשחק. כדאי לבדוק את האינטרנט; נמשיך לנסות להתחבר.', joinFailed: 'לא הצלחנו להצטרף. בדקו את השם ונסו שוב.', answerFailed: 'עדיין לא הצלחנו לאשר את התשובה. כדאי להשאיר את העמוד פתוח בזמן שנבדוק אם נשמרה.', answerClosed: 'השאלה נסגרה או התחלפה. מחכים לעדכון המשחק.', answerUncertain: 'בודקים את התשובה… הבחירה הראשונה נשארת נעולה.', ready: 'מוכנים להתחיל', rank: 'מקום', unavailable: 'המשחק מתעדכן. כדאי להישאר כאן.', preview: 'מחכים למנחה'
     }
   };
   const root = document.getElementById('player');
@@ -19,8 +19,8 @@
     he: { self: 'הדמות שלך במשחק', player: 'דמות המשתתף', fast: 'תשובה במהירות הבזק!', happy: 'כל הכבוד!', sad: 'מתחילים מחדש. בשאלה הבאה נצליח!', wrong: 'טלטלה קטנה, וממשיכים לשאלה הבאה!' }
   };
   const animalText = {
-    en: { title: 'Choose your party animal', intro: 'Pick a free animal before the timer ends. It will be yours for this game.', automatic: 'When time runs out, we’ll save you an available animal automatically.', time: 'Time to choose', assigning: 'Saving your animal…', pending: 'Choosing an animal', more: 'Show more animals', available: 'available', choose: 'Choose', taken: 'That animal was just chosen, or your time ended. Pick another available animal if there’s still time.', checking: 'Checking your choice… keep this page open.', retry: 'Your animal hasn’t been saved yet. Pick an available animal to try again.', empty: 'Refreshing the available animals…', questionTime: 'Question time remaining', podium: 'A place on the podium. Brilliant playing!', thanks: 'Thanks for being part of the party!' },
-    he: { title: 'בוחרים את חיית המסיבה שלך', intro: 'בוחרים חיה פנויה לפני שהזמן נגמר. היא תלווה אותך במשחק הזה.', automatic: 'כשהזמן ייגמר, נשמור לך חיה פנויה באופן אוטומטי.', time: 'זמן לבחירה', assigning: 'שומרים לך חיה…', pending: 'בוחרים חיה', more: 'להציג חיות נוספות', available: 'פנויות', choose: 'לבחור', taken: 'החיה כבר נבחרה, או שזמן הבחירה נגמר. אם נשאר זמן, אפשר לבחור חיה פנויה אחרת.', checking: 'בודקים את הבחירה… כדאי להשאיר את העמוד פתוח.', retry: 'החיה שלך עדיין לא נשמרה. אפשר לבחור חיה פנויה ולנסות שוב.', empty: 'מרעננים את רשימת החיות הפנויות…', questionTime: 'הזמן שנותר לשאלה', podium: 'מקום על דוכן המנצחים. כל הכבוד!', thanks: 'תודה שהצטרפת לחגיגה!' }
+    en: { title: 'Choose your party animal', intro: 'Pick a free animal. It will be yours for this game.', untilStart: 'You can choose until the host starts the game.', automatic: 'When time runs out, we’ll save you an available animal automatically.', time: 'Time to choose', assigning: 'Saving your animal…', pending: 'Choosing an animal', more: 'Show more animals', available: 'available', choose: 'Choose', taken: 'That animal was just chosen, or your time ended. Pick another available animal if there’s still time.', checking: 'Checking your choice… keep this page open.', retry: 'Your animal hasn’t been saved yet. Pick an available animal to try again.', empty: 'Refreshing the available animals…', questionTime: 'Question time remaining', podium: 'A place on the podium. Brilliant playing!', thanks: 'Thanks for being part of the party!' },
+    he: { title: 'בוחרים את חיית המסיבה שלך', intro: 'בוחרים חיה פנויה. היא תלווה אותך במשחק הזה.', untilStart: 'אפשר לבחור עד שהמנחה מתחיל את המשחק.', automatic: 'כשהזמן ייגמר, נשמור לך חיה פנויה באופן אוטומטי.', time: 'זמן לבחירה', assigning: 'שומרים לך חיה…', pending: 'בוחרים חיה', more: 'להציג חיות נוספות', available: 'פנויות', choose: 'לבחור', taken: 'החיה כבר נבחרה, או שזמן הבחירה נגמר. אם נשאר זמן, אפשר לבחור חיה פנויה אחרת.', checking: 'בודקים את הבחירה… כדאי להשאיר את העמוד פתוח.', retry: 'החיה שלך עדיין לא נשמרה. אפשר לבחור חיה פנויה ולנסות שוב.', empty: 'מרעננים את רשימת החיות הפנויות…', questionTime: 'הזמן שנותר לשאלה', podium: 'מקום על דוכן המנצחים. כל הכבוד!', thanks: 'תודה שהצטרפת לחגיגה!' }
   };
   const festivalText = {
     en: { candles: 'candles lit', title: 'Eight bright answers!', bonus: 'Menorah Bonus +800', explain: 'Each correct answer lights a candle. Reach eight in a row for an extra 800 points, once per streak. After a miss, a new run of eight can earn it again.', incorrect: 'Incorrect answer' },
@@ -40,12 +40,12 @@
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* Memory session still works. */ } },
     remove(key) { try { localStorage.removeItem(key); } catch { /* Memory session still works. */ } }
   };
-  let language = storage.get(LANGUAGE_KEY) === 'he' ? 'he' : 'en';
+  let language = storage.get(LANGUAGE_KEY) === 'en' ? 'en' : 'he';
   let saved = {};
   try { saved = JSON.parse(storage.get(SESSION_KEY) || '{}') || {}; } catch { /* Ignore corrupt local storage. */ }
   let token = typeof saved.token === 'string' ? saved.token : '';
   let nickname = typeof saved.name === 'string' ? saved.name : '';
-  let code = '', state = null, connected = false, joining = false, polling = false;
+  let state = null, connected = false, joining = false, polling = false;
   let errorKey = '', serverDetail = '', clockOffset = 0, lastSuccess = 0, locked = null, epoch = 0;
   let renderKey = '', answerPending = false;
   let animalClaim = null, animalError = '', animalLimit = 12, animalGroup = null, animalDeadlinePolled = '';
@@ -57,9 +57,10 @@
   const serverTime = () => Date.now() + clockOffset;
   const remaining = () => Math.max(0, Math.ceil((Number(state?.endsAt) - serverTime()) / 1000)) || 0;
   const revealed = () => ['reveal', 'leaderboard', 'finished'].includes(state?.phase) && Number.isInteger(state?.correctIndex) && state.correctIndex >= 0 && state.correctIndex < 4;
-  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 24 ? value : null;
+  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 50 ? value : null;
   const animalPending = value => Boolean(value?.self && (value.self.animalPending || validAvatar(value.self.avatar) === null));
-  const animalRemaining = () => Math.max(0, Math.ceil((Number(state?.self.animalChoiceEndsAt) - serverTime()) / 1000)) || 0;
+  const choiceUntilStart = () => state?.phase === 'lobby';
+  const animalRemaining = () => choiceUntilStart() ? Infinity : Math.max(0, Math.ceil((Number(state?.self.animalChoiceEndsAt) - serverTime()) / 1000)) || 0;
   const a = key => animalText[language][key];
   function availableAnimals() {
     return [...new Set((Array.isArray(state?.animalChoices?.available) ? state.animalChoices.available : []).filter(id => validAvatar(id) !== null))].sort((left, right) => left - right);
@@ -78,12 +79,15 @@
   }
   function bilingual(english, hebrew, className = '') {
     const box = element('div', `bilingual ${className}`);
-    for (const [lang, direction, text] of [['en', 'ltr', english], ['he', 'rtl', hebrew]]) {
-      const span = element('span', '', text || '—');
+    const parts = [['he', 'rtl', hebrew], ['en', 'ltr', english]].filter(([, , text]) => typeof text === 'string' && text.trim());
+    for (const [lang, direction, text] of parts.length ? parts : [['he', 'rtl', '—']]) {
+      const span = element('span', '', text);
       span.lang = lang; span.dir = direction; box.append(span);
     }
     return box;
   }
+  // Interface labels show only the chosen language; quiz content shows both.
+  function local(english, hebrew, className = '') { return language === 'he' ? bilingual('', hebrew || english, className) : bilingual(english || hebrew, '', className); }
   function button(text, className, action) {
     const node = element('button', className, text); node.type = 'button';
     node.addEventListener('click', action); return node;
@@ -119,16 +123,15 @@
   async function join(event) {
     event.preventDefault(); if (joining) return;
     const nameInput = document.getElementById('player-name');
-    const codeInput = document.getElementById('join-code');
-    nickname = nameInput.value.trim(); code = codeInput.value.trim();
+    nickname = nameInput.value.trim();
     if (!nickname || nickname.length > 40) { errorKey = 'nameRequired'; serverDetail = ''; render(true); document.getElementById('player-name')?.focus(); return; }
     joining = true; errorKey = ''; serverDetail = ''; render(true);
     const attempt = ++epoch;
     try {
-      const data = await request('/api/web/join', { method: 'POST', body: JSON.stringify({ name: nickname, ...(code ? { joinCode: code } : {}) }) }, '');
+      const data = await request('/api/web/join', { method: 'POST', body: JSON.stringify({ name: nickname }) }, '');
       if (attempt !== epoch) return;
       if (typeof data.token !== 'string' || !data.token) throw new Error();
-      token = data.token; persist(); code = ''; joining = false; render(true); await poll();
+      token = data.token; persist(); joining = false; render(true); await poll();
     } catch (error) {
       if (attempt !== epoch) return;
       joining = false; errorKey = !error.status ? 'network' : error.status === 403 ? 'forbidden' : error.status === 409 && /game is full/i.test(error.message) ? 'full' : error.status === 409 || error.status === 404 ? 'noGame' : error.status === 429 ? 'rate' : 'joinFailed';
@@ -208,11 +211,8 @@
     const nameField = element('label', 'field', t('name')); nameField.htmlFor = 'player-name';
     const nameInput = element('input'); nameInput.id = 'player-name'; nameInput.name = 'name'; nameInput.type = 'text'; nameInput.maxLength = 40; nameInput.required = true; nameInput.autocomplete = 'nickname'; nameInput.dir = 'auto'; nameInput.placeholder = t('namePlaceholder'); nameInput.value = nickname; nameInput.disabled = joining;
     nameField.append(nameInput);
-    const codeField = element('label', 'field', t('code')); codeField.htmlFor = 'join-code';
-    codeField.append(element('small', '', t('optional')));
-    const codeInput = element('input'); codeInput.id = 'join-code'; codeInput.name = 'joinCode'; codeInput.type = 'text'; codeInput.maxLength = 64; codeInput.autocomplete = 'off'; codeInput.dir = 'ltr'; codeInput.placeholder = t('codePlaceholder'); codeInput.value = code; codeInput.disabled = joining; codeField.append(codeInput);
     const submit = element('button', 'primary', t(joining ? 'joining' : 'join')); submit.type = 'submit'; submit.disabled = joining;
-    form.append(nameField, codeField, submit); card.append(form, element('p', 'fine-print', t('privacy'))); root.append(card);
+    form.append(nameField, submit); card.append(form, element('p', 'fine-print', t('privacy'))); root.append(card);
   }
   function connection() {
     const node = element('div', `connection ${connected ? '' : 'offline'}`); node.setAttribute('role', 'status');
@@ -240,7 +240,7 @@
     const lights = element('div', 'streak-lights');
     lights.append(menorahIndicator(state.self.streak, 'self-menorah', 'streak-menorah'));
     const caption = element('div', 'streak-light-copy');
-    caption.append(element('strong', '', `${number(litCandles(state.self.streak))}/8 ${festivalText[language].candles}`), element('p', '', festivalText[language].explain));
+    caption.append(element('strong', '', `${number(litCandles(state.self.streak))}/8 ${festivalText[language].candles}`));
     lights.append(caption); strip.append(lights); return strip;
   }
   let festivalCache = null;
@@ -271,7 +271,7 @@
     const banner = festivalCache.node; banner.className = `festival-banner${state.phase === 'reveal' ? ' result-bonus' : ''}`; banner.setAttribute('role', state.phase === 'reveal' ? 'group' : 'status');
     banner.style.setProperty('--character-delay', `${-Math.min(20, (Date.now() - festivalCache.startedAt) / 1000)}s`);
     if (festivalCache.language !== language || festivalCache.phase !== state.phase) {
-      banner.replaceChildren(bilingual(festivalText.en.title, festivalText.he.title, 'festival-title'), bilingual(festivalText.en.bonus, festivalText.he.bonus, 'festival-bonus'));
+      banner.replaceChildren(local(festivalText.en.title, festivalText.he.title, 'festival-title'), local(festivalText.en.bonus, festivalText.he.bonus, 'festival-bonus'));
       if (state.phase !== 'reveal') banner.append(menorahIndicator(8, 'festival-menorah', 'festival-menorah'));
       if (state.phase === 'reveal') banner.append(festivalScene());
       festivalCache.language = language;
@@ -297,7 +297,7 @@
     const bonus = earnedFestivalBonus(state.self) ? festivalBanner() : null;
     if (cached.language !== language) {
       const title = correct ? 'correct' : 'wrong';
-      pop.replaceChildren(bilingual(resultText.en[title], resultText.he[title], 'result-pop-title'));
+      pop.replaceChildren(local(resultText.en[title], resultText.he[title], 'result-pop-title'));
       if (bonus) pop.append(bonus);
       else {
         const visual = element('div', 'result-pop-visual'); visual.dir = 'ltr';
@@ -383,11 +383,14 @@
   }
   function animalPicker() {
     const card = element('section', 'card animal-picker');
-    card.append(bilingual(animalText.en.title, animalText.he.title, 'animal-picker-title'), element('p', 'intro', a('intro')));
-    const timer = element('div', 'animal-timer');
-    timer.append(element('span', '', a('time')));
-    const seconds = element('strong', '', animalRemaining()); seconds.id = 'animal-seconds'; timer.append(seconds); card.append(timer);
-    card.append(element('p', 'animal-help', a('automatic')));
+    card.append(local(animalText.en.title, animalText.he.title, 'animal-picker-title'), element('p', 'intro', a('intro')));
+    if (choiceUntilStart()) card.append(element('p', 'animal-help', a('untilStart')));
+    else {
+      const timer = element('div', 'animal-timer');
+      timer.append(element('span', '', a('time')));
+      const seconds = element('strong', '', animalRemaining()); seconds.id = 'animal-seconds'; timer.append(seconds); card.append(timer);
+      card.append(element('p', 'animal-help', a('automatic')));
+    }
     if (state.phase === 'question') { const roundTimer = element('p', 'animal-question-clock', `${a('questionTime')}: `); const time = element('strong', '', remaining()); time.id = 'animal-question-seconds'; roundTimer.append(time); card.append(roundTimer); }
     const status = element('p', 'animal-status'); status.id = 'animal-status'; status.setAttribute('role', 'status'); card.append(status);
     if (animalError) { const error = element('p', 'notice', a(animalError)); error.setAttribute('role', 'alert'); card.append(error); }
@@ -398,7 +401,7 @@
     for (const group of ['greek', 'chashmonai']) {
       const filter = button('', `costume-filter ${animalGroup === group ? 'active' : ''}`, () => { animalGroup = animalGroup === group ? null : group; animalLimit = 12; render(true); });
       filter.id = `animal-group-${group}`; filter.dataset.costume = group; filter.setAttribute('aria-pressed', String(animalGroup === group));
-      filter.append(bilingual(costumeText.en[group], costumeText.he[group]), element('strong', 'costume-count', number(groups[group].length))); filters.append(filter);
+      filter.append(local(costumeText.en[group], costumeText.he[group]), element('strong', 'costume-count', number(groups[group].length))); filters.append(filter);
     }
     card.append(filters, element('p', 'costume-hint', costumeText[language].hint));
     let shown = animalGroup ? groups[animalGroup].slice(0, animalLimit) : groups.greek.slice(0, Math.min(6, animalLimit / 2)).concat(groups.chashmonai.slice(0, Math.min(6, animalLimit / 2)));
@@ -407,7 +410,7 @@
     let previousGroup = '';
     shown.forEach(id => {
       const group = animalDescription(id).costume;
-      if (group && group !== previousGroup) { grid.append(bilingual(costumeText.en[group], costumeText.he[group], 'animal-group-title')); previousGroup = group; }
+      if (group && group !== previousGroup) { grid.append(local(costumeText.en[group], costumeText.he[group], 'animal-group-title')); previousGroup = group; }
       const gameId = state.gameId;
       const tile = button('', 'animal-option', () => claimAnimal(id, gameId)); tile.id = `animal-${id}`; tile.dataset.animal = String(id); tile.disabled = !canClaimAnimal(id);
       tile.setAttribute('aria-label', `${a('choose')} ${animalDescription(id).label}`);
@@ -416,13 +419,13 @@
       else preview.textContent = '?';
       const english = animalDescription(id, 'en'), hebrew = animalDescription(id, 'he');
       tile.append(preview, element('strong', 'animal-code', id + 1), bilingual(english.species, hebrew.species, 'animal-species'));
-      if (english.costumeLabel && hebrew.costumeLabel) tile.append(bilingual(english.costumeLabel, hebrew.costumeLabel, 'animal-costume'));
+      if (english.costumeLabel && hebrew.costumeLabel) tile.append(local(english.costumeLabel, hebrew.costumeLabel, 'animal-costume'));
       grid.append(tile);
     });
     if (!shown.length) grid.append(element('p', 'empty', a('empty')));
     card.append(grid);
     const groupCount = animalGroup ? groups[animalGroup].length : available.length;
-    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 24; render(true); }));
+    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 50; render(true); }));
     root.append(card);
   }
   function partyArt(finished = false) {
@@ -494,7 +497,8 @@
     }
     const choices = element('div', 'answers'); choices.setAttribute('role', 'group'); choices.setAttribute('aria-label', t('choose'));
     const ownAnswer = state.self.answered ? state.self.answer : state.phase === 'question' && locked?.key === roundKey(state) ? locked.answer : null;
-    for (let index = 0; index < 4; index++) {
+    const answerCount = Math.max(1, Math.min(4, question.answers?.length || 4));
+    for (let index = 0; index < answerCount; index++) {
       let className = 'answer';
       if (ownAnswer === index) className += ' selected'; else if (ownAnswer !== null) className += ' dimmed';
       if (revealed() && index === state.correctIndex) className += ' correct';
@@ -513,7 +517,6 @@
   function render(force = false) {
     if (!token && !joining) {
       nickname = document.getElementById('player-name')?.value ?? nickname;
-      code = document.getElementById('join-code')?.value ?? code;
     }
     // Ignore clock and aggregate answer-count changes: neither changes this view, and
     // keeping its DOM intact lets a revealed character finish its short reaction.
@@ -559,7 +562,7 @@
       root.querySelectorAll('[data-animal]').forEach(tile => { tile.disabled = !canClaimAnimal(Number(tile.dataset.animal)); });
       const status = document.getElementById('animal-status'); if (status) status.textContent = animalClaim ? a('checking') : animalRemaining() === 0 ? a('assigning') : '';
       const deadlineKey = `${state.gameId}:${state.self.animalChoiceEndsAt}`;
-      if (animalRemaining() === 0 && !polling && animalDeadlinePolled !== deadlineKey) { animalDeadlinePolled = deadlineKey; poll(); }
+      if (!choiceUntilStart() && animalRemaining() === 0 && !polling && animalDeadlinePolled !== deadlineKey) { animalDeadlinePolled = deadlineKey; poll(); }
     }
     const seconds = document.getElementById('seconds'); if (seconds) seconds.textContent = remaining();
     const timer = document.getElementById('timer'); if (timer) timer.className = `timer ${remaining() <= 5 ? 'urgent' : ''}`;
