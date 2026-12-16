@@ -656,9 +656,21 @@
   function phoneNumbersHTML(settings) {
     const list=Array.isArray(settings.phoneNumbers)&&settings.phoneNumbers.length?settings.phoneNumbers:settings.phoneNumber?[{country:'',number:settings.phoneNumber}]:[];
     if(list.length<2)return list.length?isolate(list[0].number,'ltr'):'';
-    const names={IL:'Israel',US:'USA'};
-    return list.map(n=>`<span class="phone-line-row"><small class="phone-country">${n.country?h(names[n.country]||n.country):''}</small> ${isolate(n.number,'ltr')}</span>`).join('');
+    return list.map(n=>`<span class="phone-line-row"><small class="phone-country">${phoneFlag(n.country)}${n.country?h(countryName(n.country)):''}</small> ${isolate(n.number,'ltr')}</span>`).join('');
   }
+  // Country label next to each dial-in number. Israel, the US and the UK have set names; any other country
+  // the server lists gets its name from the browser, so a new number needs only the server setting.
+  function countryName(code) {
+    const names={IL:'Israel',US:'USA',GB:'UK'};
+    if (names[code]) return t(names[code]);
+    try { return new Intl.DisplayNames([locale],{type:'region'}).of(code) || code; } catch { return code; }
+  }
+  const FLAGS={
+    IL:'<svg viewBox="0 0 220 160"><rect width="220" height="160" fill="#fff"/><path d="M0 15h220v25H0zM0 120h220v25H0z" fill="#0038b8"/><path d="M110 50l26 45H84zM110 110L84 65h52z" fill="none" stroke="#0038b8" stroke-width="5.5"/></svg>',
+    US:`<svg viewBox="0 0 190 100"><rect width="190" height="100" fill="#fff"/><path d="${Array.from({length:7},(_,i)=>`M0 ${i*200/13}h190v${100/13}H0z`).join('')}" fill="#b22234"/><rect width="76" height="${700/13}" fill="#3c3b6e"/><g fill="#fff">${Array.from({length:20},(_,i)=>`<circle cx="${8+(i%5)*15}" cy="${7+Math.floor(i/5)*13}" r="2.6"/>`).join('')}</g></svg>`,
+    GB:'<svg viewBox="0 0 60 30"><clipPath id="kp-gb-t"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath><rect width="60" height="30" fill="#012169"/><path d="M0 0l60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30M60 0L0 30" clip-path="url(#kp-gb-t)" stroke="#c8102e" stroke-width="4"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg>'
+  };
+  const phoneFlag = code => FLAGS[code] ? `<span class="phone-flag" aria-hidden="true">${FLAGS[code]}</span>` : '';
   function boardJoinFooter() { const settings=state.settings;return `<footer class="board-join${phoneJoinVisible()?'':' web-only'}">${shareJoinHTML(true)}<div class="board-phone-join"><div class="board-join-main"><div class="board-phone-icon">${icon('phone')}</div><div><span class="eyebrow">${h('JOIN BY PHONE')}</span><div class="board-number">${settings.phoneNumber ? phoneNumbersHTML(settings) : h('Setup needed')}</div></div></div><p>${settings.joinCode ? h('Enter {code}# to join.',{code:settings.joinCode})+' ' : ''}${h(settings.phoneNumber ? 'Stay on the line between questions. Answer with the 1, 2, 3, 4 keys on your phone.' : 'Your host can connect a phone number in Setup. Demo players can join from the host keypad.')}</p></div></footer>`; }
 
   function renderBoard() {

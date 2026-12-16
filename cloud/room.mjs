@@ -7,7 +7,9 @@ import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
-const FILLER_NUMBERS = Object.freeze([{ country: 'IL', number: '+972 3-000-0000' }, { country: 'US', number: '+1 800-000-0000' }]);
+const FILLER = Object.freeze({ IL: '+972 3-000-0000', US: '+1 800-000-0000', GB: '+44 20 0000 0000' });
+// One filler per real number's country (in the same order), so the screens look the same before and after go-live.
+const fillerNumbers = list => list.map(n => ({ country: n.country, number: FILLER[n.country] ?? '+000 000 0000' }));
 // A call still open this long is charged and stops counting (a lost hang-up).
 const MAX_CALL_MS = 4 * 3600 * 1000;
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
@@ -51,7 +53,7 @@ export class GameRoom extends DurableObject {
     this.phoneNumber = this.phoneNumbers[0]?.number ?? '';
     // Pages show filler numbers until real ones are bought; set PHONE_DISPLAY=live
     // to show the real list. Call routing always uses the real numbers.
-    this.shownNumbers = env.PHONE_DISPLAY === 'live' ? this.phoneNumbers : this.phoneNumbers.length ? FILLER_NUMBERS : [];
+    this.shownNumbers = env.PHONE_DISPLAY === 'live' ? this.phoneNumbers : fillerNumbers(this.phoneNumbers);
     // One shared number for every game: the phone line (cloud/phone.mjs) answers,
     // asks for the game code and hands the call over here. No per-game routing.
     this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, phoneNumbers: this.phoneNumbers, timeoutMs: 10000 });
