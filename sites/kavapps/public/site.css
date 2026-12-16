@@ -53,11 +53,12 @@ h2{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;margin-bottom:14px}
 .app:hover::before{opacity:1}
 .icon{width:68px;height:68px;border-radius:18px;display:grid;place-items:center;margin-bottom:20px;animation:bob 5s ease-in-out infinite}
 .app:nth-child(2) .icon{animation-delay:-2.5s}
-.app:nth-child(3) .icon{animation-delay:-1.2s}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 .icon.pop{background:linear-gradient(135deg,#ffb347,#ff6b8b)}
 .icon.pop img{width:54px;height:54px;object-fit:contain}
 .icon.call{background:linear-gradient(135deg,#2fd3c6,#6d5dfc)}
+#associated{padding-top:0}
+#associated .apps{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .icon.daf{background:linear-gradient(135deg,#1f4e8c,#e8c77a)}
 .app h3{font-size:24px;margin-bottom:4px}
 .tag{color:var(--muted);font-size:14px;margin-bottom:14px}
