@@ -4,7 +4,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
-import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv } from './finance.mjs';
+import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
+import { feedMonth, feedSubmission, hubFeed, cleanFeedback } from './hubfeed.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 
@@ -76,6 +77,10 @@ export class Hub extends DurableObject {
     for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS phone_usage (month TEXT PRIMARY KEY, seconds INTEGER NOT NULL)`);
+    // The dashboard hub: which payment provider took an order, games played each month, and notes users send.
+    try { this.sql.exec(`ALTER TABLE orders ADD COLUMN provider TEXT`); } catch { /* already there */ }
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS activity (month TEXT NOT NULL, slug TEXT NOT NULL, lobbies INTEGER NOT NULL, PRIMARY KEY (month, slug))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
     this.attempts = new Map();
   }
   finance() { return cleanFinance(this.ctx.storage.kv.get('finance') ?? DEFAULT_FINANCE); }
@@ -254,6 +259,8 @@ export class Hub extends DurableObject {
     do { code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (this.ctx.storage.kv.get(`code:${code}`));
     this.ctx.storage.kv.put(`code:${code}`, { slug, at: Date.now() });
     game.code = code;
+    // One more game played this month, for the dashboard hub.
+    this.sql.exec(`INSERT INTO activity (month, slug, lobbies) VALUES (?, ?, 1) ON CONFLICT (month, slug) DO UPDATE SET lobbies = lobbies + 1`, monthOf(Date.now()), slug);
     if (game.owner === 'guest') game.guestUntil = Date.now() + GUEST_HOURS * 3600000;
     this.saveGames(games);
     const e = this.entitlementOf(game);
@@ -437,6 +444,30 @@ export class Hub extends DurableObject {
     this.sql.exec(`UPDATE orders SET status = 'refunded', refunded = ?, refunded_at = ? WHERE id = ?`, value, Date.now(), id);
     return this.order(id);
   }
+  // ----- the dashboard hub (cloud/hubfeed.mjs, HUB.md) -----
+  hubFeed(count = 24) {
+    const s = this.finance(), months = lastMonths(Math.min(Math.max(Math.trunc(count) || 24, 1), 60));
+    const rows = months.map(month => {
+      const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
+      const orders = this.paidOrders(month).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
+      const activity = [...this.sql.exec(`SELECT COUNT(*) AS games, COALESCE(SUM(lobbies), 0) AS lobbies FROM activity WHERE month = ?`, month)][0] ?? {};
+      const signups = [...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0;
+      return feedMonth(this.report(month), { orders, activity, signups });
+    }).filter((r, i, all) => r.gross || r.sessions || r.signups || all.slice(0, i).some(x => x.gross || x.sessions || x.signups));
+    const since = Date.UTC(new Date().getUTCFullYear() - 1, 0, 1);
+    const pending = [...this.sql.exec(`SELECT id, slug, author, data, created_at FROM submissions WHERE status = 'pending' AND created_at >= ? ORDER BY created_at DESC LIMIT 200`, since)];
+    const notes = [...this.sql.exec(`SELECT id, kind, text, name, created_at FROM feedback WHERE created_at >= ? ORDER BY created_at DESC LIMIT 300`, since)].map(r => ({ ...r, source: 'feedback' }));
+    const submissions = [...notes, ...pending].map(feedSubmission).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return hubFeed({ months: rows, submissions });
+  }
+  addFeedback(input, ip) {
+    requireThat(this.limit(`feedback:${ip}`, 10, 3600000), 'Too many messages from here in one hour. Please try again later.', 429);
+    const f = cleanFeedback(input);
+    requireThat(f.text.length >= 3, 'Write a few words first.');
+    const id = crypto.randomUUID();
+    this.sql.exec(`INSERT INTO feedback (id, kind, text, name, created_at) VALUES (?, ?, ?, ?, ?)`, id, f.kind, f.text, f.name, Date.now());
+    return { id };
+  }
   listOrders() { return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id ORDER BY o.created_at DESC LIMIT 300`)]; }
 
   async deleteGame(slug) {
@@ -596,7 +627,11 @@ export class Hub extends DurableObject {
       if ((m = /^\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { order: this.refund(m[1], (await request.json()).amount) }); }
       if (path === '/orders' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { orders: this.listOrders() }); }
       if ((m = /^\/orders\/([a-f0-9-]{36})$/.exec(path)) && method === 'GET') { const o = this.order(m[1]); requireThat(o, 'Order not found.', 404); return json(200, { order: o }); }
-      if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, m[1]); return json(200, { ok: true }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId, provider } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, provider = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, /^[a-z0-9_-]{1,32}$/.test(provider ?? '') ? provider : 'paypal', m[1]); return json(200, { ok: true }); }
+      // Internal only: the Worker answers /api/hub/v1 with this after checking the hub token.
+      if (path === '/hub-feed' && method === 'GET') return json(200, this.hubFeed(Number(url.searchParams.get('months') || 24)));
+      // Internal only: the Worker passes the sender's address for the hourly limit.
+      if (path === '/feedback' && method === 'POST') { const { input, ip } = await request.json(); return json(201, this.addFeedback(input, ip)); }
       if ((m = /^\/orders\/([a-f0-9-]{36})\/paid$/.exec(path)) && method === 'POST') return json(200, await this.markPaid(m[1], await request.json()));
       if (path === '/games' && method === 'GET') {
         // gav asked (8 Dec 2026) to remove the 5 sample questions from the Rosenthal game: done once.

@@ -1,7 +1,7 @@
 'use strict';
 // Sign in, make an account, or use the site password.
 (() => {
-  const { esc, bi, api, top } = window.Site;
+  const { esc, bi, pair, api, top } = window.Site;
   const page = document.getElementById('page');
   const params = new URLSearchParams(location.search);
   const next = params.get('next');
@@ -14,12 +14,12 @@
       : `${mode === 'signup' ? `<label for="nm">${bi('שם', 'Name')}</label><input id="nm" autocomplete="name" maxlength="60">` : ''}
          <label for="em">${bi('אימייל', 'Email')}</label><input id="em" type="email" dir="ltr" autocomplete="email" required autofocus>
          <label for="pw">${bi('סיסמה', 'Password')}</label><input id="pw" type="password" dir="ltr" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" minlength="${mode === 'signup' ? 6 : 1}" required>
-         ${mode === 'signup' ? `<p class="hint">${bi('לפחות 6 תווים', 'At least 6 characters')}</p>${window.Site.agree('בפתיחת חשבון אתם מסכימים', 'By creating an account you agree to the')}` : ''}`;
-    const label = { signin: ['כניסה', 'Sign in'], signup: ['פתיחת חשבון', 'Create account'], site: ['כניסה', 'Sign in'] }[mode];
+         ${mode === 'signup' ? `<p class="hint">${bi('לפחות 6 תווים', 'At least 6 characters')}</p>${window.Site.agree('signup')}` : ''}`;
+    const label = { signin: ['כניסה', 'Sign in'], signup: ['פתיחת חשבון', 'Create an account'], site: ['כניסה', 'Sign in'] }[mode];
     page.innerHTML = `${top()}<main><h1>${bi('כניסה', 'Sign in')}</h1>
       <div class="tabs seg">${tab('signin', 'יש לי חשבון', 'I have an account')}${tab('signup', 'חשבון חדש', 'New account')}${tab('site', 'סיסמת האתר', 'Site password')}</div>
       <form class="card" id="f">${fields}<div id="m"></div>
-      <div class="actions" style="margin-top:8px"><button class="btn" type="submit"><span lang="he">${label[0]}</span><span class="en" lang="en">${label[1]}</span></button></div></form>
+      <div class="actions" style="margin-top:8px"><button class="btn" type="submit">${pair(...label)}</button></div></form>
       <p class="hint">${bi('שכחתם סיסמה? מנהל האתר יכול לקבוע לכם סיסמה חדשה.', 'Forgot your password? The site admin can set a new one for you.')}</p></main>`;
   }
   render();
