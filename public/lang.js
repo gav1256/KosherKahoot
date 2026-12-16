@@ -48,7 +48,7 @@ window.KPLang = (() => {
     'ללא הגבלה': 'אן א שיעור', 'חינם': 'אומזיסט', 'מנוי': 'אבאנעמענט', 'כרטיס משחק': 'שפיל־בילעט',
     'משחק אורח: נמחק אחרי יום בלי שימוש. שמרו את השאלות כקובץ zip במסך המנחה.': 'גאסט־שפיל: ווערט אויסגעמעקט נאך א טאג אן באנוץ. היט אפ די פראגעס אלס zip אויפן פירער־סקרין.',
     'מסך המנחה': 'פירער־סקרין', 'לוח למקרן': 'טאוול פארן פראיעקטאר', 'קישור לשחקנים': 'לינק פאר שפילער', 'שליחת שאלות': 'שיקט פראגעס', 'שאלות שנשלחו': 'געשיקטע פראגעס',
-    'דמויות': 'פיגורן', 'מחיקת המשחק': 'מעקט אויס די שפיל', 'משחק חדש': 'נייע שפיל', 'שם בעברית': 'נאמען אויף העברעיש', 'שם באנגלית': 'נאמען אויף ענגליש', 'יצירה': 'שאפט',
+    'דמויות': 'פיגורן', 'מחיקת המשחק': 'מעקט אויס די שפיל', 'משחק חדש': 'נייע שפיל', 'שם המשחק (בכל שפה)': 'נאמען פון דער שפיל (אין יעדער שפראך)', 'יצירה': 'שאפט',
     'כדי לשמור משחקים, פתחו חשבון.': 'כדי אפצוהיטן שפילן, עפנט א חשבון.', 'חשבון חינם': 'אומזיסטער חשבון', 'הצטרפות למנוי': 'ווערט אן אבאנענט', 'עדיין אין משחקים': 'נאך קיין שפילן',
     'למחוק את המשחק וכל השאלות שלו?': 'אויסמעקן די שפיל מיט אלע אירע פראגעס?',
     // prices
@@ -89,7 +89,7 @@ window.KPLang = (() => {
     'Unlimited': 'Illimité', 'Free': 'Gratuit', 'Member': 'Abonné', 'Game pass': 'Pass de partie',
     'Guest game: deleted after a day unused. Save the questions as a zip on the host screen.': 'Partie invité : supprimée après un jour sans utilisation. Enregistrez les questions en zip sur l’écran de l’animateur.',
     'Host screen': 'Écran de l’animateur', 'Projector board': 'Tableau pour projecteur', 'Players link': 'Lien des joueurs', 'Send questions': 'Envoyer des questions', 'Sent questions': 'Questions envoyées',
-    'Characters': 'Personnages', 'Delete game': 'Supprimer la partie', 'New game': 'Nouvelle partie', 'Name in Hebrew': 'Nom en hébreu', 'Name in English': 'Nom en anglais', 'Create': 'Créer',
+    'Characters': 'Personnages', 'Delete game': 'Supprimer la partie', 'New game': 'Nouvelle partie', 'Game name (any language)': 'Nom de la partie (dans n’importe quelle langue)', 'Create': 'Créer',
     'Make an account to keep your games.': 'Créez un compte pour garder vos parties.', 'Free account': 'Compte gratuit', 'Become a member': 'S’abonner', 'No games yet': 'Pas encore de parties',
     'Delete this game and all its questions?': 'Supprimer cette partie et toutes ses questions ?',
     'The payment was not finished. You were not charged.': 'Le paiement n’a pas abouti. Vous n’avez pas été débité.', 'Your payment was received but is not on yet. Please contact the site admin.': 'Votre paiement a été reçu mais n’est pas encore actif. Contactez l’administrateur du site.',
