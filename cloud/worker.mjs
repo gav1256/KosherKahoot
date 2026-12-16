@@ -98,6 +98,8 @@ async function handle(request, env) {
 
   // ----- pages -----
   if (path === '/' || path === '/home') return asset(request, env, 'home.html');
+  // The home page in English, Yiddish and French (one address each, for search engines).
+  if ((match = path.match(/^\/(en|yi|fr)(\/?)$/))) return match[2] ? new Response(null, { status: 301, headers: { Location: `/${match[1]}${url.search}` } }) : asset(request, env, `home-${match[1]}.html`);
   if (path === '/games' || path === '/games/') return asset(request, env, 'games.html');
   if (path === '/plans' || path === '/plans/') return asset(request, env, 'plans.html');
   if (path === '/login') return asset(request, env, 'login.html');
