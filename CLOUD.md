@@ -60,6 +60,15 @@ npx wrangler@4 deploy
 
 The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
 
+## Business dashboard hub feed
+
+`GET /api/hub/v1` gives the owner's business dashboard KavPop!'s monthly figures and the notes users sent from
+`/suggest` (format: [HUB.md](HUB.md)). It is off until a long random token is set:
+
+```sh
+npx wrangler@4 secret put HUB_TOKEN
+```
+
 ## Phone line (Telnyx)
 
 Set the same values as the Windows `.env` as Worker secrets:
