@@ -126,7 +126,7 @@ ${cta(p.lang)}
   </article>
 ${more.length ? `  <nav class="card blog-more"><h2>${UI[p.lang].more}</h2><ul>${more.map(o => `<li><a href="/blog/${o.slug}">${esc(o.title)}</a></li>`).join('')}</ul></nav>` : ''}
 </main>
-<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span></footer>
+<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span><a href="https://callkav.com"><span lang="he">גם שלנו</span> · <bdi dir="ltr" lang="en">Also by us: CallKav</bdi></a></footer>
 </body>
 </html>
 `);
@@ -141,7 +141,7 @@ ${header('he')}
   ${group('he', 'עברית')}${group('yi', 'יידיש')}${group('en', 'English')}${group('fr', 'Français')}
   ${posts.length ? '' : '<p class="card">בקרוב · Coming soon</p>'}
 </main>
-<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span></footer>
+<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span><a href="https://callkav.com"><span lang="he">גם שלנו</span> · <bdi dir="ltr" lang="en">Also by us: CallKav</bdi></a></footer>
 </body>
 </html>
 `);

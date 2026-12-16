@@ -11,14 +11,14 @@ window.Site = (() => {
   const YI = {
     'הצטרפות למשחק': 'אריינגיין אין א שפיל', 'הקוד שעל המסך': 'דער קאד אויפן סקרין', 'לא מצאנו משחק עם הקוד הזה': 'מיר האבן נישט געפונען קיין שפיל מיט דעם קאד',
     'כניסה למשחק': 'גייט אריין', 'להנחות משחק': 'פירן א שפיל', 'המשחקים שלי': 'מיינע שפילן', 'פתיחת חשבון': 'עפנט א חשבון',
-    'משחק כאורח, בלי הרשמה': 'שפילט אלס גאסט, אן רעגיסטרירן', 'המשחק שלי כאורח': 'מיין גאסט־שפיל', 'מחירים': 'פרייזן', 'יציאה': 'ארויסגיין', 'כניסה': 'אריינגיין',
+    'משחק כאורח, בלי הרשמה': 'שפילט אלס גאסט, אן רעגיסטרירן', 'המשחק שלי כאורח': 'מיין גאסט־שפיל', 'מחירים': 'פרייזן', 'יציאה': 'ארויסגיין', 'גם שלנו': 'אויך פון אונז', 'כניסה': 'אריינגיין',
     'משחק אורח נמחק אחרי יום. שמרו את השאלות כקובץ zip ופתחו אותו בפעם הבאה.': 'א גאסט־שפיל ווערט אויסגעמעקט נאך א טאג. היט אפ די פראגעס אלס zip און עפנט עס די קומענדיגע מאל.',
   };
   // French, keyed by the English text. Please have a native speaker review.
   const FR = {
     'Join a game': 'Rejoindre une partie', 'The code on the screen': 'Le code à l’écran', 'No game has this code': 'Aucune partie avec ce code',
     'Join': 'Entrer', 'Host a game': 'Animer une partie', 'My games': 'Mes parties', 'Create an account': 'Créer un compte',
-    'Play as a guest, no sign-up': 'Jouer en invité, sans inscription', 'My guest game': 'Ma partie invité', 'Prices': 'Tarifs', 'Sign out': 'Déconnexion', 'Sign in': 'Connexion', 'My game': 'Ma partie',
+    'Play as a guest, no sign-up': 'Jouer en invité, sans inscription', 'My guest game': 'Ma partie invité', 'Prices': 'Tarifs', 'Sign out': 'Déconnexion', 'Also by us': 'Aussi chez nous', 'Sign in': 'Connexion', 'My game': 'Ma partie',
     'A guest game is deleted after a day. Save your questions as a zip file and open it next time.': 'Une partie invité est supprimée après un jour. Enregistrez vos questions en fichier zip et rouvrez-le la prochaine fois.',
   };
   const heOrYi = he => (yiddish && YI[he]) || he;
@@ -63,7 +63,7 @@ window.Site = (() => {
   new MutationObserver(() => { const box = document.getElementById('acct'); if (box && !box.dataset.done) { box.dataset.done = '1'; account(); } }).observe(document.documentElement, { childList: true, subtree: true });
   // Footer with the terms, privacy and support links on the public pages (not on game screens).
   function footer() {
-    return `<footer class="site-foot"><a href="/terms"><span lang="he">${esc(heOrYi('תנאי שימוש'))}</span> · <span lang="en">Terms</span></a><a href="/privacy"><span lang="he">${esc(heOrYi('פרטיות'))}</span> · <span lang="en">Privacy</span></a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span></footer>`;
+    return `<footer class="site-foot"><a href="/terms"><span lang="he">${esc(heOrYi('תנאי שימוש'))}</span> · <span lang="en">Terms</span></a><a href="/privacy"><span lang="he">${esc(heOrYi('פרטיות'))}</span> · <span lang="en">Privacy</span></a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span><a href="https://callkav.com"><span lang="${yiddish ? 'yi' : 'he'}">${esc(heOrYi('גם שלנו'))}</span> · <bdi dir="ltr" lang="${enLang('Also by us')}">${esc(enOrFr('Also by us'))}: CallKav</bdi></a></footer>`;
   }
   // Short "you agree" line for sign-up and checkout.
   const agree = (he, en) => `<p class="hint agree"><span lang="he">${esc(he)} <a href="/terms">לתנאי השימוש</a> ו<a href="/privacy">למדיניות הפרטיות</a>.</span> <span class="en" lang="en" dir="ltr">${esc(en)} <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.</span></p>`;
