@@ -7,7 +7,7 @@ import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
-const FILLER = Object.freeze({ IL: '+972 3-000-0000', US: '+1 800-000-0000', GB: '+44 20 0000 0000' });
+const FILLER = Object.freeze({ IL: '+972 3-000-0000', US: '+1 800-000-0000', GB: '+44 20 0000 0000', CA: '+1 416-000-0000' });
 // One filler per real number's country (in the same order), so the screens look the same before and after go-live.
 const fillerNumbers = list => list.map(n => ({ country: n.country, number: FILLER[n.country] ?? '+000 000 0000' }));
 // A call still open this long is charged and stops counting (a lost hang-up).

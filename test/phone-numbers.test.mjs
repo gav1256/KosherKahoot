@@ -49,3 +49,14 @@ test('French is an optional quiz language', () => {
   assert.equal('textFr' in quiz.questions[1], false);
   assert.throws(() => validateQuiz({ title: 'T', questions: [{ text: 'Q', answers: ['A', 'B'], answersFr: ['a'], correctIndex: 0 }] }), /French answers must match/);
 });
+
+test('Canada: told apart from the US by area code, or by CA:', () => {
+  const list = phoneNumbersFrom({ TELNYX_PHONE_NUMBERS: 'US:+18455528767, +14165550123, CA:+18885550100, +16045550199' });
+  assert.deepEqual(list, [
+    { country: 'US', number: '+1 845-552-8767' },
+    { country: 'CA', number: '+1 416-555-0123' },
+    { country: 'CA', number: '+1 888-555-0100' },
+    { country: 'CA', number: '+1 604-555-0199' }
+  ]);
+  assert.equal(isOurNumber(list, '+14165550123'), true);
+});

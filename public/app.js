@@ -661,13 +661,14 @@
   // Country label next to each dial-in number. Israel, the US and the UK have set names; any other country
   // the server lists gets its name from the browser, so a new number needs only the server setting.
   function countryName(code) {
-    const names={IL:'Israel',US:'USA',GB:'UK'};
+    const names={IL:'Israel',US:'USA',GB:'UK',CA:'Canada'};
     if (names[code]) return t(names[code]);
     try { return new Intl.DisplayNames([locale],{type:'region'}).of(code) || code; } catch { return code; }
   }
   const FLAGS={
     IL:'<svg viewBox="0 0 220 160"><rect width="220" height="160" fill="#fff"/><path d="M0 15h220v25H0zM0 120h220v25H0z" fill="#0038b8"/><path d="M110 50l26 45H84zM110 110L84 65h52z" fill="none" stroke="#0038b8" stroke-width="5.5"/></svg>',
     US:`<svg viewBox="0 0 190 100"><rect width="190" height="100" fill="#fff"/><path d="${Array.from({length:7},(_,i)=>`M0 ${i*200/13}h190v${100/13}H0z`).join('')}" fill="#b22234"/><rect width="76" height="${700/13}" fill="#3c3b6e"/><g fill="#fff">${Array.from({length:20},(_,i)=>`<circle cx="${8+(i%5)*15}" cy="${7+Math.floor(i/5)*13}" r="2.6"/>`).join('')}</g></svg>`,
+    CA:'<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#fff"/><path d="M0 0h30v60H0zM90 0h30v60H90z" fill="#d52b1e"/><polygon points="58.3,52.1 61.7,52.1 61.7,40.2 73.6,42.75 71.9,37.65 81.25,30 77.85,28.3 79.55,21.5 72.75,23.2 71.05,19.8 65.1,25.75 67.65,13 63.4,15.55 60,7.9 56.6,15.55 52.35,13 54.9,25.75 48.95,19.8 47.25,23.2 40.45,21.5 42.15,28.3 38.75,30 48.1,37.65 46.4,42.75 58.3,40.2" fill="#d52b1e"/></svg>',
     GB:'<svg viewBox="0 0 60 30"><clipPath id="kp-gb-t"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath><rect width="60" height="30" fill="#012169"/><path d="M0 0l60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30M60 0L0 30" clip-path="url(#kp-gb-t)" stroke="#c8102e" stroke-width="4"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg>'
   };
   const phoneFlag = code => FLAGS[code] ? `<span class="phone-flag" aria-hidden="true">${FLAGS[code]}</span>` : '';
