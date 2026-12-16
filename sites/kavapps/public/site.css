@@ -57,6 +57,11 @@ h2{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;margin-bottom:14px}
 .icon.pop{background:linear-gradient(135deg,#ffb347,#ff6b8b)}
 .icon.pop img{width:54px;height:54px;object-fit:contain}
 .icon.call{background:linear-gradient(135deg,#2fd3c6,#6d5dfc)}
+#associated{padding-top:0}
+#associated .apps{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.mission{margin:0 0 22px;padding:18px 22px;border-left:3px solid var(--b);border-radius:0 14px 14px 0;background:var(--card);font-size:clamp(17px,2vw,19px);line-height:1.5}
+.mission span{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:11px;font-weight:700;color:var(--b);margin-bottom:6px}
+.icon.daf{background:linear-gradient(135deg,#1f4e8c,#e8c77a)}
 .app h3{font-size:24px;margin-bottom:4px}
 .tag{color:var(--muted);font-size:14px;margin-bottom:14px}
 .app p{color:#c9c9df;margin-bottom:18px}
