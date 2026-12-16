@@ -299,10 +299,15 @@
     'Cancel':'ביטול',
     'The public join address is set by the host configuration.':'כתובת ההצטרפות הציבורית נקבעת בהגדרות המנחה.',
   };
+  // Yiddish and French (public/i18n-more.js, loaded before this file when present):
+  // a missing Yiddish line falls back to Hebrew, a missing French line to English.
+  const more = globalThis.PartyLineI18nMore || {};
+  const yi = more.yi || {}, fr = more.fr || {};
+  const pick = (locale, key) => locale === 'he' ? he[key] : locale === 'yi' ? yi[key] ?? he[key] : locale === 'fr' ? fr[key] : key;
   globalThis.PartyLineI18n = Object.freeze({
-    has:key => Object.hasOwn(he,key),
+    has:(key, locale = 'he') => locale === 'en' || pick(locale, key) !== undefined,
     translate(locale,key,values={}) {
-      const message = locale === 'he' ? he[key] ?? key : key;
+      const message = pick(locale, key) ?? key;
       return String(message).replace(/\{(\w+)\}/g,(_,name) => `\u2068${values[name] ?? ''}\u2069`);
     },
   });

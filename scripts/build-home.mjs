@@ -75,7 +75,8 @@ export function homePage(lang) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1b0e4d">
   <meta name="referrer" content="no-referrer">
-${lang === 'he' ? '  <script src="/home-lang.js"></script>\n' : ''}  <title>${esc(title)}</title>
+  <script src="/lang.js"></script>
+  <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <link rel="canonical" href="${url}">
 ${homeAlternates().map(a => `  <link rel="alternate" hreflang="${a.lang}" href="${a.url}">`).join('\n')}

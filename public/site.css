@@ -281,3 +281,9 @@ details.mv-card summary{cursor:pointer}
 .kp-langs a{color:var(--k-on-page);opacity:.85}.kp-langs b{color:var(--k-on-page)}
 .bi .he[dir=ltr]{direction:ltr}
 html[dir=ltr] .kp-about,html[dir=ltr] .bi{text-align:left}
+/* Main + second language lines (lang.js): each line keeps its own direction. */
+.bi [dir=ltr],.btn [dir=ltr]{direction:ltr}.bi [dir=rtl],.btn [dir=rtl]{direction:rtl}
+html[dir=ltr] .bi>*{text-align:left}html[dir=rtl] .bi>*{text-align:right}
+html:not([data-lang2=en]) .kp-about .en{display:none}
+.top nav .lang-switch{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px}
+.top nav .lang-label{font-size:11px;font-weight:600;opacity:.8;line-height:1}

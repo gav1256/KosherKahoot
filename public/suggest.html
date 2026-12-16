@@ -8,6 +8,7 @@
   <title>הצעות ומשוב · Suggestions – קו פופ! KavPop!</title>
   <meta name="description" content="שלחו הצעה, דיווח על תקלה או שאלה לקו פופ!. Send KavPop! a suggestion, a bug report or a question.">
   <link rel="canonical" href="https://kavpop.com/suggest">
+  <script src="/lang.js"></script>
   <script src="/theme.js"></script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
@@ -19,27 +20,6 @@
 </head>
 <body>
   <div id="page"></div>
-  <main class="legal">
-    <section class="card">
-      <h1><span lang="he">הצעות ומשוב</span> · <span lang="en">Suggestions</span></h1>
-      <p><span lang="he">רעיון לשיפור, תקלה שמצאתם או שאלה? כתבו לנו כאן.</span><br><span lang="en" dir="ltr">An idea, a bug you found or a question? Write to us here.</span></p>
-      <form id="suggest-form">
-        <p><label><span lang="he">סוג</span> · <span lang="en">Kind</span><br>
-          <select name="kind">
-            <option value="suggestion">הצעה · Suggestion</option>
-            <option value="bug">תקלה · Bug</option>
-            <option value="question">שאלה · Question</option>
-            <option value="feedback">משוב · Feedback</option>
-          </select></label></p>
-        <p><label><span lang="he">ההודעה</span> · <span lang="en">Message</span><br>
-          <textarea name="text" rows="5" maxlength="1000" required style="width:100%"></textarea></label></p>
-        <p><label><span lang="he">שם (לא חובה)</span> · <span lang="en">Name (optional)</span><br>
-          <input name="name" maxlength="60" autocomplete="given-name"></label></p>
-        <p class="hint"><span lang="he">אל תכתבו כאן פרטים אישיים כמו טלפון או אימייל.</span> <span lang="en" dir="ltr">Please don't include a phone number or email.</span></p>
-        <p><button type="submit"><span lang="he">שליחה</span> · <span lang="en">Send</span></button></p>
-        <p id="suggest-result" role="status"></p>
-      </form>
-    </section>
-  </main>
+  <main class="legal" id="suggest"></main>
 </body>
 </html>
