@@ -16,6 +16,7 @@ const entry = (category, amount, currency, day, extra = {}) => ({ id: `e-${categ
 test('business details are cleaned; SSN-like or bad values are dropped', () => {
   assert.equal(biz.legalName, 'Kav LLC');
   assert.equal(biz.ein, '12-3456789');
+  assert.equal(cleanBusiness({ filingId: ' 2026-002160984 ' }).filingId, '2026-002160984');
   assert.equal(cleanBusiness({ ein: '123-45-6789' }).ein, '');
   assert.equal(cleanBusiness({ formed: '2026-13-40' }).formed, '');
   assert.equal(cleanBusiness({ legalName: '' }).legalName, '');

@@ -84,6 +84,7 @@ window.AdminTax = (() => {
         <label>Legal name <input id="tb-legalName" value="${v('legalName')}" maxlength="80"></label>
         <label>State <input id="tb-state" value="${v('state')}" maxlength="40"></label>
         <label>EIN <input id="tb-ein" value="${v('ein')}" placeholder="12-3456789" maxlength="10" dir="ltr"></label>
+        <label>State filing ID <input id="tb-filingId" value="${v('filingId')}" maxlength="40" dir="ltr"></label>
         <label>Owner (as on the tax return) <input id="tb-owner" value="${v('owner')}" maxlength="80"></label>
         <label>Date formed <input id="tb-formed" type="date" value="${v('formed')}"></label>
         <label>Business started <input id="tb-started" type="date" value="${v('started')}"></label>
@@ -125,7 +126,7 @@ window.AdminTax = (() => {
     const v = x => document.getElementById(x).value;
     try {
       if (id === 'tx-entry') { await api('/api/admin/money/entries', { category: v('te-cat'), day: v('te-day'), amount: v('te-amount'), currency: v('te-cur'), biz: v('te-biz'), note: v('te-note'), taxYear: v('te-ty') }); prefill = null; msg = `<div class="card msg ok">${bi('נוסף', 'Added')}</div>`; }
-      if (id === 'tx-business') { await api('/api/admin/money/business', Object.fromEntries(['legalName', 'state', 'ein', 'owner', 'formed', 'started', 'address', 'entityType', 'description', 'businessCode', 'method', 'accountant', 'notes'].map(k => [k, v(`tb-${k}`)])), 'PUT'); msg = `<div class="card msg ok">${bi('נשמר', 'Saved')}</div>`; }
+      if (id === 'tx-business') { await api('/api/admin/money/business', Object.fromEntries(['legalName', 'state', 'ein', 'filingId', 'owner', 'formed', 'started', 'address', 'entityType', 'description', 'businessCode', 'method', 'accountant', 'notes'].map(k => [k, v(`tb-${k}`)])), 'PUT'); msg = `<div class="card msg ok">${bi('נשמר', 'Saved')}</div>`; }
       if (id === 'tx-rate') { await api('/api/admin/money/year-rate', { year, rate: v('tr-rate') }, 'PUT'); msg = `<div class="card msg ok">${bi('נשמר', 'Saved')}</div>`; }
       await load();
     } catch (error) { msg = `<div class="card msg err">${esc(error.message)}</div>`; }

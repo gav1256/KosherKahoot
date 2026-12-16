@@ -52,7 +52,7 @@ export const IRS_ILS_PER_USD = { 2023: 3.687, 2024: 3.701, 2025: 3.451 };
 export const DEFAULT_BUSINESS = {
   legalName: 'Kav LLC', state: 'Wyoming',
   entityType: "Single-member LLC, disregarded entity: its profit goes on the owner's Form 1040, Schedule C",
-  owner: '', ein: '', address: '', formed: '', started: '',
+  owner: '', ein: '', filingId: '', address: '', formed: '', started: '',
   method: 'Cash', businessCode: '',
   description: 'Online quiz game platform (KavPop!) and AI phone services (CallKav)',
   accountant: '', notes: ''
@@ -66,7 +66,7 @@ export function cleanBusiness(input) {
     legalName: has('legalName') ? text(i.legalName, 80) : d.legalName, state: has('state') ? text(i.state, 40) : d.state,
     entityType: has('entityType') ? text(i.entityType, 160) : d.entityType,
     owner: text(i.owner, 80), ein: /^\d{2}-?\d{7}$/.test(text(i.ein, 10)) ? text(i.ein, 10).replace(/^(\d{2})-?/, '$1-') : '',
-    address: text(i.address, 200), formed: date(i.formed), started: date(i.started),
+    filingId: text(i.filingId, 40), address: text(i.address, 200), formed: date(i.formed), started: date(i.started),
     method: i.method === 'Accrual' ? 'Accrual' : 'Cash', businessCode: /^\d{6}$/.test(text(i.businessCode, 6)) ? text(i.businessCode, 6) : '',
     description: has('description') ? text(i.description, 160) : d.description,
     accountant: text(i.accountant, 120), notes: text(i.notes, 1000)
@@ -271,7 +271,7 @@ export function taxCsv(pack, biz, { orders, entries }, s) {
   const head = [
     [`${biz.legalName || 'Business'} tax pack ${pack.year}`], ['Information for your accountant, not tax advice. Amounts in US dollars.'],
     ['Exchange rate', `${rate} ILS per USD (${pack.rateSource === 'irs' ? 'IRS yearly average' : pack.rateSource === 'yours' ? 'set on the admin page' : 'estimate: update when the IRS publishes this year'})`],
-    ['State', biz.state], ['EIN', biz.ein], ['Owner', biz.owner], ['Accounting method', biz.method], [],
+    ['State', biz.state], ['State filing ID', biz.filingId], ['EIN', biz.ein], ['Owner', biz.owner], ['Accounting method', biz.method], [],
     ['Schedule C line', 'Name', 'Item', 'USD', 'Estimated']
   ];
   const body = [];
@@ -305,7 +305,7 @@ export function taxPdf(pack, biz, { now = Date.now() } = {}) {
   const rateNote = pack.rateSource === 'irs' ? 'IRS yearly average rate' : pack.rateSource === 'yours' ? 'rate set on the admin page' : 'estimate - the IRS publishes this year\'s average in January';
   pdf.table([{ w: 30 }, { w: 70 }], [
     ['Business', `${name} (${biz.state || 'state not set'})`], ['Type', biz.entityType], ['Owner', biz.owner || '(not entered)'],
-    ['EIN', biz.ein || '(not issued yet)'], ['Formed', biz.formed || '(not entered)'], ['Business started', biz.started || biz.formed || '(not entered)'],
+    ['EIN', biz.ein || '(not issued yet)'], ...(biz.filingId ? [['State filing ID', biz.filingId]] : []), ['Formed', biz.formed || '(not entered)'], ['Business started', biz.started || biz.formed || '(not entered)'],
     ['Address', biz.address || '(not entered)'], ['What it does', biz.description], ['Principal business code', biz.businessCode || '(accountant to choose)'],
     ['Accounting method', biz.method], ['Currency', `Sales are in Israeli shekels. Converted at ${pack.rate} ILS per USD (${rateNote}).`],
     ...(pack.months < 12 ? [['Note', `The year is not over: this covers January to month ${pack.months}.`]] : []),
