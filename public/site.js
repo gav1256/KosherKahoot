@@ -63,7 +63,7 @@ window.Site = (() => {
   new MutationObserver(() => { const box = document.getElementById('acct'); if (box && !box.dataset.done) { box.dataset.done = '1'; account(); } }).observe(document.documentElement, { childList: true, subtree: true });
   // Footer with the terms, privacy and support links on the public pages (not on game screens).
   function footer() {
-    return `<footer class="site-foot"><a href="/terms"><span lang="he">${esc(heOrYi('תנאי שימוש'))}</span> · <span lang="en">Terms</span></a><a href="/privacy"><span lang="he">${esc(heOrYi('פרטיות'))}</span> · <span lang="en">Privacy</span></a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} KavPop!</span></footer>`;
+    return `<footer class="site-foot"><a href="/terms"><span lang="he">${esc(heOrYi('תנאי שימוש'))}</span> · <span lang="en">Terms</span></a><a href="/privacy"><span lang="he">${esc(heOrYi('פרטיות'))}</span> · <span lang="en">Privacy</span></a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span></footer>`;
   }
   // Short "you agree" line for sign-up and checkout.
   const agree = (he, en) => `<p class="hint agree"><span lang="he">${esc(he)} <a href="/terms">לתנאי השימוש</a> ו<a href="/privacy">למדיניות הפרטיות</a>.</span> <span class="en" lang="en" dir="ltr">${esc(en)} <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.</span></p>`;
