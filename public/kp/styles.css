@@ -1167,7 +1167,7 @@ body{background:radial-gradient(ellipse at 90% 3%,var(--k-accent) 0,transparent 
 
 /* Hebrew leads: never smaller than English, and English sits a little smaller underneath. */
 .bilingual > .lang-he, .bilingual > [lang="he"] { font-size: 1.15em !important; }
-.bilingual > .lang-en, .bilingual > [lang="en"] { font-size: .85em !important; }
+.bilingual > span + span { font-size: .85em !important; }
 .animal-choice-name[lang="he"] { font-size: 1.2em; }
 .animal-choice-name[lang="en"] { font-size: .9em; }
 
@@ -1207,4 +1207,6 @@ html,body{max-width:100%;overflow-x:hidden}
 .board-next-bottom .board-next{font-size:24px;padding:14px 34px}
 .phone-line-row{display:flex;align-items:baseline;gap:10px;line-height:1.15}
 .phone-line-row+.phone-line-row{margin-top:4px}
-.phone-country{font-size:.45em;font-weight:800;opacity:.75;min-width:3.2em}
+.phone-country{font-size:.45em;font-weight:800;opacity:.75;min-width:6.4em;display:inline-flex;align-items:center;gap:.45em;white-space:nowrap}
+.phone-flag{display:inline-flex;flex:none}
+.phone-flag svg{display:block;width:1.9em;height:1.25em;border-radius:3px;box-shadow:0 0 0 1px color-mix(in srgb,var(--k-strong) 18%,transparent)}

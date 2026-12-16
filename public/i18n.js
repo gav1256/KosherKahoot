@@ -88,7 +88,7 @@
     'Call':'חייגו', 'Open the lobby':'פתיחת חדר ההמתנה', 'Let us play':'מתחילים לשחק',
     'French':'צרפתית', 'Quiz title - French (optional)':'שם החידון - צרפתית (לא חובה)', 'Question - French (optional)':'השאלה - צרפתית (לא חובה)', 'Answer {number} - French (optional)':'תשובה {number} - צרפתית (לא חובה)',
     'Yiddish':'יידיש', 'Quiz title - Yiddish (optional)':'שם החידון - יידיש (לא חובה)', 'Question - Yiddish (optional)':'השאלה - יידיש (לא חובה)', 'Answer {number} - Yiddish (optional)':'תשובה {number} - יידיש (לא חובה)',
-    'Israel':'ישראל', 'USA':'ארה״ב',
+    'Israel':'ישראל', 'USA':'ארה״ב', 'UK':'בריטניה', 'Canada':'קנדה',
     'Show results':'הצגת התוצאות', 'Automatic mode':'מצב אוטומטי', 'Run automatically':'מעבר אוטומטי בין המסכים', 'Seconds on results':'שניות במסך התוצאות', 'Seconds on leaderboard':'שניות במסך המובילים', 'Save':'שמירה',
     'Off: the host presses Next for results, the leaderboard and the next question. On: the game moves on by itself after the seconds you choose.':'כבוי: המנחה לוחץ הבא לתוצאות, למובילים ולשאלה הבאה. פועל: המשחק עובר לבד אחרי מספר השניות שבחרתם.',
     'Automatic mode is on.':'המצב האוטומטי פועל.', 'Automatic mode is off. The host presses Next.':'המצב האוטומטי כבוי. המנחה לוחץ הבא.', 'Automatic mode saved.':'המצב האוטומטי נשמר.',
@@ -299,10 +299,15 @@
     'Cancel':'ביטול',
     'The public join address is set by the host configuration.':'כתובת ההצטרפות הציבורית נקבעת בהגדרות המנחה.',
   };
+  // Yiddish and French (public/i18n-more.js, loaded before this file when present):
+  // a missing Yiddish line falls back to Hebrew, a missing French line to English.
+  const more = globalThis.PartyLineI18nMore || {};
+  const yi = more.yi || {}, fr = more.fr || {};
+  const pick = (locale, key) => locale === 'he' ? he[key] : locale === 'yi' ? yi[key] ?? he[key] : locale === 'fr' ? fr[key] : key;
   globalThis.PartyLineI18n = Object.freeze({
-    has:key => Object.hasOwn(he,key),
+    has:(key, locale = 'he') => locale === 'en' || pick(locale, key) !== undefined,
     translate(locale,key,values={}) {
-      const message = locale === 'he' ? he[key] ?? key : key;
+      const message = pick(locale, key) ?? key;
       return String(message).replace(/\{(\w+)\}/g,(_,name) => `\u2068${values[name] ?? ''}\u2069`);
     },
   });
