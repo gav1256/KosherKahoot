@@ -68,8 +68,7 @@
       rows.forEach((row, n) => {
         row.querySelector('.sa-x').hidden = rows.length === 1;
         row.querySelector('input[type=radio]').value = n;
-        row.querySelector('[data-f=ah]').placeholder = answerHe(n);
-        row.querySelector('[data-f=ae]').placeholder = answerEn(n);
+        langs.forEach((l, k) => { row.querySelector(`[data-f="a-${l}"]`).placeholder = answerHint[l](n + 1) + later(l, k); });
       });
       if (!rows.some(row => row.querySelector('input[type=radio]').checked)) rows[0].querySelector('input[type=radio]').checked = true;
     });
