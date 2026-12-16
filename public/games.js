@@ -41,8 +41,7 @@
       </section>`;
     }).join('');
     const make = data.signedIn || data.admin ? `<form class="card" id="new"><h2>${bi('משחק חדש', 'New game')}</h2>
-        <label for="nh">${bi('שם בעברית', 'Name in Hebrew')}</label><input id="nh" lang="he" dir="rtl" maxlength="120">
-        <label for="ne">${bi('שם באנגלית', 'Name in English')}</label><input id="ne" lang="en" dir="ltr" maxlength="120">
+        <label for="nm">${bi('שם המשחק (בכל שפה)', 'Game name (any language)')}</label><input id="nm" dir="auto" maxlength="120" required>
         <div class="actions" style="margin-top:8px"><button class="btn" type="submit">${pair('יצירה', 'Create')}</button></div></form>`
       : `<section class="card">${bi('כדי לשמור משחקים, פתחו חשבון.', 'Make an account to keep your games.')}<div class="actions">${btn('/login?mode=signup', ['פתיחת חשבון', 'Create an account'])}${btn('/login', ['כניסה', 'Sign in'], 'alt')}</div></section>`;
     const status = m.user ? `<section class="card">${member
@@ -54,7 +53,7 @@
   page.addEventListener('submit', async event => {
     if (event.target.id !== 'new') return;
     event.preventDefault();
-    try { const { slug } = await api('/api/games', { title: document.getElementById('ne').value, titleHe: document.getElementById('nh').value }); location.href = `/g/${slug}/`; }
+    try { const name = document.getElementById('nm').value.trim(); const { slug } = await api('/api/games', { title: name, titleHe: name }); location.href = `/g/${slug}/`; }
     catch (error) { show(error); }
   });
   page.addEventListener('change', async event => {
