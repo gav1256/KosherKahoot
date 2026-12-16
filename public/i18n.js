@@ -115,6 +115,7 @@
     'A game is in progress. Finish the game in Live studio before editing the quiz.':'מתקיים עכשיו משחק. יש לסיים אותו באולפן המשחק לפני עריכת החידון.',
     'Some legacy questions need Hebrew translations. Complete both languages before saving. The board shows a clear hint wherever a translation is missing.':'לחלק מהשאלות הישנות חסר תרגום לעברית. השלימו את שתי השפות לפני השמירה. בלוח יופיע סימון ברור בכל מקום שבו חסר תרגום.',
     'Your questions':'השאלות שלכם', 'Untitled question':'שאלה ללא כותרת', 'Add a question':'הוספת שאלה',
+    "Write the quiz in its main language, and in the second language if you chose one.":"כתבו את החידון בשפה הראשית, ובשפה השנייה אם בחרתם אחת.", "Quiz title - Yiddish":"שם החידון ביידיש", "Quiz title - French":"שם החידון בצרפתית", "Question - Yiddish":"השאלה ביידיש", "Question - French":"השאלה בצרפתית", "Answer {number} - Yiddish":"תשובה {number} ביידיש", "Answer {number} - French":"תשובה {number} בצרפתית", "Give the quiz a title.":"תנו לחידון שם.", "Question {number} needs text.":"בשאלה {number} חסר טקסט.",
     'Quiz title - English':'שם החידון באנגלית', 'Quiz title - Hebrew':'שם החידון בעברית',
     'Question {number}':'שאלה {number}', 'Move question up':'העברת השאלה למעלה', 'Move question down':'העברת השאלה למטה', 'Delete question':'מחיקת השאלה',
     'Question - English':'השאלה באנגלית', 'Question - Hebrew':'השאלה בעברית', 'Four possible answers':'ארבע תשובות אפשריות', 'One correct choice for both languages':'תשובה נכונה אחת לשתי השפות',

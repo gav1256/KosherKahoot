@@ -375,7 +375,7 @@ export class GameRoom extends DurableObject {
   }
   summary() {
     const d = this.store.data, g = d.game;
-    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame, phoneMinutesLeft: this.phoneMinutesLeft(), phoneMinutesUsed: Math.round((d.cloud.phoneUsed ?? 0) / 60) };
+    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, languages: d.quiz.languages ?? ['he', 'en'], questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame, phoneMinutesLeft: this.phoneMinutesLeft(), phoneMinutesUsed: Math.round((d.cloud.phoneUsed ?? 0) / 60) };
   }
   removeSamples() {
     // Drop the example questions every new game starts with (only if real ones remain).

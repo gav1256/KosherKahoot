@@ -11,6 +11,10 @@
 
   // Show whichever language is there; when only English exists, it gets the big line.
   const text = (he, en) => he ? bi(he, en) : `<span class="bi"><span class="he" lang="en" dir="ltr">${esc(en)}</span></span>`;
+  // Yiddish and French text of a sent question, shown under the Hebrew and English when there is any.
+  const otherText = (yi, fr) => [[yi, 'yi', 'rtl'], [fr, 'fr', 'ltr']].filter(([t]) => t).map(([t, l, d]) => `<div class="aq-extra" lang="${l}" dir="${d}">${esc(t)}</div>`).join('');
+  // The languages a question has boxes for: Hebrew and English always, Yiddish and French when sent.
+  const extraLangs = q => [['yi', 'textYi', 'answersYi', 'rtl'], ['fr', 'textFr', 'answersFr', 'ltr']].filter(([, t, a]) => q[t] !== undefined || q[a] !== undefined);
   // The picture settings being edited (zoom and the spot it starts on); null when there is no picture.
   let editPic = null;
   const pictureOf = () => editPic ? { ...editPic } : {};
@@ -32,9 +36,9 @@
     const when = new Date(s.createdAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
     return `<article class="card aq" id="s-${esc(s.id)}">
       <div class="aq-meta"><span class="badge ${s.status}">${bi(...statusNames[s.status])}</span><span>${esc(s.author || 'ללא שם · no name')}</span><span>${esc(when)}</span><span>${q.seconds} שניות · ${q.seconds}s</span>${q.translated && s.status === 'pending' ? `<span class="badge tr">${bi('תורגם אוטומטית – כדאי לבדוק', 'Auto-translated, check it')}</span>` : ''}</div>
-      <div class="aq-q">${text(q.textHe, q.text)}</div>
+      <div class="aq-q">${q.textHe || q.text ? text(q.textHe, q.text) : ''}${otherText(q.textYi, q.textFr)}</div>
       ${q.image ? picture(q) : ''}
-      <ol class="aq-answers">${q.answers.map((a, i) => `<li class="${i === q.correctIndex ? 'right' : ''}"><span class="aq-mark">${i === q.correctIndex ? '✓' : i + 1}</span>${text(q.answersHe[i], a)}</li>`).join('')}</ol>
+      <ol class="aq-answers">${q.answers.map((a, i) => `<li class="${i === q.correctIndex ? 'right' : ''}"><span class="aq-mark">${i === q.correctIndex ? '✓' : i + 1}</span>${q.answersHe[i] || a ? text(q.answersHe[i], a) : ''}${otherText(q.answersYi?.[i], q.answersFr?.[i])}</li>`).join('')}</ol>
       <div class="aq-actions">
         ${s.status !== 'approved' ? button('approve', s.id, 'אישור', 'Approve', 'ok wide') : ''}
         ${button('edit', s.id, 'עריכה', 'Edit', 'alt')}
@@ -77,9 +81,9 @@
     const q = s.question, rows = [0, 1, 2, 3].map(i => `<div class="sa">
       <label class="ok-pick" title="התשובה הנכונה · Correct answer"><input type="radio" name="ec" value="${i}" ${i === q.correctIndex ? 'checked' : ''}><span>✓</span></label>
       <input lang="he" dir="rtl" id="eh${i}" maxlength="300" placeholder="תשובה ${i + 1}" value="${esc(q.answersHe[i] ?? '')}">
-      <input lang="en" dir="ltr" id="ee${i}" maxlength="300" placeholder="Answer ${i + 1}" value="${esc(q.answers[i] ?? '')}"></div>`).join('');
+      <input lang="en" dir="ltr" id="ee${i}" maxlength="300" placeholder="Answer ${i + 1}" value="${esc(q.answers[i] ?? '')}">${extraLangs(q).map(([l, , a, d]) => `<input lang="${l}" dir="${d}" id="e${l}${i}" maxlength="300" placeholder="${l} ${i + 1}" value="${esc(q[a]?.[i] ?? '')}">`).join('')}</div>`).join('');
     return `<article class="card aq editing">
-      <div class="sq-text"><textarea lang="he" dir="rtl" id="eqh" rows="2" placeholder="השאלה">${esc(q.textHe)}</textarea><textarea lang="en" dir="ltr" id="eqe" rows="2" placeholder="Question in English">${esc(q.text)}</textarea></div>
+      <div class="sq-text"><textarea lang="he" dir="rtl" id="eqh" rows="2" placeholder="השאלה">${esc(q.textHe)}</textarea><textarea lang="en" dir="ltr" id="eqe" rows="2" placeholder="Question in English">${esc(q.text)}</textarea>${extraLangs(q).map(([l, t, , d]) => `<textarea lang="${l}" dir="${d}" id="eq${l}" rows="2">${esc(q[t] ?? '')}</textarea>`).join('')}</div>
       ${editPic ? editPicture() : ''}
       <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>${rows}
       <div class="sq-foot"><label class="sec">${bi('שניות', 'Seconds')}<input id="esec" type="number" min="5" max="300" value="${q.seconds}" style="width:90px"></label></div>
@@ -182,6 +186,7 @@
       if (['approve-edited', 'save', 'update'].includes(action)) {
         const v = x => document.getElementById(x).value;
         body = { question: { text: v('eqe'), textHe: v('eqh'), answers: [0, 1, 2, 3].map(i => v(`ee${i}`)), answersHe: [0, 1, 2, 3].map(i => v(`eh${i}`)), correctIndex: Number(document.querySelector('input[name=ec]:checked')?.value ?? -1), seconds: Number(v('esec')), ...pictureOf() } };
+        for (const l of ['yi', 'fr']) if (document.getElementById(`eq${l}`)) Object.assign(body.question, { [l === 'yi' ? 'textYi' : 'textFr']: v(`eq${l}`), [l === 'yi' ? 'answersYi' : 'answersFr']: [0, 1, 2, 3].map(i => v(`e${l}${i}`)) });
       }
       const result = await api(`/api/admin/submissions/${id}/${action === 'approve-edited' ? 'approve' : action}`, body);
       editing = null;
