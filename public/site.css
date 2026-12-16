@@ -276,3 +276,25 @@ details.mv-card summary{cursor:pointer}
 .legal h2{font-size:19px;margin:18px 0 6px}
 .legal p,.legal li{line-height:1.6}
 .legal-note{display:inline-block;background:var(--k-shadow);color:var(--k-ink);border-radius:10px;padding:4px 10px;font-size:14px}
+
+/* ----- admin Taxes page (admin-tax.js) ----- */
+.tx-note{font-size:14px;color:var(--k-muted)}
+.tx-warn ul{margin:0;padding-inline-start:18px;direction:ltr;text-align:left}
+.tx-warn{background:#fff6dc;color:#4a3a00;border-color:#e0b100}
+.tx-sched td.tx-no{width:44px;font-weight:700;color:var(--k-muted)}
+.tx-items{font-size:13px;color:var(--k-muted);margin-top:3px}
+.tx-items div{display:flex;justify-content:space-between;gap:12px}
+.tx-items em{color:#9a5a00;font-style:normal;font-weight:700}
+.tx-form .tx-ty{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.tx-form .tx-ty input{width:80px}
+.tx-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.tx-date{white-space:nowrap;font-weight:700;width:130px}
+.tx-past td{opacity:.5}
+.tx-list{direction:ltr;text-align:left;padding-left:18px;margin:4px 0 10px;font-size:14px}
+.mv-card h4{margin:10px 0 2px}
+.tx-biz{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 16px}
+.tx-biz .wide{grid-column:1/-1}
+.tx-biz input,.tx-biz textarea{width:100%;box-sizing:border-box;font:inherit;border:2px solid var(--k-line);border-radius:10px;padding:6px 8px;background:#fff;color:var(--k-ink)}
+.tx-page{text-align:left}
+.tx-page .mv-table td[dir=ltr]{text-align:right}
+.tx-form select,.tx-form .kps{width:auto;max-width:100%}

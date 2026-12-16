@@ -3,7 +3,7 @@
 (async () => {
   const { esc, bi, api, top, navLink, money } = window.Site;
   let isAdmin = false, extra = {};
-  const special = { _users: ['חשבונות', 'Accounts'], _prices: ['מחירים', 'Prices'], _phone: ['קו הטלפון', 'Phone line'], _money: ['כספים', 'Money'] };
+  const special = { _users: ['חשבונות', 'Accounts'], _prices: ['מחירים', 'Prices'], _phone: ['קו הטלפון', 'Phone line'], _money: ['כספים', 'Money'], _tax: ['מיסים', 'Taxes'] };
   const page = document.getElementById('page');
   let games = [], subs = [], current = location.hash.slice(1), status = 'pending', editing = null, note = '';
   const statusNames = { pending: ['ממתינות', 'Waiting'], approved: ['אושרו', 'Approved'], rejected: ['נדחו', 'Rejected'] };
@@ -23,6 +23,7 @@
     if (current === '_users') [extra.users, extra.pricing] = await Promise.all([api('/api/admin/users').then(r => r.users), api('/api/pricing').then(r => r.pricing)]);
     else if (current === '_prices') extra.pricing = (await api('/api/pricing')).pricing;
     else if (current === '_money') await window.AdminMoney.load();
+    else if (current === '_tax') await window.AdminTax.load();
     else if (current === '_phone') extra.line = await api('/api/admin/phone-line').catch(error => ({ error: error.message }));
     else if (current && current !== 'new') subs = (await api(`/api/admin/submissions?slug=${encodeURIComponent(current)}&status=${status}`)).submissions;
   }
@@ -139,7 +140,7 @@
     const tabs = games.filter(x => !isAdmin || x.owner === 'admin' || x.slug === current).map(x => `<button type="button" data-tab="${esc(x.slug)}" class="${x.slug === current ? 'on' : ''}">${bi(x.titleHe || x.title, x.titleHe ? x.title : '')}${x.pending ? `<span class="count">${x.pending}</span>` : ''}</button>`).join('') + (isAdmin ? `<button type="button" data-tab="new" class="${current === 'new' ? 'on' : ''}">${bi('+ משחק חדש', 'New game')}</button>` + Object.entries(special).map(([k, [he, en]]) => `<button type="button" data-tab="${k}" class="${current === k ? 'on' : ''}">${bi(he, en)}</button>`).join('') : '');
     const filters = Object.entries(statusNames).map(([key, [he, en]]) => `<button type="button" data-status="${key}" class="${key === status ? 'on' : ''}">${bi(he, en)}${key === 'pending' && g?.pending ? `<span class="count">${g.pending}</span>` : ''}</button>`).join('');
     const empty = `<div class="card empty">${bi(status === 'pending' ? 'אין שאלות שממתינות לאישור' : 'אין כאן שאלות', status === 'pending' ? 'No questions waiting' : 'No questions here')}</div>`;
-    const body = current === 'new' ? newGame() : current === '_users' ? usersPage() : current === '_prices' ? pricesPage() : current === '_phone' ? phonePage() : current === '_money' ? window.AdminMoney.render() : !g ? `<div class="card empty">${bi('אין לכם עדיין משחקים', 'You have no games yet')}</div>` : `${links(g)}<div class="tabs seg">${filters}</div>${subs.length ? subs.map(question).join('') : empty}`;
+    const body = current === 'new' ? newGame() : current === '_users' ? usersPage() : current === '_prices' ? pricesPage() : current === '_phone' ? phonePage() : current === '_money' ? window.AdminMoney.render() : current === '_tax' ? window.AdminTax.render() : !g ? `<div class="card empty">${bi('אין לכם עדיין משחקים', 'You have no games yet')}</div>` : `${links(g)}<div class="tabs seg">${filters}</div>${subs.length ? subs.map(question).join('') : empty}`;
     page.innerHTML = `${top()}<main class="admin-page"><h1>${bi(isAdmin ? 'ניהול' : 'שאלות שנשלחו', isAdmin ? 'Admin' : 'Sent questions')}</h1>${note}${tabs ? `<div class="tabs">${tabs}</div>` : ''}${body}</main>`;
     if (current === '_money') window.AdminMoney.bindTips(page);
   }
@@ -151,6 +152,7 @@
   page.addEventListener('click', async event => {
     const el = event.target.closest('button'); if (!el) return;
     if (el.dataset.money && await window.AdminMoney.onClick(el, render)) return;
+    if (el.dataset.tax && await window.AdminTax.onClick(el, render)) return;
     if (el.id === 'logout') { await api('/api/logout', {}); location.href = '/'; return; }
     if (el.dataset.copy) { try { await navigator.clipboard.writeText(el.dataset.copy); el.querySelector('[lang=he]').textContent = 'הועתק'; } catch { /* select manually */ } return; }
     if (el.dataset.tab) { current = el.dataset.tab; location.hash = current; editing = null; note = ''; await refresh(); return; }
@@ -191,9 +193,10 @@
     } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
     await refresh();
   });
-  page.addEventListener('change', event => { void window.AdminMoney.onChange(event, render); });
+  page.addEventListener('change', event => { void window.AdminMoney.onChange(event, render); void window.AdminTax.onChange(event, render); });
   page.addEventListener('submit', async event => {
     if (await window.AdminMoney.onSubmit(event, render)) return;
+    if (await window.AdminTax.onSubmit(event, render)) return;
     if (event.target.id === 'prices') {
       event.preventDefault();
       const v = id => document.getElementById(id).value, p = extra.pricing;
