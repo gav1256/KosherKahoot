@@ -29,7 +29,7 @@
     </div>${window.Site.agree('בתשלום אתם מסכימים', 'By paying you agree to the')}</main>`;
   page.addEventListener('click', async event => {
     if (!event.target.closest('[data-buy]')) return;
-    try { const { url } = await api('/api/buy', { kind: 'member' }); location.href = url; }
+    try { await window.Site.buy({ kind: 'member' }); }
     catch (error) { document.getElementById('msg').innerHTML = `<div class="card msg err">${esc(error.message)}</div>`; }
   });
 })();

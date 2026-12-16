@@ -73,7 +73,7 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', pass TEXT NOT NULL, created_at INTEGER NOT NULL, member_until INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0)`);
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
-    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
+    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER', 'provider TEXT']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS phone_usage (month TEXT PRIMARY KEY, seconds INTEGER NOT NULL)`);
     this.attempts = new Map();
@@ -327,7 +327,7 @@ export class Hub extends DurableObject {
     return this.pushEntitlement(game);
   }
 
-  // ----- orders (PayPal) -----
+  // ----- orders (Stripe or PayPal) -----
   createOrder({ uid, kind, slug, passId }) {
     const user = this.user(uid), pricing = this.pricing();
     requireThat(user, 'Sign in first.', 401);
@@ -354,7 +354,7 @@ export class Hub extends DurableObject {
     requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
     const id = crypto.randomUUID();
     this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now());
-    return { id, amount, currency: pricing.currency, description };
+    return { id, amount, currency: pricing.currency, description, email: user.email };
   }
   // Bought extra minutes belong to one game and do not run out with a pass.
   // (For a 'minutes' order the orders.players column holds the minutes.)
@@ -389,9 +389,11 @@ export class Hub extends DurableObject {
   async markPaid(id, { amount, currency, providerId, fee }) {
     const row = this.order(id);
     requireThat(row, 'Order not found.', 404);
-    if (row.status === 'paid') return { ok: true, already: true, kind: row.kind, slug: row.slug };
+    // 'giving': the return page and Stripe's webhook can arrive together; give only once.
+    if (row.status === 'paid' || row.status === 'giving') return { ok: true, already: true, kind: row.kind, slug: row.slug };
     if (row.status === 'paid-not-given') return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     requireThat(Math.abs(Number(amount) - row.amount) < 0.01 && currency === row.currency, 'The paid amount does not match the order.', 409);
+    this.sql.exec(`UPDATE orders SET status = 'giving' WHERE id = ?`, id);
     const pricing = this.pricing();
     try {
       if (row.kind === 'member') await this.updateUser(row.user_id, { addPhoneMinutes: pricing.member.minutes, memberDays: pricing.member.days });
@@ -596,7 +598,7 @@ export class Hub extends DurableObject {
       if ((m = /^\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { order: this.refund(m[1], (await request.json()).amount) }); }
       if (path === '/orders' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { orders: this.listOrders() }); }
       if ((m = /^\/orders\/([a-f0-9-]{36})$/.exec(path)) && method === 'GET') { const o = this.order(m[1]); requireThat(o, 'Order not found.', 404); return json(200, { order: o }); }
-      if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, m[1]); return json(200, { ok: true }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId, provider } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, provider = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, provider === 'stripe' ? 'stripe' : 'paypal', m[1]); return json(200, { ok: true }); }
       if ((m = /^\/orders\/([a-f0-9-]{36})\/paid$/.exec(path)) && method === 'POST') return json(200, await this.markPaid(m[1], await request.json()));
       if (path === '/games' && method === 'GET') {
         // gav asked (8 Dec 2026) to remove the 5 sample questions from the Rosenthal game: done once.

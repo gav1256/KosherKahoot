@@ -61,7 +61,7 @@
     const del = event.target.closest('[data-delete]'), buy = event.target.closest('[data-buy]');
     try {
       if (del && confirm('למחוק את המשחק וכל השאלות שלו? · Delete this game and all its questions?')) { await api(`/api/games/${del.dataset.delete}/delete`, {}); await render(); }
-      if (buy) { const { url } = await api('/api/buy', buy.dataset.buy === 'minutes' ? { kind: 'minutes', slug: buy.dataset.slug } : { kind: 'pass', slug: buy.dataset.slug, passId: buy.dataset.buy }); location.href = url; }
+      if (buy) await window.Site.buy(buy.dataset.buy === 'minutes' ? { kind: 'minutes', slug: buy.dataset.slug } : { kind: 'pass', slug: buy.dataset.slug, passId: buy.dataset.buy });
     } catch (error) { show(error); }
   });
   try { await render(); } catch (error) { page.innerHTML = `${top()}<main><div class="card msg err">${esc(error.message)}</div></main>`; }

@@ -276,3 +276,8 @@ details.mv-card summary{cursor:pointer}
 .legal h2{font-size:19px;margin:18px 0 6px}
 .legal p,.legal li{line-height:1.6}
 .legal-note{display:inline-block;background:var(--k-shadow);color:var(--k-ink);border-radius:10px;padding:4px 10px;font-size:14px}
+/* "How would you like to pay?" choice before checkout */
+.pay-choose{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(10,4,30,.55)}
+.pay-choose .card{max-width:420px;width:100%;text-align:center}
+.pay-choose .actions{display:grid;gap:10px;margin:12px 0}
+.pay-choose .actions .btn{width:100%}
