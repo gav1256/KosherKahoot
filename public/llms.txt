@@ -2,6 +2,8 @@
 
 > KavPop! (https://kavpop.com) is a live party quiz game. A host shows questions on a big screen and players answer from a smartphone, or by a regular phone call with no app, so no smartphone or internet is needed. Hebrew first, with English, Yiddish and French.
 
+KavPop! is operated by Kav LLC, a Wyoming (USA) limited liability company. Contact: support@kavpop.com.
+
 ## What it does
 - Players join from a smartphone with a 6-digit game code shown on the screen, or by calling the KavPop! phone number and typing the code.
 - Up to 200 players per game; every player picks one of 200 animal characters.

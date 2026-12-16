@@ -63,7 +63,7 @@ window.Site = (() => {
   // Footer with the terms, privacy and support links on the public pages (not on game screens).
   function footer() {
     const link = (href, he, en) => `<a href="${href}">${L.lines(he, en).map(x => span(x)).join(' · ')}</a>`;
-    return `<footer class="site-foot">${link('/terms', 'תנאי שימוש', 'Terms')}${link('/privacy', 'פרטיות', 'Privacy')}${link('/suggest', 'הצעות', 'Suggestions')}<a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} KavPop!</span></footer>`;
+    return `<footer class="site-foot">${link('/terms', 'תנאי שימוש', 'Terms')}${link('/privacy', 'פרטיות', 'Privacy')}${link('/suggest', 'הצעות', 'Suggestions')}<a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span>${link('https://callkav.com', 'גם שלנו', 'Also by us: CallKav')}</footer>`;
   }
   // Short "you agree" line for sign-up ('signup') and checkout ('pay').
   const AGREE = {

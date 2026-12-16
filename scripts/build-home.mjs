@@ -30,7 +30,7 @@ const meta = text => hasHebrew(text) ? fixBidi(text) : text;
 function structuredData(lang) {
   const p = HOME_PAGES[lang], url = homeUrl(lang);
   const graph = { '@context': 'https://schema.org', '@graph': [
-    { '@type': 'Organization', '@id': `${SITE}/#org`, name: 'KavPop!', alternateName: ['קו פופ!', 'KavPop'], url: `${SITE}/`, logo: `${SITE}/icon-192.png` },
+    { '@type': 'Organization', '@id': `${SITE}/#org`, name: 'KavPop!', legalName: 'Kav LLC', email: 'support@kavpop.com', alternateName: ['קו פופ!', 'KavPop'], url: `${SITE}/`, logo: `${SITE}/icon-192.png` },
     { '@type': 'WebSite', '@id': `${SITE}/#site`, name: 'KavPop!', alternateName: 'קו פופ!', url: `${SITE}/`, inLanguage: LANGS, publisher: { '@id': `${SITE}/#org` } },
     { '@type': 'WebApplication', name: 'KavPop!', alternateName: 'קו פופ!', url, inLanguage: lang, applicationCategory: 'GameApplication', operatingSystem: 'Any (web browser) or any phone by call', description: p.description,
       featureList: ['Join by smartphone with a 6-digit game code', 'Join by a regular phone call, no smartphone needed', 'Up to 200 players per game', '200 animal characters', 'Hebrew, English, Yiddish and French', 'Picture questions', 'Free games for up to 20 players'],

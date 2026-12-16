@@ -38,7 +38,7 @@ window.KPLang = (() => {
     // top bar, footer, home
     'הצטרפות למשחק': 'אריינגיין אין א שפיל', 'הקוד שעל המסך': 'דער קאד אויפן סקרין', 'לא מצאנו משחק עם הקוד הזה': 'מיר האבן נישט געפונען קיין שפיל מיט דעם קאד',
     'כניסה למשחק': 'גייט אריין', 'להנחות משחק': 'פירן א שפיל', 'המשחקים שלי': 'מיינע שפילן', 'פתיחת חשבון': 'עפנט א חשבון',
-    'משחק כאורח, בלי הרשמה': 'שפילט אלס גאסט, אן רעגיסטרירן', 'המשחק שלי כאורח': 'מיין גאסט־שפיל', 'המשחק שלי': 'מיין שפיל', 'מחירים': 'פרייזן', 'יציאה': 'ארויסגיין', 'כניסה': 'אריינגיין',
+    'משחק כאורח, בלי הרשמה': 'שפילט אלס גאסט, אן רעגיסטרירן', 'המשחק שלי כאורח': 'מיין גאסט־שפיל', 'המשחק שלי': 'מיין שפיל', 'מחירים': 'פרייזן', 'יציאה': 'ארויסגיין', 'גם שלנו': 'אויך פון אונז', 'כניסה': 'אריינגיין',
     'משחק אורח נמחק אחרי יום. שמרו את השאלות כקובץ zip ופתחו אותו בפעם הבאה.': 'א גאסט־שפיל ווערט אויסגעמעקט נאך א טאג. היט אפ די פראגעס אלס zip און עפנט עס די קומענדיגע מאל.',
     'תנאי שימוש': 'באנוץ־תנאים', 'פרטיות': 'פריוואטקייט', 'הצעות': 'פארשלאגן', 'שפה': 'שפראך', 'שפה ראשית': 'הויפט־שפראך', 'שפה שנייה': 'צווייטע שפראך', 'בלי': 'קיינע',
     'כל המשחקים': 'אלע שפילן',
@@ -80,7 +80,7 @@ window.KPLang = (() => {
   const FR = {
     'Join a game': 'Rejoindre une partie', 'The code on the screen': 'Le code à l’écran', 'No game has this code': 'Aucune partie avec ce code',
     'Join': 'Entrer', 'Host a game': 'Animer une partie', 'My games': 'Mes parties', 'Create an account': 'Créer un compte',
-    'Play as a guest, no sign-up': 'Jouer en invité, sans inscription', 'My guest game': 'Ma partie invité', 'Prices': 'Tarifs', 'Sign out': 'Déconnexion', 'Sign in': 'Connexion', 'My game': 'Ma partie',
+    'Play as a guest, no sign-up': 'Jouer en invité, sans inscription', 'My guest game': 'Ma partie invité', 'Prices': 'Tarifs', 'Sign out': 'Déconnexion', 'Also by us: CallKav': 'Aussi chez nous : CallKav', 'Sign in': 'Connexion', 'My game': 'Ma partie',
     'A guest game is deleted after a day. Save your questions as a zip file and open it next time.': 'Une partie invité est supprimée après un jour. Enregistrez vos questions en fichier zip et rouvrez-le la prochaine fois.',
     'Terms': 'Conditions d’utilisation', 'Privacy': 'Confidentialité', 'Suggestions': 'Suggestions', 'Language': 'Langue', 'Main language': 'Langue principale', 'Second language': 'Deuxième langue', 'None': 'Aucune',
     'All games': 'Toutes les parties',
