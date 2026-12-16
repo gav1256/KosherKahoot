@@ -16,6 +16,8 @@ export const DEFAULT_FINANCE = {
   selfEmploymentPercent: 15.3, federalPercent: 12, statePercent: 0,
   // Other income tax on the profit, e.g. Israel for an Israeli resident (after the US credit). 0 = none.
   otherTaxPercent: 0,
+  // ₪ per $1 for a whole tax year (the tax pack), when it differs from the IRS average: { "2026": 3.6 }.
+  yearRates: {},
   reportEmail: true
 };
 
@@ -33,6 +35,7 @@ export function cleanFinance(input) {
     federalPercent: num(i.federalPercent, d.federalPercent, 100),
     statePercent: num(i.statePercent, d.statePercent, 100),
     otherTaxPercent: num(i.otherTaxPercent, d.otherTaxPercent, 100),
+    yearRates: Object.fromEntries(Object.entries(i.yearRates && typeof i.yearRates === 'object' ? i.yearRates : {}).filter(([y, r]) => /^20\d\d$/.test(y) && Number(r) > 0 && Number(r) < 100).slice(0, 30).map(([y, r]) => [y, Math.round(Number(r) * 10000) / 10000])),
     reportEmail: i.reportEmail === undefined ? d.reportEmail : Boolean(i.reportEmail)
   };
 }
@@ -70,10 +73,12 @@ export function monthReport(month, { orders, expenses, phoneSeconds }, s) {
   }
   const revenue = gross - refunds;
   const phoneMinutes = Math.round((phoneSeconds ?? 0) / 60);
-  const phone = phoneMinutes * s.phoneCostPerMinute;
-  const fixed = s.fixed.reduce((sum, f) => sum + toIls(f.amount, f.currency, s), 0);
+  // Real bills entered for the month (Telnyx, PayPal conversion) replace the estimates.
+  const phoneBills = expenses.some(e => e.category === 'phone'), fxBills = expenses.some(e => e.category === 'fx');
+  const phone = phoneBills ? 0 : phoneMinutes * s.phoneCostPerMinute;
+  const fixed = s.fixed.filter(f => !(phoneBills && /telnyx|phone|טלפון/i.test(f.name))).reduce((sum, f) => sum + toIls(f.amount, f.currency, s), 0);
   const manual = expenses.reduce((sum, e) => sum + toIls(e.amount, e.currency, s), 0);
-  const conversion = Math.max(0, revenue - fees) * s.conversionPercent / 100;
+  const conversion = fxBills ? 0 : Math.max(0, revenue - fees) * s.conversionPercent / 100;
   const expensesTotal = phone + fixed + manual;
   const net = revenue - fees - conversion - expensesTotal;
   const profit = Math.max(0, net);
@@ -85,7 +90,7 @@ export function monthReport(month, { orders, expenses, phoneSeconds }, s) {
   return {
     month, sales: orders.length, gross: r(gross), refunds: r(refunds), revenue: r(revenue),
     fees: r(fees), feesEstimated, conversion: r(conversion), afterPaypal: r(revenue - fees - conversion),
-    phoneMinutes, phone: r(phone), fixed: r(fixed), manual: r(manual), expenses: r(expensesTotal),
+    phoneMinutes, phoneBills, fxBills, phone: r(phone), fixed: r(fixed), manual: r(manual), expenses: r(expensesTotal),
     net: r(net), selfEmployment: r(selfEmployment), incomeTax: r(income), otherTax: r(otherTax), taxes: r(taxes), afterTax: r(net - taxes),
     usd: { revenue: r(revenue / s.ilsPerUsd), net: r(net / s.ilsPerUsd), afterTax: r((net - taxes) / s.ilsPerUsd), taxes: r(taxes / s.ilsPerUsd) },
     products: Object.fromEntries(Object.entries(products).map(([k, v]) => [k, { count: v.count, amount: r(v.amount) }]))
