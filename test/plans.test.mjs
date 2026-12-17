@@ -87,3 +87,10 @@ test('launch offer: more web players, free phone minutes once, monthly cap', asy
   assert.equal(cleanPricing({ promo: { until: '' } }).promo.until, '', 'empty date turns it off');
   assert.equal(promoActive(cleanPricing({ promo: { until: '' } }), during), false);
 });
+
+test('during the launch offer only games bigger than the free limit are sold', async () => {
+  const { cleanPricing, forSale } = await import('../cloud/plans.mjs');
+  const p = cleanPricing({ promo: { until: '2027-03-31', players: 50 } });
+  assert.deepEqual(forSale(p, Date.parse('2027-01-10T00:00:00Z')), { member: false, passIds: ['p100', 'p150', 'p200'], minutesFor: ['pass', 'member'] });
+  assert.deepEqual(forSale(p, Date.parse('2027-04-02T00:00:00Z')), { member: true, passIds: ['p50', 'p100', 'p150', 'p200'], minutesFor: null });
+});

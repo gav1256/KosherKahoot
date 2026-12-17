@@ -34,6 +34,13 @@ export function defaultMinutes(players) {
   return DEFAULT_PRICING.passes.find(p => p.players === players)?.minutes ?? players * 20;
 }
 export const MAX_PLAYERS = 200;
+// What can be bought right now. During the launch offer games up to its player limit
+// are free, so only bigger games are sold: no membership, no small passes, and extra
+// minutes only for games that already have a pass or membership.
+export function forSale(pricing, now = Date.now()) {
+  if (!promoActive(pricing, now)) return { member: true, passIds: pricing.passes.map(p => p.id), minutesFor: null };
+  return { member: false, passIds: pricing.passes.filter(p => p.players > pricing.promo.players).map(p => p.id), minutesFor: ['pass', 'member'] };
+}
 // A free account's launch-offer phone time still unused (seconds).
 export function promoSecondsLeft(pricing, user) {
   if (!user) return 0;

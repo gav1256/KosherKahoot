@@ -6,7 +6,7 @@ import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLangua
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback } from './hubfeed.mjs';
-import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -358,12 +358,15 @@ export class Hub extends DurableObject {
     if (kind === 'member') { slug = null; passId = null; }
     requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
     let amount, players = null, description;
+    const sale = forSale(pricing);
+    requireThat(kind !== 'member' || sale.member, 'Games up to the free limit are free right now: no membership needed.', 409);
     if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days, ${pricing.member.minutes} phone minutes`; }
     else if (kind === 'minutes') {
       passId = null;
       const game = this.game(slug);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy minutes for your own game.', 403);
       requireThat(this.entitlementOf(game).phone, 'This game has no phone line yet. Buy a pass or membership first.', 409);
+      requireThat(!sale.minutesFor || sale.minutesFor.includes(this.entitlementOf(game).reason), 'Extra minutes are sold only for games with a pass right now.', 409);
       amount = pricing.extra.price; players = pricing.extra.minutes;
       description = `${pricing.extra.minutes} extra phone minutes for one game`;
     } else {
@@ -371,6 +374,7 @@ export class Hub extends DurableObject {
       const game = this.game(slug), pass = pricing.passes.find(p => p.id === passId);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy a pass for your own game.', 403);
       requireThat(pass, 'Unknown pass.');
+      requireThat(sale.passIds.includes(pass.id), 'Games this size are free right now.', 409);
       amount = passPrice(pricing, pass, user.memberUntil > Date.now()); players = pass.players;
       description = `Game pass: up to ${pass.players} players and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
     }
@@ -630,7 +634,7 @@ export class Hub extends DurableObject {
       if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }
       if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return new Response(this.backupStream(), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } }); }
-      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
+      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), forSale: forSale(this.pricing()), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
       if (path === '/pricing' && method === 'PUT') {
         requireThat(who.admin, 'Admin only.', 403);
         this.ctx.storage.kv.put('pricing', cleanPricing(await request.json()));
