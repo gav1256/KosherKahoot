@@ -85,6 +85,7 @@
     'A round of applause!':'מחיאות כפיים לכולם!', 'The friendly competition':'התחרות הידידותית', 'Your players will appear here.':'המשתתפים יופיעו כאן.',
     '{answered} / {total} answered':'{answered} מתוך {total} ענו',
     '{questions} questions - {players} on the line':'{questions} שאלות - {players} משתתפים מחוברים',
+    "Write your first question":"כתבו את השאלה הראשונה", "Write at least one question in the quiz workshop first.":"קודם כתבו לפחות שאלה אחת בעריכת החידון.",
     'Call':'חייגו', 'Open the lobby':'פתיחת חדר ההמתנה', 'Let us play':'מתחילים לשחק',
     'French':'צרפתית', 'Quiz title - French (optional)':'שם החידון - צרפתית (לא חובה)', 'Question - French (optional)':'השאלה - צרפתית (לא חובה)', 'Answer {number} - French (optional)':'תשובה {number} - צרפתית (לא חובה)',
     'Yiddish':'יידיש', 'Quiz title - Yiddish (optional)':'שם החידון - יידיש (לא חובה)', 'Question - Yiddish (optional)':'השאלה - יידיש (לא חובה)', 'Answer {number} - Yiddish (optional)':'תשובה {number} - יידיש (לא חובה)',

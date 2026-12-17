@@ -174,7 +174,10 @@
   let clockOffset = 0;
   let draft = null, draftBase = '';
   // The editor's copy of the quiz; draftBase remembers the saved quiz it came from.
-  function setDraft(quiz) { draft = cloneQuiz(quiz); draftBase = JSON.stringify(quiz); }
+  // An empty quiz (a new game) opens with one blank question ready to fill in.
+  const blankQuestion = () => ({id:crypto.randomUUID(),text:'',textHe:'',answers:['','','',''],answersHe:['','','',''],textYi:'',answersYi:['','','',''],textFr:'',answersFr:['','','',''],correctIndex:0,seconds:20,image:null,zoom:3,focusX:50,focusY:50});
+  function setDraft(quiz) { draft = cloneQuiz(quiz); if (!draft.questions.length) draft.questions.push(blankQuestion()); draftBase = JSON.stringify(quiz); }
+  let openedEmpty = false;
   let translationBusy = false;
   let dirty = false;
   let selectedQuestion = 0;
@@ -417,6 +420,8 @@
 
   function renderView() {
     if (!state) { $('#content').innerHTML = `<div class="loading"><h2>${h('Getting the party ready')}<span style="color:var(--orange)">.</span></h2><p id="loading-message">${h('Connecting to your local game server...')}</p></div>`; return; }
+    // A new game has no questions yet: open the quiz workshop first.
+    if (!openedEmpty && view === 'studio' && !state.quiz.questions.length && ['idle','finished'].includes(state.game.phase)) { openedEmpty = true; if (!dirty) setDraft(state.quiz); view = 'editor'; }
     $('#breadcrumb').textContent = t(viewLabels[view]);
     document.querySelectorAll('[data-nav]').forEach(button => { button.classList.toggle('active',button.dataset.nav === view); button.setAttribute('aria-current',button.dataset.nav === view ? 'page' : 'false'); });
     if (view === 'studio') renderStudio();
@@ -446,6 +451,7 @@
     const button = (action,label,style='primary',glyph='arrow') => `<button class="button ${style}" data-action="${action}" ${busy ? 'disabled' : ''}>${glyph ? icon(glyph) : ''}${h(label)}</button>`;
     let main = '', extra = '';
     if (phase === 'idle') main = button('lobby','Open the lobby','lime','phone');
+    if (['idle','finished'].includes(phase) && !state.quiz.questions.length) main = `<button class="button lime" data-nav="editor">${icon('edit')}${h('Write your first question')}</button>`;
     if (phase === 'lobby') main = button('start','Start the game','lime big-next','play');
     // One Next at a time: question -> results -> leaderboard -> next question.
     if (['question','reveal','leaderboard'].includes(phase)) main = button('next',nextLabel(phase,last),'lime big-next',phase === 'leaderboard' && last ? 'trophy' : phase === 'reveal' ? 'chart' : 'arrow');
@@ -869,7 +875,7 @@
   function editorAction(action, answerIndex) {
     if (liveGame() || busy) return;
     if (action === 'upload') { $('#image-upload').click(); return; }
-    if (action === 'add') { if (draft.questions.length >= 100) { toast(t('One quiz can have up to 100 questions.'),true); return; } draft.questions.push({id:crypto.randomUUID(),text:'',textHe:'',answers:['','','',''],answersHe:['','','',''],textYi:'',answersYi:['','','',''],textFr:'',answersFr:['','','',''],correctIndex:0,seconds:20,image:null,zoom:3,focusX:50,focusY:50}); selectedQuestion = draft.questions.length-1; }
+    if (action === 'add') { if (draft.questions.length >= 100) { toast(t('One quiz can have up to 100 questions.'),true); return; } draft.questions.push(blankQuestion()); selectedQuestion = draft.questions.length-1; }
     if (action === 'delete') { if (draft.questions.length < 2 || !window.confirm(t('Delete this question from your draft? Save the quiz to make this change permanent.'))) return; draft.questions.splice(selectedQuestion,1); selectedQuestion = Math.max(0,selectedQuestion-1); }
     if (action === 'up' || action === 'down') { const target = selectedQuestion + (action === 'up' ? -1 : 1); if (!draft.questions[target]) return; [draft.questions[selectedQuestion],draft.questions[target]] = [draft.questions[target],draft.questions[selectedQuestion]]; selectedQuestion = target; }
     if (action === 'remove-image') draft.questions[selectedQuestion].image = null;

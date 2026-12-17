@@ -152,7 +152,8 @@ export class Hub extends DurableObject {
     // is written once, in any language, and goes in each chosen language's title.
     const langs = languages === undefined ? null : cleanLanguages(languages);
     const name = en || he, titleSlot = { en: 'title', he: 'titleHe', yi: 'titleYi', fr: 'titleFr' };
-    const startQuiz = quiz ?? (langs ? { ...sampleQuiz(), title: '', titleHe: '', ...Object.fromEntries(langs.map(l => [titleSlot[l], name])), languages: langs } : { ...sampleQuiz(), title: name, titleHe: he });
+    // New games start with no questions (gav): the host writes or collects their own.
+    const startQuiz = quiz ?? (langs ? { title: '', titleHe: '', ...Object.fromEntries(langs.map(l => [titleSlot[l], name])), languages: langs, questions: [] } : { title: name, titleHe: he, questions: [] });
     const record = { slug, title: en, titleHe: he, createdAt: Date.now(), owner, theme, ...(owner === 'guest' ? { guestUntil: Date.now() + GUEST_HOURS * 3600000 } : {}) };
     const response = await this.room(slug).fetch('https://room/internal/init', { method: 'POST', body: JSON.stringify({ slug, title: en, titleHe: he, origin, quiz: startQuiz }) });
     if (!response.ok && response.status !== 409) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not create the game.', response.status);
