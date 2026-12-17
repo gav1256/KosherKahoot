@@ -369,8 +369,17 @@ test('M5 state contract, sample quiz, board and complete HTTP gameplay', async t
 });
 test('M4 quiz bounds reject malformed inputs', () => {
   const q = { title: 'Example', questions: [{ text: 'Question', answers: ['A', 'B', 'C', 'D'], correctIndex: 0, seconds: 20 }] };
-  assert.throws(() => validateQuiz({ ...q, questions: [] }), /1 and 100/);
+  assert.equal(validateQuiz({ ...q, questions: [] }).questions.length, 0); // a new game starts empty
   assert.throws(() => validateQuiz({ ...q, questions: [{ ...q.questions[0], seconds: -1 }] }), /5–300/);
   assert.throws(() => validateQuiz({ ...q, questions: [{ ...q.questions[0], image: 'https://example.com/image.png' }] }), /uploaded/);
   assert.throws(() => validateQuiz({ ...q, questions: [{ ...q.questions[0], correctIndex: 4 }] }), /correct/);
+});
+
+test('a game with no questions cannot open a lobby until one is written', t => {
+  const f = fixture(t);
+  f.game.saveQuiz({ title: 'Empty', titleHe: '', questions: [] });
+  assert.throws(() => f.game.action('lobby'), /at least one question/);
+  f.game.saveQuiz({ title: 'One', titleHe: '', questions: [{ text: 'Q?', answers: ['A', 'B'], correctIndex: 0 }] });
+  f.game.action('lobby');
+  assert.equal(f.store.data.game.phase, 'lobby');
 });

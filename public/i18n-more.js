@@ -4,6 +4,8 @@
 // speaker review. A missing Yiddish line falls back to Hebrew, a missing French line to English.
 globalThis.PartyLineI18nMore = Object.freeze({
   yi: {
+    "Write your first question": "שרייבט די ערשטע פראגע",
+    "Write at least one question in the quiz workshop first.": "שרייבט פריער אמווייניגסטנס איין פראגע אין דער קוויז־ווערקשטאט.",
     "Write the quiz in its main language, and in the second language if you chose one.": "שרייבט דעם קוויז אין דער הויפט־שפראך, און אין דער צווייטער שפראך אויב איר האט אויסגעקליבן איינע.",
     "Quiz title - Yiddish": "דער נאמען פון קוויז אויף אידיש",
     "Quiz title - French": "דער נאמען פון קוויז אויף פראנצויזיש",
@@ -537,6 +539,8 @@ globalThis.PartyLineI18nMore = Object.freeze({
     "The public join address is set by the host configuration.": "דער עפנטלעכער אריינגאנג־אדרעס ווערט באשטימט דורך דעם פירער׳ס איינשטעלונג."
   },
   fr: {
+    "Write your first question": "Écrivez votre première question",
+    "Write at least one question in the quiz workshop first.": "Écrivez d’abord au moins une question dans l’atelier du quiz.",
     "Write the quiz in its main language, and in the second language if you chose one.": "Écrivez le quiz dans sa langue principale, et dans la deuxième langue si vous en avez choisi une.",
     "Quiz title - Yiddish": "Titre du quiz en yiddish",
     "Quiz title - French": "Titre du quiz en français",
