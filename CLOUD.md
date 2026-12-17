@@ -69,6 +69,15 @@ npx wrangler@4 deploy
 
 The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
 
+## Business dashboard hub feed
+
+`GET /api/hub/v1` gives the owner's business dashboard KavPop!'s monthly figures and the notes users sent from
+`/suggest` (format: [HUB.md](HUB.md)). It is off until a long random token is set:
+
+```sh
+npx wrangler@4 secret put HUB_TOKEN
+```
+
 ## Phone line (Telnyx)
 
 Set the same values as the Windows `.env` as Worker secrets:
@@ -89,12 +98,25 @@ over, then **End event** gives it back, as before. Without them, set the Telnyx
 Voice API application's webhook URL to `https://<worker>/api/telnyx` once.
 Phone calls go to whichever game's join code the caller types (one shared number). `PHONE_GAME` is no longer needed.
 
-### More than one dial-in number (Israel + US)
+### More than one dial-in number (Israel, US, UK, Canada...)
 
-List every number in `TELNYX_PHONE_NUMBERS`, e.g. `IL:+972XXXXXXXXX,US:+1XXXXXXXXXX`
-(a Worker variable or secret). Assign each number in Telnyx to the same Voice API
-application. Callers on any number type the game code and reach the same games;
-screens show all the numbers with their country. Without it, `TELNYX_PHONE_NUMBER` (one number) is used.
+List every number in `TELNYX_PHONE_NUMBERS`, e.g.
+`IL:+97239707202,US:+18455528767,UK:+44XXXXXXXXXX,CA:+1XXXXXXXXXX` (a Worker variable or secret).
+Adding a number is only two steps: in Telnyx, assign it to the same Voice API
+application ("KavPop!"), then add it to this list. No code change or deploy is needed
+(a running lobby picks up the change when it is reopened).
+
+- Callers on any number type the game code and reach the same games; phone minutes are
+  metered the same way whichever number they call.
+- Screens show the numbers in the listed order, each with its flag and country name
+  (Hebrew and English), written the local way: `+972 3-970-7202`, `+1 845-552-8767`,
+  `+44 20 7123 4567`.
+- The country code before the colon is optional for +972, +1 and +44. `UK` and `GB`
+  both mean the United Kingdom. Canada and the US share +1: a Canadian area code (416,
+  604...) is shown as Canada, but write `CA:` anyway (a Canadian toll-free 8xx number needs it). Any other country needs its two-letter code (e.g.
+  `FR:+33...`); it gets its name from the browser, no flag, and the number is shown as typed.
+- Until `PHONE_DISPLAY=live`, screens show one filler number per listed country.
+- Without the list, `TELNYX_PHONE_NUMBER` (one number) is used.
 
 ### Later: LiveKit instead of Telnyx call control
 

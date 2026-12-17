@@ -85,10 +85,11 @@
     'A round of applause!':'מחיאות כפיים לכולם!', 'The friendly competition':'התחרות הידידותית', 'Your players will appear here.':'המשתתפים יופיעו כאן.',
     '{answered} / {total} answered':'{answered} מתוך {total} ענו',
     '{questions} questions - {players} on the line':'{questions} שאלות - {players} משתתפים מחוברים',
+    "Write your first question":"כתבו את השאלה הראשונה", "Write at least one question in the quiz workshop first.":"קודם כתבו לפחות שאלה אחת בעריכת החידון.",
     'Call':'חייגו', 'Open the lobby':'פתיחת חדר ההמתנה', 'Let us play':'מתחילים לשחק',
     'French':'צרפתית', 'Quiz title - French (optional)':'שם החידון - צרפתית (לא חובה)', 'Question - French (optional)':'השאלה - צרפתית (לא חובה)', 'Answer {number} - French (optional)':'תשובה {number} - צרפתית (לא חובה)',
     'Yiddish':'יידיש', 'Quiz title - Yiddish (optional)':'שם החידון - יידיש (לא חובה)', 'Question - Yiddish (optional)':'השאלה - יידיש (לא חובה)', 'Answer {number} - Yiddish (optional)':'תשובה {number} - יידיש (לא חובה)',
-    'Israel':'ישראל', 'USA':'ארה״ב',
+    'Israel':'ישראל', 'USA':'ארה״ב', 'UK':'בריטניה', 'Canada':'קנדה',
     'Show results':'הצגת התוצאות', 'Automatic mode':'מצב אוטומטי', 'Run automatically':'מעבר אוטומטי בין המסכים', 'Seconds on results':'שניות במסך התוצאות', 'Seconds on leaderboard':'שניות במסך המובילים', 'Save':'שמירה',
     'Off: the host presses Next for results, the leaderboard and the next question. On: the game moves on by itself after the seconds you choose.':'כבוי: המנחה לוחץ הבא לתוצאות, למובילים ולשאלה הבאה. פועל: המשחק עובר לבד אחרי מספר השניות שבחרתם.',
     'Automatic mode is on.':'המצב האוטומטי פועל.', 'Automatic mode is off. The host presses Next.':'המצב האוטומטי כבוי. המנחה לוחץ הבא.', 'Automatic mode saved.':'המצב האוטומטי נשמר.',
@@ -115,6 +116,7 @@
     'A game is in progress. Finish the game in Live studio before editing the quiz.':'מתקיים עכשיו משחק. יש לסיים אותו באולפן המשחק לפני עריכת החידון.',
     'Some legacy questions need Hebrew translations. Complete both languages before saving. The board shows a clear hint wherever a translation is missing.':'לחלק מהשאלות הישנות חסר תרגום לעברית. השלימו את שתי השפות לפני השמירה. בלוח יופיע סימון ברור בכל מקום שבו חסר תרגום.',
     'Your questions':'השאלות שלכם', 'Untitled question':'שאלה ללא כותרת', 'Add a question':'הוספת שאלה',
+    "Write the quiz in its main language, and in the second language if you chose one.":"כתבו את החידון בשפה הראשית, ובשפה השנייה אם בחרתם אחת.", "Quiz title - Yiddish":"שם החידון ביידיש", "Quiz title - French":"שם החידון בצרפתית", "Question - Yiddish":"השאלה ביידיש", "Question - French":"השאלה בצרפתית", "Answer {number} - Yiddish":"תשובה {number} ביידיש", "Answer {number} - French":"תשובה {number} בצרפתית", "Give the quiz a title.":"תנו לחידון שם.", "Question {number} needs text.":"בשאלה {number} חסר טקסט.",
     'Quiz title - English':'שם החידון באנגלית', 'Quiz title - Hebrew':'שם החידון בעברית',
     'Question {number}':'שאלה {number}', 'Move question up':'העברת השאלה למעלה', 'Move question down':'העברת השאלה למטה', 'Delete question':'מחיקת השאלה',
     'Question - English':'השאלה באנגלית', 'Question - Hebrew':'השאלה בעברית', 'Four possible answers':'ארבע תשובות אפשריות', 'One correct choice for both languages':'תשובה נכונה אחת לשתי השפות',
@@ -299,10 +301,15 @@
     'Cancel':'ביטול',
     'The public join address is set by the host configuration.':'כתובת ההצטרפות הציבורית נקבעת בהגדרות המנחה.',
   };
+  // Yiddish and French (public/i18n-more.js, loaded before this file when present):
+  // a missing Yiddish line falls back to Hebrew, a missing French line to English.
+  const more = globalThis.PartyLineI18nMore || {};
+  const yi = more.yi || {}, fr = more.fr || {};
+  const pick = (locale, key) => locale === 'he' ? he[key] : locale === 'yi' ? yi[key] ?? he[key] : locale === 'fr' ? fr[key] : key;
   globalThis.PartyLineI18n = Object.freeze({
-    has:key => Object.hasOwn(he,key),
+    has:(key, locale = 'he') => locale === 'en' || pick(locale, key) !== undefined,
     translate(locale,key,values={}) {
-      const message = locale === 'he' ? he[key] ?? key : key;
+      const message = pick(locale, key) ?? key;
       return String(message).replace(/\{(\w+)\}/g,(_,name) => `\u2068${values[name] ?? ''}\u2069`);
     },
   });

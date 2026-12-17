@@ -11,7 +11,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/home", "/games", "/games/", "/plans", "/plans/", "/admin", "/admin/", "/login", "/terms", "/terms/", "/privacy", "/privacy/", "/j/*", "/pay/*", "/g/*", "/api/*", "/uploads/*", "/play-image/*"]
+    "run_worker_first": ["/", "/home", "/en", "/en/", "/yi", "/yi/", "/fr", "/fr/", "/games", "/games/", "/plans", "/plans/", "/admin", "/admin/", "/login", "/terms", "/terms/", "/privacy", "/privacy/", "/suggest", "/suggest/", "/j/*", "/pay/*", "/g/*", "/api/*", "/uploads/*", "/play-image/*"]
   },
   "durable_objects": {
     "bindings": [

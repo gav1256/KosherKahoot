@@ -141,10 +141,13 @@ async function handle(request, env) {
 
   // ----- pages -----
   if (path === '/' || path === '/home') return asset(request, env, 'home.html');
+  // The home page in English, Yiddish and French (one address each, for search engines).
+  if ((match = path.match(/^\/(en|yi|fr)(\/?)$/))) return match[2] ? new Response(null, { status: 301, headers: { Location: `/${match[1]}${url.search}` } }) : asset(request, env, `home-${match[1]}.html`);
   if (path === '/games' || path === '/games/') return asset(request, env, 'games.html');
   if (path === '/plans' || path === '/plans/') return asset(request, env, 'plans.html');
   if (path === '/login') return asset(request, env, 'login.html');
   if (path === '/terms' || path === '/terms/') return asset(request, env, 'terms.html');
+  if (path === '/suggest' || path === '/suggest/') return asset(request, env, 'suggest.html');
   if (path === '/privacy' || path === '/privacy/') return asset(request, env, 'privacy.html');
   if (path === '/admin' || path === '/admin/') {
     const who = await whoIs(request, env);
@@ -234,7 +237,7 @@ async function handle(request, env) {
     const who = await whoIs(request, env);
     requireThat(who.uid || who.admin, 'Sign in first.', 401);
     const input = await readJson(request, 4096);
-    return hub(env, '/games', who, { method: 'POST', body: JSON.stringify({ title: input.title, titleHe: input.titleHe, theme: input.theme, origin }) });
+    return hub(env, '/games', who, { method: 'POST', body: JSON.stringify({ title: input.title, titleHe: input.titleHe, theme: input.theme, languages: input.languages, origin }) });
   }
   if ((match = /^\/api\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') return hub(env, `/games/${match[1]}`);
   if ((match = /^\/api\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {
@@ -314,6 +317,21 @@ async function handle(request, env) {
       return json(200, { number: await get(`phone_numbers/${encodeURIComponent(env.TELNYX_PHONE_NUMBER_ID)}`), app: await get(`call_control_applications/${encodeURIComponent(env.TELNYX_GAME_CONNECTION_ID)}`), restoreId: env.TELNYX_RESTORE_CONNECTION_ID, gameId: env.TELNYX_GAME_CONNECTION_ID, phone: env.TELNYX_PHONE_NUMBER });
     }
     throw new AppError('Route not found.', 404);
+  }
+
+  // ----- the business dashboard hub (HUB.md) -----
+  // KavPop!'s own monthly figures and the notes users sent, for the owner's dashboard. Read only, and only with the
+  // HUB_TOKEN secret as a bearer token; with no HUB_TOKEN set the feed is off.
+  if (path === '/api/hub/v1' && method === 'GET') {
+    requireThat(env.HUB_TOKEN, 'The hub feed is off.', 404);
+    const given = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
+    requireThat(given && sameText(given, env.HUB_TOKEN), 'Not allowed.', 401);
+    return hubOf(env).fetch(`https://hub/hub-feed?months=${encodeURIComponent(url.searchParams.get('months') ?? '24')}`);
+  }
+  // A suggestion, bug report or question from anyone on the site.
+  if (path === '/api/feedback' && method === 'POST') {
+    const input = await readJson(request, 8 * 1024);
+    return hubOf(env).fetch('https://hub/feedback', { method: 'POST', body: JSON.stringify({ input, ip }) });
   }
 
   // ----- question submissions and pictures -----
