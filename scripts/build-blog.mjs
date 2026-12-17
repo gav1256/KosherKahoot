@@ -88,6 +88,7 @@ ${alternates.map(a => `  <link rel="alternate" hreflang="${a.lang}" href="${a.ur
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
   <script src="/theme.js"></script>
+  <script src="/stats.js" defer></script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/brand.css">
@@ -99,7 +100,7 @@ function header(lang) {
   const t = UI[lang];
   return `<header class="top"><a class="brand kp-brand" href="/" aria-label="KavPop!"><img class="kp-icon" src="/favicon.svg" alt=""><span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span></a><nav><a href="/blog/">${t.blog}</a><a href="/plans">${t.prices}</a><a href="/">${t.home}</a></nav></header>`;
 }
-const cta = lang => `<p class="blog-cta"><a class="btn" href="/">${UI[lang].play}</a></p>`;
+const cta = lang => `<p class="blog-cta"><a class="btn" href="/" data-track="start_game" data-track-label="blog">${UI[lang].play}</a></p>`;
 
 export function build({ drafts = false } = {}) {
   const dir = join(ROOT, 'content/blog');

@@ -46,6 +46,9 @@ one shared phone number for every game, and paid plans (PayPal).
   join codes, orders, prices, the question submissions and uploaded pictures.
 - `cloud/phone.mjs` (PhoneLine) answers every call on the shared number, asks
   for the game code, and hands the call to that game's room.
+- `cloud/stats.mjs` (Stats) counts site visits without cookies for the business
+  dashboard's `traffic` block (see HUB.md). Its binding `STATS` comes with the
+  `v3` migration in `wrangler.jsonc`; a normal `wrangler deploy` creates it.
 - `public/cloud.js` lets the existing host, board and phone pages work under
   `/g/<game>/` and receive live updates over one websocket instead of polling.
 - Everything fits the Workers free plan (Durable Objects with SQLite storage).

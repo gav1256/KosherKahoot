@@ -10,6 +10,7 @@
 //   /g/<game>/join         players on their phones
 //   /g/<game>/submit       send a question for this game
 //   /api/telnyx            the shared phone number (signed Telnyx webhooks)
+//   /api/stats             page-view and click beacons for the cookieless site statistics (cloud/stats.mjs)
 import { AppError, requireThat } from '../lib/store.mjs';
 import { json, readJson, errorResponse, storeImage } from './common.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText } from './auth.mjs';
@@ -18,6 +19,7 @@ import { reportText, mimeMessage, previousMonth } from './finance.mjs';
 export { GameRoom } from './room.mjs';
 export { Hub } from './hub.mjs';
 export { PhoneLine } from './phone.mjs';
+export { Stats } from './stats.mjs';
 
 const ADMIN = 'kk_admin', USER = 'kk_user', GUEST = 'kk_guest';
 const SESSION_SECONDS = 30 * 24 * 3600, GUEST_SECONDS = 2 * 24 * 3600;
@@ -26,6 +28,12 @@ let cachedSecret, defaultReady = false;
 const hubOf = env => env.HUB.get(env.HUB.idFromName('hub'));
 const roomOf = (env, slug) => env.ROOM.get(env.ROOM.idFromName(slug));
 const phoneOf = env => env.PHONE.get(env.PHONE.idFromName('line'));
+const statsOf = env => env.STATS.get(env.STATS.idFromName('stats'));
+// Site statistics must never get in the way of the page or the purchase they count.
+async function countStat(env, path, body) {
+  try { if (env.STATS) await statsOf(env).fetch(`https://stats${path}`, { method: 'POST', body: JSON.stringify(body) }); }
+  catch (error) { console.error('stats', error?.message || error); }
+}
 function hub(env, path, who, init = {}) {
   const headers = new Headers(init.headers);
   headers.set('x-kk-who', JSON.stringify(who ?? {}));
@@ -93,6 +101,18 @@ async function handle(request, env) {
     // Every call reaches the shared phone line first; it routes by game code.
     return phoneOf(env).fetch(new Request('https://phone/telnyx', { method: 'POST', headers: request.headers, body: request.body }));
   }
+  if (path === '/api/stats' && method === 'POST') {
+    // One page view or click from public/stats.js (navigator.sendBeacon, same origin, text/plain). The IP and the
+    // user agent only go into today's visitor hash (cloud/stats.mjs) and are not stored. The site owner's own
+    // visits (signed in with the site password) are not counted.
+    const raw = await request.text();
+    if (raw.length <= 2048 && !readCookie(request, ADMIN) && !request.headers.get('x-maint-key')) {
+      let beacon = null;
+      try { beacon = JSON.parse(raw); } catch { /* not a beacon */ }
+      if (beacon) await countStat(env, '/beacon', { beacon, meta: { ip, ua: request.headers.get('user-agent') ?? '', country: request.headers.get('cf-ipcountry') ?? '', site: url.host } });
+    }
+    return new Response(null, { status: 204 });
+  }
   if (!defaultReady) { await hubOf(env).fetch('https://hub/ensure-default', { method: 'POST', body: JSON.stringify({ origin }) }); defaultReady = true; }
   let match;
 
@@ -152,6 +172,8 @@ async function handle(request, env) {
     const response = await hub(env, path.endsWith('signup') ? '/users/signup' : '/users/signin', {}, { method: 'POST', body: JSON.stringify({ email: input.email, password: input.password, name: input.name, ip }) });
     if (!response.ok) return response;
     const { user } = await response.json();
+    // A new account counts for the campaign that brought the visit (the tab's landing page, from public/stats.js).
+    if (path.endsWith('signup')) await countStat(env, '/signup', { landing: input.landing && typeof input.landing === 'object' ? input.landing : null });
     const value = await signValue(await secret(env), 'user', user.id, SESSION_SECONDS);
     return json(200, { ok: true, user: { email: user.email, name: user.name } }, { 'Set-Cookie': cookie(USER, value, SESSION_SECONDS, isSecure(url)) });
   }
@@ -212,7 +234,7 @@ async function handle(request, env) {
     // Test-mode PayPal money is not real: only the site admin may try it, so nobody gets a free plan.
     requireThat(paypalMode(env) === 'live' || who.admin, 'Payments are in test mode. Only the site admin can try them for now.', 403);
     const input = await readJson(request, 2048);
-    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId }) });
+    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId, landing: input.landing }) });
     if (!created.ok) return created;
     const order = await created.json();
     const pay = await createOrder(env, { orderId: order.id, amount: order.amount, currency: order.currency, description: order.description, returnUrl: `${origin}/pay/return?order=${order.id}`, cancelUrl: `${origin}/pay/cancel?order=${order.id}` });
@@ -277,7 +299,12 @@ async function handle(request, env) {
     requireThat(env.HUB_TOKEN, 'The hub feed is off.', 404);
     const given = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
     requireThat(given && sameText(given, env.HUB_TOKEN), 'Not allowed.', 401);
-    return hubOf(env).fetch(`https://hub/hub-feed?months=${encodeURIComponent(url.searchParams.get('months') ?? '24')}`);
+    const feed = await hubOf(env).fetch(`https://hub/hub-feed?months=${encodeURIComponent(url.searchParams.get('months') ?? '24')}`);
+    if (!feed.ok || !env.STATS) return feed;
+    // The optional "traffic" block: website figures, counts only. If it cannot be read the hub keeps what it had.
+    const body = await feed.json();
+    try { body.traffic = (await (await statsOf(env).fetch('https://stats/traffic')).json()).traffic; } catch (error) { console.error('stats', error?.message || error); }
+    return json(200, body);
   }
   // A suggestion, bug report or question from anyone on the site.
   if (path === '/api/feedback' && method === 'POST') {

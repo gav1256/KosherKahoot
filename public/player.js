@@ -290,6 +290,7 @@
     const nameInput = element('input'); nameInput.id = 'player-name'; nameInput.name = 'name'; nameInput.type = 'text'; nameInput.maxLength = 40; nameInput.required = true; nameInput.autocomplete = 'nickname'; nameInput.dir = 'auto'; nameInput.placeholder = t('namePlaceholder'); nameInput.value = nickname; nameInput.disabled = joining;
     nameField.append(nameInput);
     const submit = element('button', 'primary', t(joining ? 'joining' : 'join')); submit.type = 'submit'; submit.disabled = joining;
+    submit.dataset.track = 'join_game'; submit.dataset.trackLabel = 'player'; // site statistics (public/stats.js)
     form.append(nameField, submit); card.append(form, element('p', 'fine-print', t('privacy'))); root.append(card);
   }
   function connection() {

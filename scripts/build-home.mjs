@@ -96,6 +96,7 @@ ${structuredData(lang).map(d => `  <script type="application/ld+json">${json(d)}
   <link rel="stylesheet" href="/brand.css">
   <script src="/kp-select.js" defer></script>
   <link rel="stylesheet" href="/site.css">
+  <script src="/stats.js" defer></script>
   <script src="/site.js" defer></script>
   <script src="/home.js" defer></script>
 </head>

@@ -8,6 +8,7 @@ import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, orders
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback } from './hubfeed.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
+import { cleanLanding, hasCampaign } from './traffic.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const GUEST_HOURS = 24;
@@ -71,6 +72,12 @@ export async function translateMissing(ai, q) {
   return { ...q, text: text[0], textHe: text[1], answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
 }
 
+// The landing page sent with a purchase, kept with the order only if it names a campaign.
+function orderLanding(input) {
+  const landing = cleanLanding(input);
+  return hasCampaign(landing) ? JSON.stringify(landing) : null;
+}
+
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -86,6 +93,9 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS phone_usage (month TEXT PRIMARY KEY, seconds INTEGER NOT NULL)`);
     // The dashboard hub: which payment provider took an order, games played each month, and notes users send.
     try { this.sql.exec(`ALTER TABLE orders ADD COLUMN provider TEXT`); } catch { /* already there */ }
+    // Site statistics: the landing page (referrer host and utm_* values) of the visit that led to the order, so a
+    // paid order counts for its campaign (cloud/stats.mjs). No id that follows a person.
+    try { this.sql.exec(`ALTER TABLE orders ADD COLUMN landing TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS activity (month TEXT NOT NULL, slug TEXT NOT NULL, lobbies INTEGER NOT NULL, PRIMARY KEY (month, slug))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
     this.attempts = new Map();
@@ -347,7 +357,7 @@ export class Hub extends DurableObject {
   }
 
   // ----- orders (PayPal) -----
-  createOrder({ uid, kind, slug, passId }) {
+  createOrder({ uid, kind, slug, passId, landing }) {
     const user = this.user(uid), pricing = this.pricing();
     requireThat(user, 'Sign in first.', 401);
     requireThat(this.limit(`order:${uid}`, 20, 3600000), 'Too many purchases started. Try again later.', 429);
@@ -372,7 +382,7 @@ export class Hub extends DurableObject {
     }
     requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
     const id = crypto.randomUUID();
-    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now());
+    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at, landing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now(), orderLanding(landing));
     return { id, amount, currency: pricing.currency, description };
   }
   // Bought extra minutes belong to one game and do not run out with a pass.
@@ -419,10 +429,20 @@ export class Hub extends DurableObject {
     } catch (error) {
       // Money taken but nothing to give (the game was deleted): the admin sorts it out.
       this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), Number.isFinite(fee) ? fee : null, id);
+      await this.countPaid(row);
       return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     }
     this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, Number.isFinite(fee) ? fee : null, id);
+    await this.countPaid(row);
     return { ok: true, kind: row.kind, slug: row.slug };
+  }
+  // Site statistics: a paid order (any provider) counts for the campaign of the visit it came from.
+  async countPaid(row) {
+    if (!row.landing || !this.env.STATS) return;
+    try {
+      const stats = this.env.STATS.get(this.env.STATS.idFromName('stats'));
+      await stats.fetch('https://stats/paid', { method: 'POST', body: JSON.stringify({ landing: JSON.parse(row.landing), amount: row.amount }) });
+    } catch (error) { console.error('stats', error?.message || error); }
   }
   // ----- money: monthly reports, expenses, refunds -----
   paidOrders(month) {

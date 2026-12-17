@@ -33,6 +33,7 @@ export function makeEnv(dataDir = DATA_DIR) {
   env.ROOM = new Namespace(worker.GameRoom, { dataDir, env });
   env.HUB = new Namespace(worker.Hub, { dataDir, env });
   env.PHONE = new Namespace(worker.PhoneLine, { dataDir, env });
+  env.STATS = new Namespace(worker.Stats, { dataDir, env });
   return env;
 }
 

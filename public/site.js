@@ -35,6 +35,8 @@ window.Site = (() => {
     } else if (event.target.id === 'lang-switch-2') { L.setSecondary(event.target.value); location.reload(); }
   });
   async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
+    // A sign-up or a purchase carries the tab's landing page (public/stats.js), so it counts for its campaign.
+    if ((path === '/api/account/signup' || path === '/api/buy') && body && typeof body === 'object' && window.KavStats) body = { ...body, landing: window.KavStats.landing() };
     const response = await fetch(path, { method, cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) { const error = new Error(data.error || `Error ${response.status}`); error.status = response.status; throw error; }
@@ -63,7 +65,7 @@ window.Site = (() => {
   // Footer with the terms, privacy and support links on the public pages (not on game screens).
   function footer() {
     const link = (href, he, en) => `<a href="${href}">${L.lines(he, en).map(x => span(x)).join(' · ')}</a>`;
-    return `<footer class="site-foot">${link('/terms', 'תנאי שימוש', 'Terms')}${link('/privacy', 'פרטיות', 'Privacy')}${link('/suggest', 'הצעות', 'Suggestions')}<a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span>${link('https://callkav.com', 'גם שלנו', 'Also by us: CallKav')}</footer>`;
+    return `<footer class="site-foot">${link('/terms', 'תנאי שימוש', 'Terms')}${link('/privacy', 'פרטיות', 'Privacy')}${link('/suggest', 'הצעות', 'Suggestions').replace('<a ', '<a data-track="suggest" data-track-label="footer" ')}<a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span>${link('https://callkav.com', 'גם שלנו', 'Also by us: CallKav')}</footer>`;
   }
   // Short "you agree" line for sign-up ('signup') and checkout ('pay').
   const AGREE = {

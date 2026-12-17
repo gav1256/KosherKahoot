@@ -14,14 +14,14 @@
       <label for="code">${bi('הקוד שעל המסך', 'The code on the screen')}</label>
       <input id="code" class="code-input" inputmode="numeric" autocomplete="off" pattern="[0-9]*" maxlength="8" dir="ltr" value="${esc((params.get('code') ?? '').replace(/\D/g, ''))}" placeholder="123456" required autofocus>
       <div id="jm">${params.get('missing') ? `<div class="msg err">${bi('לא מצאנו משחק עם הקוד הזה', 'No game has this code')}</div>` : ''}</div>
-      <div class="actions">${btn('type="submit"', 'כניסה למשחק', 'Join', 'wide')}</div>
+      <div class="actions">${btn('type="submit" data-track="join_game" data-track-label="home"', 'כניסה למשחק', 'Join', 'wide')}</div>
     </form>
     <section class="card">
       <h2>${bi('להנחות משחק', 'Host a game')}</h2>
       <div class="actions">
-        ${signedIn ? btn('href="/games"', 'המשחקים שלי', 'My games') : btn('href="/login?mode=signup"', 'פתיחת חשבון', 'Create an account')}
-        ${btn('type="button" id="guest"', m.guest ? 'המשחק שלי כאורח' : 'משחק כאורח, בלי הרשמה', m.guest ? 'My guest game' : 'Play as a guest, no sign-up', 'alt')}
-        ${btn('href="/plans"', 'מחירים', 'Prices', 'alt')}
+        ${signedIn ? btn('href="/games"', 'המשחקים שלי', 'My games') : btn('href="/login?mode=signup" data-track="start_game" data-track-label="signup"', 'פתיחת חשבון', 'Create an account')}
+        ${btn('type="button" id="guest" data-track="start_game" data-track-label="guest"', m.guest ? 'המשחק שלי כאורח' : 'משחק כאורח, בלי הרשמה', m.guest ? 'My guest game' : 'Play as a guest, no sign-up', 'alt')}
+        ${btn('href="/plans" data-track="plans" data-track-label="home"', 'מחירים', 'Prices', 'alt')}
       </div>
       <p class="hint">${bi('משחק אורח נמחק אחרי יום. שמרו את השאלות כקובץ zip ופתחו אותו בפעם הבאה.', 'A guest game is deleted after a day. Save your questions as a zip file and open it next time.')}</p>
       <div id="gm"></div>
