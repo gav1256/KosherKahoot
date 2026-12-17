@@ -6,8 +6,9 @@ import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLangua
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback } from './hubfeed.mjs';
-import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
+import { cleanLanding, hasCampaign } from './traffic.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const GUEST_HOURS = 24;
@@ -71,6 +72,12 @@ export async function translateMissing(ai, q) {
   return { ...q, text: text[0], textHe: text[1], answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
 }
 
+// The landing page sent with a purchase, kept with the order only if it names a campaign.
+function orderLanding(input) {
+  const landing = cleanLanding(input);
+  return hasCampaign(landing) ? JSON.stringify(landing) : null;
+}
+
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -80,12 +87,17 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', pass TEXT NOT NULL, created_at INTEGER NOT NULL, member_until INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0)`);
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
+    // Launch-offer phone time left (NULL = not used yet, the full grant).
+    try { this.sql.exec(`ALTER TABLE users ADD COLUMN promo_seconds INTEGER`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
-    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
+    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER', 'provider TEXT']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS phone_usage (month TEXT PRIMARY KEY, seconds INTEGER NOT NULL)`);
     // The dashboard hub: which payment provider took an order, games played each month, and notes users send.
     try { this.sql.exec(`ALTER TABLE orders ADD COLUMN provider TEXT`); } catch { /* already there */ }
+    // Site statistics: the landing page (referrer host and utm_* values) of the visit that led to the order, so a
+    // paid order counts for its campaign (cloud/stats.mjs). No id that follows a person.
+    try { this.sql.exec(`ALTER TABLE orders ADD COLUMN landing TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS activity (month TEXT NOT NULL, slug TEXT NOT NULL, lobbies INTEGER NOT NULL, PRIMARY KEY (month, slug))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
     this.attempts = new Map();
@@ -97,11 +109,13 @@ export class Hub extends DurableObject {
   ownerOf(game) { return game.owner ?? 'admin'; }
   user(id) {
     const row = id ? [...this.sql.exec(`SELECT * FROM users WHERE id = ?`, id)][0] : null;
-    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0 } : null;
+    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoSeconds: row.promo_seconds ?? null } : null;
   }
+  // Free (launch-offer) phone seconds used by everyone this month.
+  promoUsed(month = monthOf(Date.now())) { return this.ctx.storage.kv.get(`promoUsed:${month}`) ?? 0; }
   entitlementOf(game) {
-    const owner = this.ownerOf(game);
-    return entitlement(this.pricing(), { ...game, owner }, owner === 'admin' || owner === 'guest' ? null : this.user(owner));
+    const owner = this.ownerOf(game), pricing = this.pricing();
+    return entitlement(pricing, { ...game, owner }, owner === 'admin' || owner === 'guest' ? null : this.user(owner), Date.now(), { promoCapReached: this.promoUsed() >= pricing.promo.monthlyCap * 60 });
   }
   // Who may run (host) a game: the site admin, its owner, or the guest who made it.
   canHost(game, who) {
@@ -346,20 +360,23 @@ export class Hub extends DurableObject {
     return this.pushEntitlement(game);
   }
 
-  // ----- orders (PayPal) -----
-  createOrder({ uid, kind, slug, passId }) {
+  // ----- orders (Stripe or PayPal) -----
+  createOrder({ uid, kind, slug, passId, landing }) {
     const user = this.user(uid), pricing = this.pricing();
     requireThat(user, 'Sign in first.', 401);
     requireThat(this.limit(`order:${uid}`, 20, 3600000), 'Too many purchases started. Try again later.', 429);
     if (kind === 'member') { slug = null; passId = null; }
     requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
     let amount, players = null, description;
+    const sale = forSale(pricing);
+    requireThat(kind !== 'member' || sale.member, 'Games up to the free limit are free right now: no membership needed.', 409);
     if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days, ${pricing.member.minutes} phone minutes`; }
     else if (kind === 'minutes') {
       passId = null;
       const game = this.game(slug);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy minutes for your own game.', 403);
       requireThat(this.entitlementOf(game).phone, 'This game has no phone line yet. Buy a pass or membership first.', 409);
+      requireThat(!sale.minutesFor || sale.minutesFor.includes(this.entitlementOf(game).reason), 'Extra minutes are sold only for games with a pass right now.', 409);
       amount = pricing.extra.price; players = pricing.extra.minutes;
       description = `${pricing.extra.minutes} extra phone minutes for one game`;
     } else {
@@ -367,13 +384,14 @@ export class Hub extends DurableObject {
       const game = this.game(slug), pass = pricing.passes.find(p => p.id === passId);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy a pass for your own game.', 403);
       requireThat(pass, 'Unknown pass.');
+      requireThat(sale.passIds.includes(pass.id), 'Games this size are free right now.', 409);
       amount = passPrice(pricing, pass, user.memberUntil > Date.now()); players = pass.players;
       description = `Game pass: up to ${pass.players} players and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
     }
     requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
     const id = crypto.randomUUID();
-    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now());
-    return { id, amount, currency: pricing.currency, description };
+    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at, landing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now(), orderLanding(landing));
+    return { id, amount, currency: pricing.currency, description, email: user.email };
   }
   // Bought extra minutes belong to one game and do not run out with a pass.
   // (For a 'minutes' order the orders.players column holds the minutes.)
@@ -397,6 +415,14 @@ export class Hub extends DurableObject {
     game.phoneUsedSeconds = (game.phoneUsedSeconds ?? 0) + seconds;
     this.sql.exec(`INSERT INTO phone_usage (month, seconds) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET seconds = seconds + excluded.seconds`, monthOf(Date.now()), seconds);
     this.saveGames(games);
+    if (split.promo && user) {
+      const pricing = this.pricing(), month = monthOf(Date.now()), before = this.promoUsed(month);
+      this.sql.exec(`UPDATE users SET promo_seconds = MAX(0, COALESCE(promo_seconds, ?) - ?) WHERE id = ?`, pricing.promo.minutes * 60, split.promo, user.id);
+      this.ctx.storage.kv.put(`promoUsed:${month}`, before + split.promo);
+      for (const other of games.filter(g => g.owner === user.id && g.slug !== slug)) await this.pushEntitlement(other);
+      // The month's free minutes just ran out: turn the phone off on every free game.
+      if (before < pricing.promo.monthlyCap * 60 && before + split.promo >= pricing.promo.monthlyCap * 60) for (const other of games.filter(g => g.slug !== slug)) if (this.entitlementOf(other).reason === 'free') await this.pushEntitlement(other);
+    }
     if (split.member && user) {
       this.sql.exec(`UPDATE users SET phone_seconds = MAX(0, phone_seconds - ?) WHERE id = ?`, split.member, user.id);
       // A member's minutes are shared by all their games: tell the others.
@@ -408,9 +434,11 @@ export class Hub extends DurableObject {
   async markPaid(id, { amount, currency, providerId, fee }) {
     const row = this.order(id);
     requireThat(row, 'Order not found.', 404);
-    if (row.status === 'paid') return { ok: true, already: true, kind: row.kind, slug: row.slug };
+    // 'giving': the return page and Stripe's webhook can arrive together; give only once.
+    if (row.status === 'paid' || row.status === 'giving') return { ok: true, already: true, kind: row.kind, slug: row.slug };
     if (row.status === 'paid-not-given') return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     requireThat(Math.abs(Number(amount) - row.amount) < 0.01 && currency === row.currency, 'The paid amount does not match the order.', 409);
+    this.sql.exec(`UPDATE orders SET status = 'giving' WHERE id = ?`, id);
     const pricing = this.pricing();
     try {
       if (row.kind === 'member') await this.updateUser(row.user_id, { addPhoneMinutes: pricing.member.minutes, memberDays: pricing.member.days });
@@ -419,10 +447,20 @@ export class Hub extends DurableObject {
     } catch (error) {
       // Money taken but nothing to give (the game was deleted): the admin sorts it out.
       this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), Number.isFinite(fee) ? fee : null, id);
+      await this.countPaid(row);
       return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     }
     this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, Number.isFinite(fee) ? fee : null, id);
+    await this.countPaid(row);
     return { ok: true, kind: row.kind, slug: row.slug };
+  }
+  // Site statistics: a paid order (any provider) counts for the campaign of the visit it came from.
+  async countPaid(row) {
+    if (!row.landing || !this.env.STATS) return;
+    try {
+      const stats = this.env.STATS.get(this.env.STATS.idFromName('stats'));
+      await stats.fetch('https://stats/paid', { method: 'POST', body: JSON.stringify({ landing: JSON.parse(row.landing), amount: row.amount }) });
+    } catch (error) { console.error('stats', error?.message || error); }
   }
   // ----- money: monthly reports, expenses, refunds -----
   paidOrders(month) {
@@ -616,7 +654,7 @@ export class Hub extends DurableObject {
       if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }
       if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return new Response(this.backupStream(), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } }); }
-      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing() });
+      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), forSale: forSale(this.pricing()), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
       if (path === '/pricing' && method === 'PUT') {
         requireThat(who.admin, 'Admin only.', 403);
         this.ctx.storage.kv.put('pricing', cleanPricing(await request.json()));

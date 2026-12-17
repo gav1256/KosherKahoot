@@ -10,14 +10,18 @@
 //   /g/<game>/join         players on their phones
 //   /g/<game>/submit       send a question for this game
 //   /api/telnyx            the shared phone number (signed Telnyx webhooks)
+//   /api/stripe            Stripe payment webhooks (signed)
+//   /api/stats             page-view and click beacons for the cookieless site statistics (cloud/stats.mjs)
 import { AppError, requireThat } from '../lib/store.mjs';
 import { json, readJson, errorResponse, storeImage } from './common.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
+import { createCheckout, readCheckout, stripeReady, stripeMode, verifyWebhook } from './stripe.mjs';
 import { reportText, mimeMessage, previousMonth } from './finance.mjs';
 export { GameRoom } from './room.mjs';
 export { Hub } from './hub.mjs';
 export { PhoneLine } from './phone.mjs';
+export { Stats } from './stats.mjs';
 
 const ADMIN = 'kk_admin', USER = 'kk_user', GUEST = 'kk_guest';
 const SESSION_SECONDS = 30 * 24 * 3600, GUEST_SECONDS = 2 * 24 * 3600;
@@ -26,6 +30,12 @@ let cachedSecret, defaultReady = false;
 const hubOf = env => env.HUB.get(env.HUB.idFromName('hub'));
 const roomOf = (env, slug) => env.ROOM.get(env.ROOM.idFromName(slug));
 const phoneOf = env => env.PHONE.get(env.PHONE.idFromName('line'));
+const statsOf = env => env.STATS.get(env.STATS.idFromName('stats'));
+// Site statistics must never get in the way of the page or the purchase they count.
+async function countStat(env, path, body) {
+  try { if (env.STATS) await statsOf(env).fetch(`https://stats${path}`, { method: 'POST', body: JSON.stringify(body) }); }
+  catch (error) { console.error('stats', error?.message || error); }
+}
 function hub(env, path, who, init = {}) {
   const headers = new Headers(init.headers);
   headers.set('x-kk-who', JSON.stringify(who ?? {}));
@@ -80,11 +90,34 @@ function asset(request, env, file) {
 function redirect(location, headers = {}) { return new Response(null, { status: 302, headers: { Location: location, ...headers } }); }
 const isSecure = url => url.protocol === 'https:';
 
+// Ways to pay: Stripe (cards, Apple Pay, Google Pay) first, PayPal next. A way in test
+// mode is only offered to the site admin, so nobody gets a plan for test money.
+// PAYMENT_PROVIDERS ("stripe,paypal") can switch one off or change the order.
+const PAYERS = {
+  stripe: { ready: stripeReady, mode: stripeMode },
+  paypal: { ready: paypalReady, mode: paypalMode }
+};
+function payWays(env, who) {
+  const order = String(env.PAYMENT_PROVIDERS || 'stripe,paypal').split(',').map(x => x.trim()).filter(x => PAYERS[x]);
+  return order.filter(id => PAYERS[id].ready(env)).map(id => ({ id, mode: PAYERS[id].mode(env) })).filter(w => w.mode === 'live' || who?.admin);
+}
+// What /api/me reports: the ways this visitor may pay, and "live"/"sandbox" for the first.
+function paymentsInfo(env, who) {
+  const pay = payWays(env, who);
+  return { payments: pay[0]?.mode ?? null, pay };
+}
+// Gives what was bought once a payment provider says the money is in.
+async function settle(env, orderId, result, providerId) {
+  const marked = await hub(env, `/orders/${orderId}/paid`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, providerId, fee: result.fee }) });
+  const outcome = await marked.json().catch(() => ({}));
+  return marked.ok && !outcome.needsAdmin;
+}
+
 async function handle(request, env) {
   const url = new URL(request.url), path = url.pathname, method = request.method, origin = url.origin;
   const ip = request.headers.get('cf-connecting-ip') || 'local';
   // Cookie-signed actions must come from our own pages.
-  if (!['GET', 'HEAD'].includes(method) && path !== '/api/telnyx') {
+  if (!['GET', 'HEAD'].includes(method) && path !== '/api/telnyx' && path !== '/api/stripe') {
     const from = request.headers.get('origin');
     requireThat(!from || from === origin, 'Origin is not allowed.', 403);
     requireThat(!['cross-site', 'same-site'].includes(request.headers.get('sec-fetch-site')), 'Cross-site requests are not allowed.', 403);
@@ -92,6 +125,36 @@ async function handle(request, env) {
   if (path === '/api/telnyx' && method === 'POST') {
     // Every call reaches the shared phone line first; it routes by game code.
     return phoneOf(env).fetch(new Request('https://phone/telnyx', { method: 'POST', headers: request.headers, body: request.body }));
+  }
+  if (path === '/api/stripe' && method === 'POST') {
+    // Stripe says a Checkout payment finished. This covers buyers who close the tab
+    // before coming back. Only the session id is used: its details are read from Stripe.
+    const raw = await request.text();
+    requireThat(raw.length < 256 * 1024, 'Too big.', 413);
+    if (!(await verifyWebhook(env, raw, request.headers.get('stripe-signature')))) return json(400, { error: 'Bad signature.' });
+    const event = JSON.parse(raw);
+    if (!['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type)) return json(200, { ignored: true });
+    const sessionId = event.data?.object?.id, orderId = event.data?.object?.client_reference_id ?? '';
+    if (!/^[a-f0-9-]{36}$/.test(orderId) || typeof sessionId !== 'string') return json(200, { ignored: true });
+    const { order } = await (await hub(env, `/orders/${orderId}`)).json().catch(() => ({}));
+    if (!order || order.provider !== 'stripe' || order.provider_id !== sessionId) return json(200, { ignored: true });
+    if (order.status === 'paid' || order.status === 'paid-not-given') return json(200, { ok: true });
+    const result = await readCheckout(env, sessionId);
+    if (!result.paid || result.customId !== orderId) return json(200, { paid: false });
+    await settle(env, orderId, result, sessionId);
+    return json(200, { ok: true });
+  }
+  if (path === '/api/stats' && method === 'POST') {
+    // One page view or click from public/stats.js (navigator.sendBeacon, same origin, text/plain). The IP and the
+    // user agent only go into today's visitor hash (cloud/stats.mjs) and are not stored. The site owner's own
+    // visits (signed in with the site password) are not counted.
+    const raw = await request.text();
+    if (raw.length <= 2048 && !readCookie(request, ADMIN) && !request.headers.get('x-maint-key')) {
+      let beacon = null;
+      try { beacon = JSON.parse(raw); } catch { /* not a beacon */ }
+      if (beacon) await countStat(env, '/beacon', { beacon, meta: { ip, ua: request.headers.get('user-agent') ?? '', country: request.headers.get('cf-ipcountry') ?? '', site: url.host } });
+    }
+    return new Response(null, { status: 204 });
   }
   if (!defaultReady) { await hubOf(env).fetch('https://hub/ensure-default', { method: 'POST', body: JSON.stringify({ origin }) }); defaultReady = true; }
   let match;
@@ -117,21 +180,20 @@ async function handle(request, env) {
     return redirect(`/g/${(await response.json()).slug}/join`);
   }
   if (path === '/pay/return' && method === 'GET') {
-    // Back from PayPal: take the money, then give what was bought.
+    // Back from Stripe or PayPal: check (PayPal: take) the money, then give what was bought.
     const orderId = url.searchParams.get('order') ?? '';
     requireThat(/^[a-f0-9-]{36}$/.test(orderId), 'Unknown order.', 404);
     const who = await whoIs(request, env);
     const { order } = await (await hub(env, `/orders/${orderId}`)).json();
     requireThat(order && order.user_id === who.uid, 'Sign in with the account that paid, then open this page again.', 403);
     if (order.status !== 'paid') {
-      requireThat(order.provider_id, 'This order was not sent to PayPal.', 409);
-      const result = await captureOrder(env, order.provider_id);
-      if (result.customId !== orderId) return redirect('/plans?paid=0');
-      // Captured but not final yet (PayPal review): don't tell them they weren't charged.
+      requireThat(order.provider_id, 'This order was not sent for payment.', 409);
+      const stripe = order.provider === 'stripe';
+      const result = stripe ? await readCheckout(env, order.provider_id) : await captureOrder(env, order.provider_id);
+      if (result.customId !== orderId || result.unpaid) return redirect('/plans?paid=0');
+      // Not final yet (PayPal review, a slow bank payment): don't tell them they weren't charged.
       if (!result.paid) return redirect('/plans?paid=pending');
-      const marked = await hub(env, `/orders/${orderId}/paid`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, providerId: order.provider_id, fee: result.fee }) });
-      const outcome = await marked.json().catch(() => ({}));
-      if (!marked.ok || outcome.needsAdmin) return redirect('/plans?paid=pending');
+      if (!(await settle(env, orderId, result, order.provider_id))) return redirect('/plans?paid=pending');
     } else if (order.status === 'paid-not-given') return redirect('/plans?paid=pending');
     return redirect(order.kind === 'minutes' ? '/games?paid=minutes' : order.kind === 'pass' ? `/games?paid=${encodeURIComponent(order.slug)}` : '/games?paid=member');
   }
@@ -152,6 +214,8 @@ async function handle(request, env) {
     const response = await hub(env, path.endsWith('signup') ? '/users/signup' : '/users/signin', {}, { method: 'POST', body: JSON.stringify({ email: input.email, password: input.password, name: input.name, ip }) });
     if (!response.ok) return response;
     const { user } = await response.json();
+    // A new account counts for the campaign that brought the visit (the tab's landing page, from public/stats.js).
+    if (path.endsWith('signup')) await countStat(env, '/signup', { landing: input.landing && typeof input.landing === 'object' ? input.landing : null });
     const value = await signValue(await secret(env), 'user', user.id, SESSION_SECONDS);
     return json(200, { ok: true, user: { email: user.email, name: user.name } }, { 'Set-Cookie': cookie(USER, value, SESSION_SECONDS, isSecure(url)) });
   }
@@ -167,9 +231,9 @@ async function handle(request, env) {
     // A guest whose game was already cleaned up starts fresh.
     if (who.guest && !(await hub(env, `/games/${who.guest}/access`, who).then(r => r.ok ? r.json() : {}).then(a => a.host).catch(() => false))) {
       delete who.guest;
-      return new Response(JSON.stringify({ admin: Boolean(who.admin), guest: null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, payments: paypalReady(env) ? paypalMode(env) : null }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie(GUEST, '', 0, isSecure(url)) } });
+      return new Response(JSON.stringify({ admin: Boolean(who.admin), guest: null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, ...paymentsInfo(env, who) }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie(GUEST, '', 0, isSecure(url)) } });
     }
-    return json(200, { admin: Boolean(who.admin), guest: who.guest ?? null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, payments: paypalReady(env) ? paypalMode(env) : null });
+    return json(200, { admin: Boolean(who.admin), guest: who.guest ?? null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, ...paymentsInfo(env, who) });
   }
   if (path === '/api/guest' && method === 'POST') {
     // Play without an account: a temporary game that lasts a day.
@@ -208,14 +272,20 @@ async function handle(request, env) {
   if (path === '/api/buy' && method === 'POST') {
     const who = await whoIs(request, env);
     requireThat(who.uid, 'Make an account or sign in first.', 401);
-    requireThat(paypalReady(env), 'Payments are not set up yet. Ask the site admin.', 503);
-    // Test-mode PayPal money is not real: only the site admin may try it, so nobody gets a free plan.
-    requireThat(paypalMode(env) === 'live' || who.admin, 'Payments are in test mode. Only the site admin can try them for now.', 403);
-    const input = await readJson(request, 2048);
-    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId }) });
+    const input = await readJson(request, 2048), ways = payWays(env, who);
+    requireThat(ways.length, payWays(env, { admin: true }).length ? 'Payments are in test mode. Only the site admin can try them for now.' : 'Payments are not set up yet. Ask the site admin.', payWays(env, { admin: true }).length ? 403 : 503);
+    const way = input.provider === undefined ? ways[0] : ways.find(w => w.id === input.provider);
+    requireThat(way, 'This way to pay is not available.', 400);
+    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId, landing: input.landing }) });
     if (!created.ok) return created;
     const order = await created.json();
-    const pay = await createOrder(env, { orderId: order.id, amount: order.amount, currency: order.currency, description: order.description, returnUrl: `${origin}/pay/return?order=${order.id}`, cancelUrl: `${origin}/pay/cancel?order=${order.id}` });
+    const urls = { returnUrl: `${origin}/pay/return?order=${order.id}`, cancelUrl: `${origin}/pay/cancel?order=${order.id}` };
+    if (way.id === 'stripe') {
+      const pay = await createCheckout(env, { orderId: order.id, amount: order.amount, currency: order.currency, description: order.description, email: order.email, ...urls });
+      await hub(env, `/orders/${order.id}/provider`, who, { method: 'POST', body: JSON.stringify({ providerId: pay.sessionId, provider: 'stripe' }) });
+      return json(200, { url: pay.url });
+    }
+    const pay = await createOrder(env, { orderId: order.id, amount: order.amount, currency: order.currency, description: order.description, ...urls });
     await hub(env, `/orders/${order.id}/provider`, who, { method: 'POST', body: JSON.stringify({ providerId: pay.paypalId, provider: 'paypal' }) });
     return json(200, { url: pay.approveUrl });
   }
@@ -244,6 +314,7 @@ async function handle(request, env) {
     }
     if (path === '/api/admin/users' && method === 'GET') return hub(env, '/users', who);
     if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if (path === '/api/admin/pricing' && method === 'GET') return hub(env, '/pricing', who);
     if (path === '/api/admin/pricing' && method === 'PUT') return hub(env, '/pricing', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
     if (path === '/api/admin/orders' && method === 'GET') return hub(env, '/orders', who);
     if ((match = /^\/api\/admin\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') return hub(env, `/orders/${match[1]}/refund`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 1024)) });
@@ -277,7 +348,12 @@ async function handle(request, env) {
     requireThat(env.HUB_TOKEN, 'The hub feed is off.', 404);
     const given = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
     requireThat(given && sameText(given, env.HUB_TOKEN), 'Not allowed.', 401);
-    return hubOf(env).fetch(`https://hub/hub-feed?months=${encodeURIComponent(url.searchParams.get('months') ?? '24')}`);
+    const feed = await hubOf(env).fetch(`https://hub/hub-feed?months=${encodeURIComponent(url.searchParams.get('months') ?? '24')}`);
+    if (!feed.ok || !env.STATS) return feed;
+    // The optional "traffic" block: website figures, counts only. If it cannot be read the hub keeps what it had.
+    const body = await feed.json();
+    try { body.traffic = (await (await statsOf(env).fetch('https://stats/traffic')).json()).traffic; } catch (error) { console.error('stats', error?.message || error); }
+    return json(200, body);
   }
   // A suggestion, bug report or question from anyone on the site.
   if (path === '/api/feedback' && method === 'POST') {

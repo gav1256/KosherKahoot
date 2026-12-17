@@ -35,6 +35,8 @@ window.Site = (() => {
     } else if (event.target.id === 'lang-switch-2') { L.setSecondary(event.target.value); location.reload(); }
   });
   async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
+    // A sign-up or a purchase carries the tab's landing page (public/stats.js), so it counts for its campaign.
+    if ((path === '/api/account/signup' || path === '/api/buy') && body && typeof body === 'object' && window.KavStats) body = { ...body, landing: window.KavStats.landing() };
     const response = await fetch(path, { method, cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) { const error = new Error(data.error || `Error ${response.status}`); error.status = response.status; throw error; }
@@ -63,7 +65,7 @@ window.Site = (() => {
   // Footer with the terms, privacy and support links on the public pages (not on game screens).
   function footer() {
     const link = (href, he, en) => `<a href="${href}">${L.lines(he, en).map(x => span(x)).join(' · ')}</a>`;
-    return `<footer class="site-foot">${link('/terms', 'תנאי שימוש', 'Terms')}${link('/privacy', 'פרטיות', 'Privacy')}${link('/suggest', 'הצעות', 'Suggestions')}<a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span>${link('https://callkav.com', 'גם שלנו', 'Also by us: CallKav')}</footer>`;
+    return `<footer class="site-foot">${link('/terms', 'תנאי שימוש', 'Terms')}${link('/privacy', 'פרטיות', 'Privacy')}${link('/suggest', 'הצעות', 'Suggestions').replace('<a ', '<a data-track="suggest" data-track-label="footer" ')}<a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span>${link('https://callkav.com', 'גם שלנו', 'Also by us: CallKav')}</footer>`;
   }
   // Short "you agree" line for sign-up ('signup') and checkout ('pay').
   const AGREE = {
@@ -89,5 +91,30 @@ window.Site = (() => {
     const next = Math.min(Number(range.max), Math.max(Number(range.min), Number(range.value) + Number(button.dataset.step)));
     range.value = next; range.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  return { esc, bi, pair, plain, tx, L, api, top, agree, logo, navLink, me, money, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
+  // Buying: when there is more than one way to pay (card through Stripe, PayPal), ask
+  // which; then go to that payment page. Resolves only if the buyer closes the choice.
+  const PAY_NAMES = { stripe: ['כרטיס אשראי', 'Card · Apple Pay · Google Pay'], paypal: ['PayPal', ''] };
+  function choosePay(ways) {
+    if (ways.length < 2) return Promise.resolve(ways[0]?.id);
+    return new Promise(resolve => {
+      const box = document.createElement('div');
+      box.className = 'pay-choose';
+      box.innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-labelledby="pay-choose-h"><h2 id="pay-choose-h">${bi('איך לשלם?', 'How would you like to pay?')}</h2>
+        <div class="actions">${ways.map((w, i) => `<button class="btn ${i ? 'alt' : ''}" type="button" data-pay="${esc(w.id)}">${bi(...(PAY_NAMES[w.id] ?? [w.id, w.id]))}${w.mode === 'live' ? '' : ' <small>(test)</small>'}</button>`).join('')}</div>
+        <button class="btn small alt" type="button" data-pay="">${bi('ביטול', 'Cancel')}</button></div>`;
+      const done = id => { box.remove(); resolve(id || null); };
+      box.addEventListener('click', event => { const b = event.target.closest('[data-pay]'); if (b) done(b.dataset.pay); else if (event.target === box) done(null); });
+      box.addEventListener('keydown', event => { if (event.key === 'Escape') done(null); });
+      document.body.append(box);
+      box.querySelector('[data-pay]').focus();
+    });
+  }
+  async function buy(item) {
+    const m = await me();
+    const provider = await choosePay(m.pay ?? []);
+    if (provider === null) return;
+    const { url } = await api('/api/buy', provider ? { ...item, provider } : item);
+    location.href = url;
+  }
+  return { esc, bi, pair, plain, tx, L, api, top, agree, logo, navLink, me, money, buy, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
 })();

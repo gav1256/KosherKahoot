@@ -78,3 +78,13 @@ addresses or phone numbers: `from_user` is a first name the user typed, or a sho
 - Each order records its payment provider (`orders.provider`, PayPal until another provider is added).
 - `submissions` holds notes sent from kavpop.com/suggest and quiz questions still waiting for approval.
 - Set the secret with `npx wrangler secret put HUB_TOKEN`.
+- `traffic` (website figures, Kav Hub's docs/HUB.md "Website figures"): counted without cookies by `public/stats.js`
+  (one `navigator.sendBeacon` to `/api/stats` per page view, and per click on a `data-track` button) and the `Stats`
+  Durable Object (`cloud/stats.mjs`, pure parts in `cloud/traffic.mjs`). Days are UTC. Visitors are a hash of a
+  daily random salt + IP + user agent + site, kept only for the day; IPs are never stored. Rows older than 400 days
+  are removed. Every game's own pages count together as `/g/*/join` and `/g/*/submit`; direct visits have source
+  `""`. Sign-ups (`/api/account/signup`) and paid orders (any provider, through `markPaid`) count for the campaign in
+  the tab's landing page, which `site.js` sends with the sign-up and the checkout. Counting starts at deploy.
+- Tracked clicks (`event` / `label`): `join_game` (home, player), `start_game` (signup, guest, create, host-screen,
+  plans-free, blog), `buy` (member, member-signup, pass-<id>, minutes), `plans` (home), `suggest` (send, footer),
+  and `call_phone` for any `tel:` link.

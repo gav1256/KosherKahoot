@@ -15,7 +15,7 @@
         <p><label>${bi('שם (לא חובה)', 'Name (optional)')}
           <input name="name" maxlength="60" autocomplete="given-name"></label></p>
         <p class="hint">${bi('אל תכתבו כאן פרטים אישיים כמו טלפון או אימייל.', "Please don't include a phone number or email.")}</p>
-        <p><button type="submit" class="btn">${pair('שליחה', 'Send')}</button></p>
+        <p><button type="submit" class="btn" data-track="suggest" data-track-label="send">${pair('שליחה', 'Send')}</button></p>
         <p id="suggest-result" role="status"></p>
       </form>
     </section>`;
