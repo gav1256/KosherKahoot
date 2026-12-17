@@ -21,7 +21,7 @@
     if (!ok) current = games[0]?.slug ?? (isAdmin ? 'new' : '');
     subs = []; extra = {};
     if (current === '_users') [extra.users, extra.pricing] = await Promise.all([api('/api/admin/users').then(r => r.users), api('/api/pricing').then(r => r.pricing)]);
-    else if (current === '_prices') extra.pricing = (await api('/api/pricing')).pricing;
+    else if (current === '_prices') ({ pricing: extra.pricing, promoUsedMinutes: extra.promoUsedMinutes } = await api('/api/admin/pricing'));
     else if (current === '_money') await window.AdminMoney.load();
     else if (current === '_phone') extra.line = await api('/api/admin/phone-line').catch(error => ({ error: error.message }));
     else if (current && current !== 'new') subs = (await api(`/api/admin/submissions?slug=${encodeURIComponent(current)}&status=${status}`)).submissions;
@@ -117,6 +117,8 @@
     return `<form class="card" id="prices"><h2>${bi('מחירים ומגבלות', 'Prices and limits')}</h2>
       <label>${bi('מטבע', 'Currency')} <input id="pcur" maxlength="3" value="${esc(p.currency)}" style="width:90px" dir="ltr"></label>
       <h3>${bi('חינם ואורחים', 'Free and guests')}</h3><label>${bi('שחקנים', 'Players')} ${n('pfree', p.free.players)}</label>
+      <h3>${bi('מבצע השקה (חינם)', 'Launch offer (free)')}</h3><label>${bi('עד תאריך (ריק = כבוי)', 'Until (empty = off)')} <input id="ppu" type="date" value="${esc(p.promo?.until ?? '')}" style="width:180px" dir="ltr"></label> <label>${bi('שחקנים באתר', 'Web players')} ${n('ppp', p.promo?.players ?? 50)}</label> <label>${bi('דקות טלפון לכל חשבון (פעם אחת)', 'Phone minutes per account (once)')} ${n('ppm', p.promo?.minutes ?? 300)}</label> <label>${bi('תקרת דקות חינם בחודש', 'Free phone minutes cap per month')} ${n('ppc', p.promo?.monthlyCap ?? 15000)}</label>
+      ${extra.promoUsedMinutes != null ? `<p class="hint">${bi(`החודש נוצלו ${extra.promoUsedMinutes} דקות חינם`, `Free minutes used this month: ${extra.promoUsedMinutes}`)}</p>` : ''}
       <h3>${bi('מנוי', 'Membership')}</h3><label>${bi('מחיר', 'Price')} ${n('pmp', p.member.price, '0.01')}</label> <label>${bi('ימים', 'Days')} ${n('pmd', p.member.days)}</label> <label>${bi('שחקנים', 'Players')} ${n('pmn', p.member.players)}</label> <label>${bi('דקות טלפון', 'Phone minutes')} ${n('pmm', p.member.minutes)}</label>
       <label>${bi('הנחת מנוי על כרטיסים (%)', 'Member discount on passes (%)')} ${n('pdisc', p.memberDiscountPercent)}</label>
       <h3>${bi('כרטיסים למשחק אחד', 'One-game passes')}</h3><label>${bi('ימים', 'Days')} ${n('pdays', p.passDays)}</label>
@@ -198,7 +200,7 @@
       event.preventDefault();
       const v = id => document.getElementById(id).value, p = extra.pricing;
       try {
-        await api('/api/admin/pricing', { currency: v('pcur').toUpperCase(), free: { players: v('pfree') }, member: { price: v('pmp'), days: v('pmd'), players: v('pmn'), minutes: v('pmm') }, extra: { minutes: v('pxm'), price: v('pxp') }, memberDiscountPercent: v('pdisc'), passDays: v('pdays'), passes: p.passes.map((x, i) => ({ id: x.id, players: v(`pp${i}`), price: v(`pr${i}`), minutes: v(`pm${i}`) })) }, 'PUT');
+        await api('/api/admin/pricing', { currency: v('pcur').toUpperCase(), free: { players: v('pfree') }, promo: { until: v('ppu'), players: v('ppp'), minutes: v('ppm'), monthlyCap: v('ppc') }, member: { price: v('pmp'), days: v('pmd'), players: v('pmn'), minutes: v('pmm') }, extra: { minutes: v('pxm'), price: v('pxp') }, memberDiscountPercent: v('pdisc'), passDays: v('pdays'), passes: p.passes.map((x, i) => ({ id: x.id, players: v(`pp${i}`), price: v(`pr${i}`), minutes: v(`pm${i}`) })) }, 'PUT');
         note = `<div class="card msg ok">${bi('המחירים נשמרו', 'Prices saved')}</div>`;
       } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
       await refresh(); return;

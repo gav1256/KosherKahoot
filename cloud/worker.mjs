@@ -289,6 +289,7 @@ async function handle(request, env) {
     }
     if (path === '/api/admin/users' && method === 'GET') return hub(env, '/users', who);
     if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if (path === '/api/admin/pricing' && method === 'GET') return hub(env, '/pricing', who);
     if (path === '/api/admin/pricing' && method === 'PUT') return hub(env, '/pricing', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
     if (path === '/api/admin/orders' && method === 'GET') return hub(env, '/orders', who);
     if ((match = /^\/api\/admin\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') return hub(env, `/orders/${match[1]}/refund`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 1024)) });

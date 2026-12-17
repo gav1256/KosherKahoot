@@ -8,6 +8,10 @@
   const cur = v => money(v, p.currency);
   const num = n => Number(n ?? 0).toLocaleString('en-US');
   const params = new URLSearchParams(location.search);
+  // Launch offer: on until the end of promo.until (Israel time).
+  const promo = p.promo?.until && Date.now() <= Date.parse(`${p.promo.until}T23:59:59+02:00`) ? p.promo : null;
+  const promoEnd = promo ? new Date(`${promo.until}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const promoEndHe = promo ? new Date(`${promo.until}T12:00:00Z`).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   page.innerHTML = `${top()}<main><h1>${bi('מחירים', 'Prices')}</h1>
     ${params.get('paid') === '0' ? `<div class="card msg err">${bi('התשלום לא הושלם. לא חויבתם.', 'The payment was not finished. You were not charged.')}</div>` : ''}
     ${params.get('paid') === 'pending' ? `<div class="card msg err">${bi('התשלום התקבל אבל עוד לא הופעל. נא לפנות למנהל האתר.', 'Your payment was received but is not on yet. Please contact the site admin.')}</div>` : ''}
@@ -15,7 +19,8 @@
     <div id="msg"></div>
     <div class="games">
       <section class="card game"><h2>${bi('חינם', 'Free')}</h2>
-        <div class="meta">${bi(`עד ${p.free.players} שחקנים · רק באתר · אפשר גם כאורח`, `Up to ${p.free.players} players · web only · guests too`)}</div>
+        ${promo ? `<div class="meta"><b>${bi(`מבצע השקה עד ${promoEndHe}`, `Launch offer until ${promoEnd}`)}</b></div>
+        <div class="meta">${bi(`עד ${Math.max(p.free.players, promo.players)} שחקנים באתר · ${num(promo.minutes)} דקות טלפון במתנה לכל חשבון חדש (פעם אחת) · אורחים: רק באתר`, `Up to ${Math.max(p.free.players, promo.players)} web players · ${num(promo.minutes)} free phone minutes for each account (once) · guests: web only`)}</div>` : `<div class="meta">${bi(`עד ${p.free.players} שחקנים · רק באתר · אפשר גם כאורח`, `Up to ${p.free.players} players · web only · guests too`)}</div>`}
         <div class="actions"><a class="btn alt" href="/">${bi('להתחיל', 'Start')}</a></div></section>
       <section class="card game"><h2>${bi('מנוי', 'Membership')} · ${cur(p.member.price)}</h2>
         <div class="meta">${bi(`${p.member.days} ימים · עד ${p.member.players} שחקנים בכל משחק · ${num(p.member.minutes)} דקות טלפון · ${p.memberDiscountPercent}% הנחה על משחקים גדולים`, `${p.member.days} days · up to ${p.member.players} players in every game · ${num(p.member.minutes)} phone minutes · ${p.memberDiscountPercent}% off big games`)}</div>

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_PRICING, cleanPricing, entitlement, splitUsage, passPrice } from '../cloud/plans.mjs';
 
 const now = Date.UTC(2026, 11, 15);
-const pricing = cleanPricing(DEFAULT_PRICING);
+// The plans without the launch offer (tested on its own below).
+const pricing = cleanPricing({ ...DEFAULT_PRICING, promo: { ...DEFAULT_PRICING.promo, until: '' } });
 
 test('default prices include phone minutes and a 10% member discount', () => {
   assert.deepEqual(pricing.passes.map(p => [p.players, p.price, p.minutes]), [[50, 69, 1000], [100, 99, 2000], [150, 129, 3000], [200, 159, 4000]]);
@@ -38,11 +39,11 @@ test('phone time left follows the plan', () => {
 test('used time comes off the pass or membership first, then extra minutes', () => {
   const game = { owner: 'u1', pass: { players: 100, until: now + 1e6, seconds: 120 }, extraSeconds: 600 };
   const e = entitlement(pricing, game, null, now);
-  assert.deepEqual(splitUsage(e, game, null, 300), { pass: 120, member: 0, extra: 180 });
-  assert.deepEqual(splitUsage(e, game, null, 900), { pass: 300, member: 0, extra: 600 });
+  assert.deepEqual(splitUsage(e, game, null, 300), { pass: 120, member: 0, extra: 180, promo: 0 });
+  assert.deepEqual(splitUsage(e, game, null, 900), { pass: 300, member: 0, extra: 600, promo: 0 });
   const user = { memberUntil: now + 1e6, phoneSeconds: 60 };
   const mg = { owner: 'u1' };
-  assert.deepEqual(splitUsage(entitlement(pricing, mg, user, now), mg, user, 180), { pass: 0, member: 180, extra: 0 });
+  assert.deepEqual(splitUsage(entitlement(pricing, mg, user, now), mg, user, 180), { pass: 0, member: 180, extra: 0, promo: 0 });
 });
 
 test('quiz languages: one or two of four, any order, default left out', async () => {
@@ -58,4 +59,31 @@ test('quiz languages: one or two of four, any order, default left out', async ()
   assert.throws(() => validateQuiz({ ...base, languages: [] }));
   assert.throws(() => validateQuiz({ ...base, languages: ['he', 'en', 'fr'] }));
   assert.throws(() => validateQuiz({ ...base, languages: ['de'] }));
+});
+
+test('launch offer: more web players, free phone minutes once, monthly cap', async () => {
+  const { cleanPricing, entitlement, splitUsage, promoActive } = await import('../cloud/plans.mjs');
+  const p = cleanPricing({ promo: { until: '2027-03-31', players: 50, minutes: 300, monthlyCap: 15000 } });
+  const during = Date.parse('2027-02-01T10:00:00Z'), after = Date.parse('2027-04-01T00:00:00+02:00');
+  assert.equal(promoActive(p, during), true);
+  assert.equal(promoActive(p, Date.parse('2027-03-31T23:00:00+02:00')), true, 'last day counts (Israel time)');
+  assert.equal(promoActive(p, after), false);
+  const user = { id: 'u1', memberUntil: 0, promoSeconds: null };
+  let e = entitlement(p, { owner: 'u1' }, user, during);
+  assert.deepEqual([e.players, e.phone, e.reason, e.phoneSeconds], [50, true, 'promo', 18000]);
+  e = entitlement(p, { owner: 'guest' }, null, during);
+  assert.deepEqual([e.players, e.phone], [50, false], 'guests: more players, no phone');
+  e = entitlement(p, { owner: 'u1' }, { ...user, promoSeconds: 0 }, during);
+  assert.deepEqual([e.players, e.phone, e.reason], [50, false, 'free'], 'minutes used up');
+  e = entitlement(p, { owner: 'u1' }, user, during, { promoCapReached: true });
+  assert.equal(e.phone, false, 'monthly cap reached');
+  e = entitlement(p, { owner: 'u1' }, user, after);
+  assert.deepEqual([e.players, e.phone], [20, false], 'offer over');
+  e = entitlement(p, { owner: 'u1' }, { ...user, memberUntil: during + 1e9 }, during);
+  assert.equal(e.reason, 'member', 'members keep their own minutes');
+  const promoE = entitlement(p, { owner: 'u1', extraSeconds: 600 }, { ...user, promoSeconds: 120 }, during);
+  assert.equal(promoE.phoneSeconds, 720);
+  assert.deepEqual(splitUsage(promoE, { extraSeconds: 600 }, user, 300), { pass: 0, member: 0, extra: 180, promo: 120 });
+  assert.equal(cleanPricing({ promo: { until: '' } }).promo.until, '', 'empty date turns it off');
+  assert.equal(promoActive(cleanPricing({ promo: { until: '' } }), during), false);
 });

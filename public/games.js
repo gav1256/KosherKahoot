@@ -8,7 +8,7 @@
   const button = (attrs, he, en, cls = '') => `<button type="button" class="btn ${cls}" ${attrs}><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></button>`;
   const themes = { auto: ['לפי התאריך', 'By date'], hanukkah: ['חנוכה: יוונים מול חשמונאים', 'Hanukkah: Greeks vs Maccabees'], animals: ['חיות, בלי קבוצות', 'Animals, no teams'] };
   const num = n => Number(n ?? 0).toLocaleString('en-US');
-  const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
+  const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], promo: ['חינם · מבצע השקה', 'Free · launch offer'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
   let note = '';
   if (params.get('paid') === 'member') note = `<div class="card msg ok">${bi('תודה! המנוי פעיל.', 'Thank you! Your membership is on.')}</div>`;
   else if (params.get('paid') === 'minutes') note = `<div class="card msg ok">${bi('תודה! הדקות נוספו.', 'Thank you! The minutes were added.')}</div>`;
