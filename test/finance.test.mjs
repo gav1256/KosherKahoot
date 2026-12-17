@@ -46,7 +46,7 @@ test('months, CSV and email', () => {
   assert.equal(previousMonth(Date.UTC(2027, 0, 1, 7)), '2026-12');
   const csv = ordersCsv([{ id: 'o1', status: 'paid', amount: 69, currency: 'ILS', kind: 'member', created_at: 0, paid_at: 0, email: '=evil', fee: 3 }], s);
   assert.match(csv, /"'=evil"/);
-  assert.match(csv.split('\r\n')[1], /,66$/);
+  assert.match(csv.split('\r\n')[1], /,66,paypal$/);
   const r = monthReport('2026-12', { orders: [], expenses: [], phoneSeconds: 0 }, s);
   const mail = reportText(r, 'https://kavpop.com');
   assert.match(mail.subject, /December 2026/);

@@ -1,7 +1,7 @@
 # KavPop! online (Cloudflare)
 
 A multi-user quiz site on Cloudflare: accounts, guest games, random join codes,
-one shared phone number for every game, and paid plans (PayPal).
+one shared phone number for every game, and paid plans (Stripe and/or PayPal).
 
 | Page | Address | Who |
 | --- | --- | --- |
@@ -29,10 +29,19 @@ one shared phone number for every game, and paid plans (PayPal).
 - **Characters:** "By date" shows Greeks vs Maccabees during Hanukkah and plain
   animals the rest of the year; each game can also pick one. After 50, the same
   animals come back in new colours (up to 150).
-- **Payments:** PayPal Checkout. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`
-  as Worker secrets. It stays in the PayPal sandbox until `PAYPAL_ENV` is `live`.
-  Without keys, buying says payments aren't set up and the admin can give
-  memberships and passes by hand.
+- **Payments:** Stripe Checkout (cards, Apple Pay, Google Pay) and PayPal Checkout.
+  Each is on only when its keys are set as Worker secrets; with both, buyers choose.
+  - Stripe: `STRIPE_SECRET_KEY` (`sk_test_…` = test mode, `sk_live_…` = real money)
+    and `STRIPE_WEBHOOK_SECRET` (`whsec_…`). In the Stripe dashboard add a webhook
+    endpoint `https://kavpop.com/api/stripe` for `checkout.session.completed` and
+    `checkout.session.async_payment_succeeded`; it gives a buyer their plan even if
+    they close the tab before coming back.
+  - PayPal: `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`; sandbox until `PAYPAL_ENV` is `live`.
+  - `PAYMENT_PROVIDERS` (optional, e.g. `stripe,paypal` or `paypal`) switches one off
+    or changes which is listed first.
+  - A way to pay in test mode is shown only to the site admin. Without any keys,
+    buying says payments aren't set up and the admin can give memberships and
+    passes by hand.
 - **Phone line:** the admin page's Phone line tab points the number at this site
   (or gives it back to the PC program). The per-game "Unlock phone" button is gone.
 

@@ -45,7 +45,7 @@ window.KPLang = (() => {
     // my games
     'תודה! המנוי פעיל.': 'א דאנק! דער אבאנעמענט איז אקטיוו.', 'תודה! הדקות נוספו.': 'א דאנק! די מינוטן זענען צוגעלייגט.', 'תודה! הכרטיס למשחק פעיל.': 'א דאנק! דער שפיל־בילעט איז אקטיוו.',
     'עוד שחקנים וטלפון': 'מער שפילער און טעלעפאן', 'לפי התאריך': 'לויטן דאטום', 'חנוכה: יוונים מול חשמונאים': 'חנוכה: יוונים קעגן חשמונאים', 'חיות, בלי קבוצות': 'חיות, אן גרופעס',
-    'ללא הגבלה': 'אן א שיעור', 'חינם': 'אומזיסט', 'מנוי': 'אבאנעמענט', 'כרטיס משחק': 'שפיל־בילעט',
+    'ללא הגבלה': 'אן א שיעור', 'חינם': 'אומזיסט', 'חינם · מבצע השקה': 'אומזיסט · אריינפיר־אנבאט', 'משחק גדול יותר': 'א גרעסערע שפיל', 'כרטיס אשראי': 'קרעדיט־קארטל', 'איך לשלם?': 'ווי צו באצאלן?', 'ביטול': 'אפשטעלן', 'מנוי': 'אבאנעמענט', 'כרטיס משחק': 'שפיל־בילעט',
     'משחק אורח: נמחק אחרי יום בלי שימוש. שמרו את השאלות כקובץ zip במסך המנחה.': 'גאסט־שפיל: ווערט אויסגעמעקט נאך א טאג אן באנוץ. היט אפ די פראגעס אלס zip אויפן פירער־סקרין.',
     'מסך המנחה': 'פירער־סקרין', 'לוח למקרן': 'טאוול פארן פראיעקטאר', 'קישור לשחקנים': 'לינק פאר שפילער', 'שליחת שאלות': 'שיקט פראגעס', 'שאלות שנשלחו': 'געשיקטע פראגעס',
     'דמויות': 'פיגורן', 'מחיקת המשחק': 'מעקט אויס די שפיל', 'משחק חדש': 'נייע שפיל', 'שם המשחק (בכל שפה)': 'נאמען פון דער שפיל (אין יעדער שפראך)', 'השפה הראשית של החידון': 'די הויפט־שפראך פון דער קוויז', 'השאלות והתשובות נכתבות בשפות האלה. אפשר לשנות אחר כך בסדנת החידון.': 'די פראגעס און ענטפערס ווערן געשריבן אין די שפראכן. מען קען עס טוישן שפעטער אין דער קוויז־ווערקשטאט.', 'יצירה': 'שאפט',
@@ -87,7 +87,7 @@ window.KPLang = (() => {
     'All games': 'Toutes les parties',
     'Thank you! Your membership is on.': 'Merci ! Votre abonnement est actif.', 'Thank you! The minutes were added.': 'Merci ! Les minutes ont été ajoutées.', 'Thank you! The game pass is on.': 'Merci ! Le pass de partie est actif.',
     'More players and phone': 'Plus de joueurs et téléphone', 'By date': 'Selon la date', 'Hanukkah: Greeks vs Maccabees': 'Hanoukka : Grecs contre Maccabées', 'Animals, no teams': 'Animaux, sans équipes',
-    'Unlimited': 'Illimité', 'Free': 'Gratuit', 'Member': 'Abonné', 'Game pass': 'Pass de partie',
+    'Unlimited': 'Illimité', 'Free': 'Gratuit', 'Free · launch offer': 'Gratuit · offre de lancement', 'A bigger game': 'Une partie plus grande', 'Card · Apple Pay · Google Pay': 'Carte · Apple Pay · Google Pay', 'How would you like to pay?': 'Comment voulez-vous payer ?', 'Cancel': 'Annuler', 'Member': 'Abonné', 'Game pass': 'Pass de partie',
     'Guest game: deleted after a day unused. Save the questions as a zip on the host screen.': 'Partie invité : supprimée après un jour sans utilisation. Enregistrez les questions en zip sur l’écran de l’animateur.',
     'Host screen': 'Écran de l’animateur', 'Projector board': 'Tableau pour projecteur', 'Players link': 'Lien des joueurs', 'Send questions': 'Envoyer des questions', 'Sent questions': 'Questions envoyées',
     'Characters': 'Personnages', 'Delete game': 'Supprimer la partie', 'New game': 'Nouvelle partie', 'Game name (any language)': 'Nom de la partie (dans n’importe quelle langue)', 'Main quiz language': 'Langue principale du quiz', 'Questions and answers are written in these languages. You can change them later in the quiz workshop.': 'Les questions et les réponses s’écrivent dans ces langues. Vous pourrez les changer plus tard dans l’atelier du quiz.', 'Create': 'Créer',

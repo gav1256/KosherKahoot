@@ -12,7 +12,7 @@
   const themes = { auto: ['לפי התאריך', 'By date'], hanukkah: ['חנוכה: יוונים מול חשמונאים', 'Hanukkah: Greeks vs Maccabees'], animals: ['חיות, בלי קבוצות', 'Animals, no teams'] };
   const num = n => Number(n ?? 0).toLocaleString('en-US');
   const day = d => new Date(d).toLocaleDateString(L.locale(L.primary));
-  const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
+  const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], promo: ['חינם · מבצע השקה', 'Free · launch offer'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
   // The quiz's two languages: the main one, and a second one or none.
   const langOpt = (k, selected) => `<option value="${k}" ${selected ? 'selected' : ''}>${esc(L.NAMES[k][0])}</option>`;
   const secondOpts = (first, current) => `<option value="none" ${current && current !== first && current !== 'none' ? '' : 'selected'}>${esc(tx('בלי', 'None'))}</option>${L.LANGS.filter(k => k !== first).map(k => langOpt(k, k === current)).join('')}`;
@@ -22,12 +22,12 @@
   else if (params.get('paid')) note = `<div class="card msg ok">${bi('תודה! הכרטיס למשחק פעיל.', 'Thank you! The game pass is on.')}</div>`;
 
   async function render() {
-    const [data, m, { pricing }] = await Promise.all([api('/api/games'), me(), api('/api/pricing')]);
+    const [data, m, { pricing, forSale: sale }] = await Promise.all([api('/api/games'), me(), api('/api/pricing')]);
     const member = m.user?.member;
     const cards = data.games.map(g => {
       const base = `/g/${g.slug}`, plan = planNames[g.plan] ?? planNames.free;
       const passes = g.owner !== 'guest' && g.owner !== 'admin' && g.plan !== 'admin' && m.user
-        ? `<details class="buy"><summary>${bi('עוד שחקנים וטלפון', 'More players and phone')}</summary><div class="actions">${pricing.passes.map(p => { const price = money(member ? p.price * (100 - pricing.memberDiscountPercent) / 100 : p.price, pricing.currency); return button(`data-buy="${esc(p.id)}" data-slug="${esc(g.slug)}"${track('buy', `pass-${p.id}`)}`, [`עד ${p.players} שחקנים · ${num(p.minutes)} דק׳ · ${price}`, `Up to ${p.players} · ${num(p.minutes)} min · ${price}`, `ביז ${p.players} שפילער · ${num(p.minutes)} מינ׳ · ${price}`, `Jusqu’à ${p.players} · ${num(p.minutes)} min · ${price}`], 'alt'); }).join('')}</div><p class="hint">${bi(`הכרטיס פעיל ${pricing.passDays} ימים${member ? ` · ${pricing.memberDiscountPercent}% הנחת מנוי` : ''}`, `The pass lasts ${pricing.passDays} days${member ? ` · ${pricing.memberDiscountPercent}% member discount` : ''}`, `דער בילעט גילט ${pricing.passDays} טעג${member ? ` · ${pricing.memberDiscountPercent}% הנחה פאר אבאנענטן` : ''}`, `Le pass dure ${pricing.passDays} jours${member ? ` · ${pricing.memberDiscountPercent} % de remise abonné` : ''}`)}</p>${g.phone && g.phoneMinutes !== null ? `<div class="actions">${button(`data-buy="minutes" data-slug="${esc(g.slug)}"${track('buy', 'minutes')}`, [`${num(pricing.extra.minutes)} דקות טלפון נוספות · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} more phone minutes · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} נאך טעלעפאן־מינוטן · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} minutes de téléphone en plus · ${money(pricing.extra.price, pricing.currency)}`], 'alt')}</div>` : ''}${window.Site.agree('pay')}</details>` : '';
+        ? `<details class="buy"><summary>${(sale && !sale.member ? bi('משחק גדול יותר', 'A bigger game') : bi('עוד שחקנים וטלפון', 'More players and phone'))}</summary><div class="actions">${pricing.passes.filter(p => !sale || sale.passIds.includes(p.id)).map(p => { const price = money(member ? p.price * (100 - pricing.memberDiscountPercent) / 100 : p.price, pricing.currency); return button(`data-buy="${esc(p.id)}" data-slug="${esc(g.slug)}"${track('buy', `pass-${p.id}`)}`, [`עד ${p.players} שחקנים · ${num(p.minutes)} דק׳ · ${price}`, `Up to ${p.players} · ${num(p.minutes)} min · ${price}`, `ביז ${p.players} שפילער · ${num(p.minutes)} מינ׳ · ${price}`, `Jusqu’à ${p.players} · ${num(p.minutes)} min · ${price}`], 'alt'); }).join('')}</div><p class="hint">${bi(`הכרטיס פעיל ${pricing.passDays} ימים${member ? ` · ${pricing.memberDiscountPercent}% הנחת מנוי` : ''}`, `The pass lasts ${pricing.passDays} days${member ? ` · ${pricing.memberDiscountPercent}% member discount` : ''}`, `דער בילעט גילט ${pricing.passDays} טעג${member ? ` · ${pricing.memberDiscountPercent}% הנחה פאר אבאנענטן` : ''}`, `Le pass dure ${pricing.passDays} jours${member ? ` · ${pricing.memberDiscountPercent} % de remise abonné` : ''}`)}</p>${g.phone && g.phoneMinutes !== null && (!sale?.minutesFor || sale.minutesFor.includes(g.plan)) ? `<div class="actions">${button(`data-buy="minutes" data-slug="${esc(g.slug)}"${track('buy', 'minutes')}`, [`${num(pricing.extra.minutes)} דקות טלפון נוספות · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} more phone minutes · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} נאך טעלעפאן־מינוטן · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} minutes de téléphone en plus · ${money(pricing.extra.price, pricing.currency)}`], 'alt')}</div>` : ''}${window.Site.agree('pay')}</details>` : '';
       return `<section class="card game">
         <h2>${bi(g.titleHe, g.title)}</h2>
         <div class="meta">${bi(`${g.questionCount} שאלות · עד ${g.players} שחקנים · ${g.phone ? (g.phoneMinutes === null ? 'אפשר להתקשר' : `${num(g.phoneMinutes)} דקות טלפון נשארו`) : 'רק באתר'} · ${plan[0]}${g.code ? ` · קוד ${g.code}` : ''}`, `${g.questionCount} questions · up to ${g.players} players · ${g.phone ? (g.phoneMinutes === null ? 'phone call-in' : `${num(g.phoneMinutes)} phone minutes left`) : 'web only'} · ${plan[1]}${g.code ? ` · code ${g.code}` : ''}`,
@@ -51,7 +51,7 @@
       : `<section class="card">${bi('כדי לשמור משחקים, פתחו חשבון.', 'Make an account to keep your games.')}<div class="actions">${btn('/login?mode=signup', ['פתיחת חשבון', 'Create an account'])}${btn('/login', ['כניסה', 'Sign in'], 'alt')}</div></section>`;
     const status = m.user ? `<section class="card">${member
       ? bi(`מנוי פעיל עד ${day(m.user.memberUntil)}`, `Member until ${day(m.user.memberUntil)}`, `אבאנענט ביז ${day(m.user.memberUntil)}`, `Abonné jusqu’au ${day(m.user.memberUntil)}`)
-      : bi('חשבון חינם', 'Free account')}<div class="actions">${btn('/plans', member ? ['מחירים', 'Prices'] : ['הצטרפות למנוי', 'Become a member'], 'alt')}</div></section>` : '';
+      : bi('חשבון חינם', 'Free account')}<div class="actions">${btn('/plans', member || (sale && !sale.member) ? ['מחירים', 'Prices'] : ['הצטרפות למנוי', 'Become a member'], 'alt')}</div></section>` : '';
     page.innerHTML = `${top()}<main><h1>${bi('המשחקים שלי', 'My games')}</h1>${note}<div id="msg"></div>${status}<div class="games">${cards || `<div class="card">${bi('עדיין אין משחקים', 'No games yet')}</div>`}</div>${make}</main>`;
   }
   const show = (error) => { document.getElementById('msg').innerHTML = `<div class="card msg err">${esc(error.message)}</div>`; scrollTo(0, 0); };
@@ -71,7 +71,7 @@
     const del = event.target.closest('[data-delete]'), buy = event.target.closest('[data-buy]');
     try {
       if (del && confirm(plain('למחוק את המשחק וכל השאלות שלו?', 'Delete this game and all its questions?'))) { await api(`/api/games/${del.dataset.delete}/delete`, {}); await render(); }
-      if (buy) { const { url } = await api('/api/buy', buy.dataset.buy === 'minutes' ? { kind: 'minutes', slug: buy.dataset.slug } : { kind: 'pass', slug: buy.dataset.slug, passId: buy.dataset.buy }); location.href = url; }
+      if (buy) await window.Site.buy(buy.dataset.buy === 'minutes' ? { kind: 'minutes', slug: buy.dataset.slug } : { kind: 'pass', slug: buy.dataset.slug, passId: buy.dataset.buy });
     } catch (error) { show(error); }
   });
   try { await render(); } catch (error) { page.innerHTML = `${top()}<main><div class="card msg err">${esc(error.message)}</div></main>`; }

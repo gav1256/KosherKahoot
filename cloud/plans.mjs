@@ -18,13 +18,34 @@ export const DEFAULT_PRICING = {
   passDays: 3,
   memberDiscountPercent: 10,
   // Top-up for one game when its phone minutes run out.
-  extra: { minutes: 1000, price: 45 }
+  extra: { minutes: 1000, price: 45 },
+  // Launch offer, until the end of `until` (Israel time; '' = off): free games get
+  // more web players, and each free account gets phone minutes once. All free phone
+  // use stops for the month after monthlyCap minutes, so the cost has a ceiling.
+  promo: { until: '2027-03-31', players: 50, minutes: 300, monthlyCap: 15000 }
 };
+// Is the launch offer on right now?
+export function promoActive(pricing, now = Date.now()) {
+  const until = pricing.promo?.until;
+  return Boolean(until) && now <= Date.parse(`${until}T23:59:59+02:00`);
+}
 // Phone minutes a pass includes when the saved prices name none: 20 per player.
 export function defaultMinutes(players) {
   return DEFAULT_PRICING.passes.find(p => p.players === players)?.minutes ?? players * 20;
 }
 export const MAX_PLAYERS = 200;
+// What can be bought right now. During the launch offer games up to its player limit
+// are free, so only bigger games are sold: no membership, no small passes, and extra
+// minutes only for games that already have a pass or membership.
+export function forSale(pricing, now = Date.now()) {
+  if (!promoActive(pricing, now)) return { member: true, passIds: pricing.passes.map(p => p.id), minutesFor: null };
+  return { member: false, passIds: pricing.passes.filter(p => p.players > pricing.promo.players).map(p => p.id), minutesFor: ['pass', 'member'] };
+}
+// A free account's launch-offer phone time still unused (seconds).
+export function promoSecondsLeft(pricing, user) {
+  if (!user) return 0;
+  return Math.max(0, user.promoSeconds ?? (pricing.promo?.minutes ?? 0) * 60);
+}
 
 export function cleanPricing(input) {
   const money = (v, fallback) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : fallback; };
@@ -39,7 +60,13 @@ export function cleanPricing(input) {
     passes: passes.map((p, index) => { const n = players(p?.players, 50); return { id: /^[a-z0-9]{1,12}$/.test(p?.id ?? '') ? p.id : `p${index + 1}`, players: n, price: money(p?.price, 0), minutes: minutes(p?.minutes, defaultMinutes(n)) }; }),
     extra: { minutes: minutes(i.extra?.minutes, d.extra.minutes), price: money(i.extra?.price, d.extra.price) },
     passDays: Math.min(30, Math.max(1, Math.trunc(Number(i.passDays)) || d.passDays)),
-    memberDiscountPercent: Math.min(90, Math.max(0, Math.trunc(Number(i.memberDiscountPercent ?? d.memberDiscountPercent)) || 0))
+    memberDiscountPercent: Math.min(90, Math.max(0, Math.trunc(Number(i.memberDiscountPercent ?? d.memberDiscountPercent)) || 0)),
+    promo: {
+      until: i.promo?.until === '' ? '' : /^\d{4}-\d{2}-\d{2}$/.test(i.promo?.until ?? '') && !Number.isNaN(Date.parse(i.promo.until)) ? i.promo.until : d.promo.until,
+      players: players(i.promo?.players, d.promo.players),
+      minutes: minutes(i.promo?.minutes, d.promo.minutes),
+      monthlyCap: minutes(i.promo?.monthlyCap, d.promo.monthlyCap)
+    }
   };
 }
 
@@ -53,10 +80,17 @@ export function passPrice(pricing, pass, isMember) {
 //   a member's game -> member limits; any game with a live pass -> the pass
 //   phoneSeconds: phone time left (null = no limit). Pass time is the game's;
 //   member time is the account's, shared by all its games; bought extra time is the game's.
-export function entitlement(pricing, game, user, now = Date.now()) {
+//   During the launch offer a free account's game also gets the account's free minutes
+//   (user.promoSeconds; null = not used yet = the full grant), unless promoCapReached.
+export function entitlement(pricing, game, user, now = Date.now(), { promoCapReached = false } = {}) {
   if (game.owner === 'admin') return { players: MAX_PLAYERS, phone: true, reason: 'admin', phoneSeconds: null };
   const extra = Math.max(0, game.extraSeconds ?? 0);
   let best = { players: pricing.free.players, phone: false, reason: 'free', phoneSeconds: 0 };
+  if (promoActive(pricing, now)) {
+    best.players = Math.max(best.players, pricing.promo.players);
+    const left = promoSecondsLeft(pricing, user);
+    if (game.owner !== 'guest' && user && left > 0 && !promoCapReached) best = { ...best, phone: true, reason: 'promo', phoneSeconds: left + extra, until: Date.parse(`${pricing.promo.until}T23:59:59+02:00`) };
+  }
   if (game.owner !== 'guest' && user && user.memberUntil > now) best = { players: pricing.member.players, phone: true, reason: 'member', phoneSeconds: Math.max(0, user.phoneSeconds ?? 0) + extra };
   if (game.pass && game.pass.until > now && game.pass.players >= best.players) best = { players: game.pass.players, phone: true, reason: 'pass', until: game.pass.until, phoneSeconds: game.pass.seconds == null ? null : Math.max(0, game.pass.seconds) + extra };
   if (game.owner !== 'guest' && user?.isAdmin) best = { players: MAX_PLAYERS, phone: true, reason: 'admin', phoneSeconds: null };
@@ -66,14 +100,15 @@ export function entitlement(pricing, game, user, now = Date.now()) {
 // (or the member's account) first, then the game's bought extra time.
 // Returns { pass, extra, member } seconds to take from each.
 export function splitUsage(e, game, user, seconds) {
-  const out = { pass: 0, member: 0, extra: 0 };
+  const out = { pass: 0, member: 0, extra: 0, promo: 0 };
   let left = Math.max(0, Math.ceil(seconds));
   const take = (have, key) => { const n = Math.min(left, Math.max(0, have)); out[key] += n; left -= n; };
   if (e.reason === 'pass' && game.pass?.seconds != null) take(game.pass.seconds, 'pass');
   if (e.reason === 'member') take(user?.phoneSeconds ?? 0, 'member');
+  if (e.reason === 'promo') take(e.phoneSeconds - Math.max(0, game.extraSeconds ?? 0), 'promo');
   take(game.extraSeconds ?? 0, 'extra');
   // Anything past zero (calls already running when time ran out) comes off the main source.
-  if (left) { if (e.reason === 'pass' && game.pass?.seconds != null) out.pass += left; else if (e.reason === 'member') out.member += left; else out.extra += left; }
+  if (left) { if (e.reason === 'pass' && game.pass?.seconds != null) out.pass += left; else if (e.reason === 'member') out.member += left; else if (e.reason === 'promo') out.promo += left; else out.extra += left; }
   return out;
 }
 
