@@ -11,6 +11,9 @@
   const num = n => Number(n ?? 0).toLocaleString('en-US');
   const day = d => new Date(d).toLocaleDateString(L.locale(L.primary));
   const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
+  // The quiz's two languages: the main one, and a second one or none.
+  const langOpt = (k, selected) => `<option value="${k}" ${selected ? 'selected' : ''}>${esc(L.NAMES[k][0])}</option>`;
+  const secondOpts = (first, current) => `<option value="none" ${current && current !== first && current !== 'none' ? '' : 'selected'}>${esc(tx('בלי', 'None'))}</option>${L.LANGS.filter(k => k !== first).map(k => langOpt(k, k === current)).join('')}`;
   let note = '';
   if (params.get('paid') === 'member') note = `<div class="card msg ok">${bi('תודה! המנוי פעיל.', 'Thank you! Your membership is on.')}</div>`;
   else if (params.get('paid') === 'minutes') note = `<div class="card msg ok">${bi('תודה! הדקות נוספו.', 'Thank you! The minutes were added.')}</div>`;
@@ -41,7 +44,7 @@
       </section>`;
     }).join('');
     const make = data.signedIn || data.admin ? `<form class="card" id="new"><h2>${bi('משחק חדש', 'New game')}</h2>
-        <label for="nm">${bi('שם המשחק (בכל שפה)', 'Game name (any language)')}</label><input id="nm" dir="auto" maxlength="120" required>
+        <label for="nm">${bi('שם המשחק (בכל שפה)', 'Game name (any language)')}</label><input id="nm" dir="auto" maxlength="120" required> <div class="lang-pick"><label>${bi('השפה הראשית של החידון', 'Main quiz language')}<select id="ql1">${L.LANGS.map(k => langOpt(k, k === L.primary)).join('')}</select></label><label>${bi('שפה שנייה', 'Second language')}<select id="ql2">${secondOpts(L.primary, L.secondary)}</select></label></div><p class="hint">${bi('השאלות והתשובות נכתבות בשפות האלה. אפשר לשנות אחר כך בסדנת החידון.', 'Questions and answers are written in these languages. You can change them later in the quiz workshop.')}</p>
         <div class="actions" style="margin-top:8px"><button class="btn" type="submit">${pair('יצירה', 'Create')}</button></div></form>`
       : `<section class="card">${bi('כדי לשמור משחקים, פתחו חשבון.', 'Make an account to keep your games.')}<div class="actions">${btn('/login?mode=signup', ['פתיחת חשבון', 'Create an account'])}${btn('/login', ['כניסה', 'Sign in'], 'alt')}</div></section>`;
     const status = m.user ? `<section class="card">${member
@@ -53,10 +56,12 @@
   page.addEventListener('submit', async event => {
     if (event.target.id !== 'new') return;
     event.preventDefault();
-    try { const name = document.getElementById('nm').value.trim(); const { slug } = await api('/api/games', { title: name, titleHe: name }); location.href = `/g/${slug}/`; }
+    try { const name = document.getElementById('nm').value.trim(); const first = document.getElementById('ql1').value, second = document.getElementById('ql2').value;
+      const { slug } = await api('/api/games', { title: name, titleHe: name, languages: second === 'none' ? [first] : [first, second] }); location.href = `/g/${slug}/`; }
     catch (error) { show(error); }
   });
   page.addEventListener('change', async event => {
+    if (event.target.id === 'ql1') { const two = document.getElementById('ql2'); two.innerHTML = secondOpts(event.target.value, two.value); return; }
     const slug = event.target.dataset.theme; if (!slug) return;
     try { await api(`/api/games/${slug}`, { theme: event.target.value }, 'PATCH'); } catch (error) { show(error); }
   });

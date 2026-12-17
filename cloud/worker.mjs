@@ -195,7 +195,7 @@ async function handle(request, env) {
     const who = await whoIs(request, env);
     requireThat(who.uid || who.admin, 'Sign in first.', 401);
     const input = await readJson(request, 4096);
-    return hub(env, '/games', who, { method: 'POST', body: JSON.stringify({ title: input.title, titleHe: input.titleHe, theme: input.theme, origin }) });
+    return hub(env, '/games', who, { method: 'POST', body: JSON.stringify({ title: input.title, titleHe: input.titleHe, theme: input.theme, languages: input.languages, origin }) });
   }
   if ((match = /^\/api\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') return hub(env, `/games/${match[1]}`);
   if ((match = /^\/api\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'PATCH') {

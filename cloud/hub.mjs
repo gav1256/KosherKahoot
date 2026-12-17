@@ -2,7 +2,7 @@
 // the list of games, question submissions waiting for approval, uploaded
 // pictures and the host sign-in check.
 import { DurableObject } from 'cloudflare:workers';
-import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
+import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLanguages } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback } from './hubfeed.mjs';
@@ -23,18 +23,25 @@ export const DEFAULT_GAME = {
 
 export function submittedQuestion(input) {
   requireThat(input && typeof input === 'object', 'A question is required.');
-  const answers = Array.isArray(input.answers) ? input.answers : [], answersHe = Array.isArray(input.answersHe) ? input.answersHe : [];
+  const list = value => Array.isArray(value) ? value : [];
+  const answers = list(input.answers), answersHe = list(input.answersHe), answersYi = list(input.answersYi), answersFr = list(input.answersFr);
   requireThat(answers.length === answersHe.length, 'Every answer needs a Hebrew and an English box.');
-  // Answers left completely blank in both languages are dropped.
-  const keep = answers.map((answer, index) => [String(answer ?? '').trim(), String(answersHe[index] ?? '').trim(), index]).filter(([en, he]) => en || he);
-  const correct = keep.findIndex(([, , index]) => index === input.correctIndex);
+  requireThat([answersYi, answersFr].every(a => !a.length || a.length === answers.length), 'Every answer needs a box in each language.');
+  // Answers left completely blank in every language are dropped.
+  const cell = (a, i) => String(a[i] ?? '').trim();
+  const keep = answers.map((_, index) => [cell(answers, index), cell(answersHe, index), cell(answersYi, index), cell(answersFr, index), index]).filter(row => row.slice(0, 4).some(Boolean));
+  const correct = keep.findIndex(row => row[4] === input.correctIndex);
   requireThat(correct >= 0, 'Choose which answer is correct.');
   const seconds = input.seconds === undefined || input.seconds === null || input.seconds === '' ? 20 : Number(input.seconds);
   // A picture question: an uploaded image that starts zoomed in on a chosen spot.
   const picture = input.image ? { image: input.image, zoom: Number(input.zoom ?? 3), focusX: Number(input.focusX ?? 50), focusY: Number(input.focusY ?? 50) } : {};
-  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(([en]) => en), answersHe: keep.map(([, he]) => he), correctIndex: correct, seconds, ...picture }] }).questions;
+  const extra = {};
+  if (String(input.textYi ?? '').trim() || keep.some(row => row[2])) Object.assign(extra, { textYi: input.textYi ?? '', answersYi: keep.map(row => row[2]) });
+  if (String(input.textFr ?? '').trim() || keep.some(row => row[3])) Object.assign(extra, { textFr: input.textFr ?? '', answersFr: keep.map(row => row[3]) });
+  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(row => row[0]), answersHe: keep.map(row => row[1]), ...extra, correctIndex: correct, seconds, ...picture }] }).questions;
   delete q.id;
   const result = { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+  for (const key of ['textYi', 'answersYi', 'textFr', 'answersFr']) if (q[key] !== undefined) result[key] = q[key];
   if (q.image) Object.assign(result, { image: q.image, zoom: q.zoom, focusX: q.focusX, focusY: q.focusY });
   return result;
 }
@@ -129,7 +136,7 @@ export class Hub extends DurableObject {
     return ++entry.count <= max;
   }
 
-  async createGame({ slug, title, titleHe = '', origin = '', quiz, owner = 'admin', theme = 'auto' }) {
+  async createGame({ slug, title, titleHe = '', origin = '', quiz, owner = 'admin', theme = 'auto', languages }) {
     if (!slug) do { slug = `g${Buffer.from(crypto.getRandomValues(new Uint8Array(6))).toString('hex').slice(0, 9)}`; } while (this.game(slug));
     requireThat(typeof slug === 'string' && SLUG.test(slug), 'The game link name can use small English letters, numbers and dashes.');
     requireThat(['auto', 'hanukkah', 'animals'].includes(theme), 'Unknown character theme.');
@@ -141,7 +148,11 @@ export class Hub extends DurableObject {
     const [en, he] = [typeof title === 'string' ? title.trim() : '', typeof titleHe === 'string' ? titleHe.trim() : ''];
     requireThat((en || he) && en.length <= 120 && he.length <= 120, 'Give the game a name in Hebrew or English.');
     requireThat(!this.games().some(g => g.slug === slug), 'A game with this link name already exists.', 409);
-    const startQuiz = quiz ?? { ...sampleQuiz(), title: en || he, titleHe: he };
+    // The game's main and second language, chosen when the game is made. The name
+    // is written once, in any language, and goes in each chosen language's title.
+    const langs = languages === undefined ? null : cleanLanguages(languages);
+    const name = en || he, titleSlot = { en: 'title', he: 'titleHe', yi: 'titleYi', fr: 'titleFr' };
+    const startQuiz = quiz ?? (langs ? { ...sampleQuiz(), title: '', titleHe: '', ...Object.fromEntries(langs.map(l => [titleSlot[l], name])), languages: langs } : { ...sampleQuiz(), title: name, titleHe: he });
     const record = { slug, title: en, titleHe: he, createdAt: Date.now(), owner, theme, ...(owner === 'guest' ? { guestUntil: Date.now() + GUEST_HOURS * 3600000 } : {}) };
     const response = await this.room(slug).fetch('https://room/internal/init', { method: 'POST', body: JSON.stringify({ slug, title: en, titleHe: he, origin, quiz: startQuiz }) });
     if (!response.ok && response.status !== 409) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not create the game.', response.status);
@@ -646,13 +657,15 @@ export class Hub extends DurableObject {
         // Signed-in people own what they make; the site password makes admin games; guests get a day.
         const owner = who.admin && !who.uid ? 'admin' : who.uid ? who.uid : 'guest';
         if (owner === 'guest') requireThat(this.limit(`guest:${input.ip}`, 10, 3600000), 'Too many guest games from here. Try again later.', 429);
-        return json(201, await this.createGame({ slug: owner === 'admin' ? input.slug : undefined, title: input.title, titleHe: input.titleHe, origin: input.origin, theme: input.theme ?? 'auto', owner }));
+        return json(201, await this.createGame({ slug: owner === 'admin' ? input.slug : undefined, title: input.title, titleHe: input.titleHe, origin: input.origin, theme: input.theme ?? 'auto', owner, languages: input.languages }));
       }
       let match;
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') {
         const game = this.games().find(g => g.slug === match[1]);
         requireThat(game, 'This game does not exist.', 404);
-        return json(200, { game: { slug: game.slug, title: game.title, titleHe: game.titleHe } });
+        // The question form shows a box for each of the game's languages.
+        const summary = await this.room(game.slug).fetch('https://room/internal/summary').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+        return json(200, { game: { slug: game.slug, title: game.title, titleHe: game.titleHe, languages: Array.isArray(summary.languages) ? summary.languages : ['he', 'en'] } });
       }
       if ((match = /^\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
         requireThat(this.canHost(this.game(match[1]), who), 'Only the owner can change this game.', 403);

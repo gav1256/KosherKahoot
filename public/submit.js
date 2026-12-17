@@ -1,6 +1,6 @@
 'use strict';
 // Send questions for one game: as many as you like in one go. The host approves
-// or rejects each question on its own on the admin page. Hebrew, English or both;
+// or rejects each question on its own on the admin page. One box per game language;
 // 1 to 4 answers; blank answers and blank question boxes are skipped.
 (async () => {
   const { esc, bi, pair, plain, tx, api, top, navLink } = window.Site;
@@ -12,15 +12,19 @@
   const gameName = [game.titleHe, game.title].filter(Boolean);
   const MAX_ANSWERS = 4;
   const { L } = window.Site;
-  // Placeholders of the two answer boxes (the game's Hebrew and English text).
-  const answerHe = i => L.primary === 'yi' ? `ענטפער ${i + 1}` : `תשובה ${i + 1}`;
-  const answerEn = i => L.primary === 'fr' ? `Réponse ${i + 1} (facultatif)` : `Answer ${i + 1} (optional)`;
+  // One box per language of the game (chosen by the host): the main one, then the second if any.
+  const langs = Array.isArray(game.languages) && game.languages.length ? game.languages : ['he', 'en'];
+  const dirOf = l => ['he', 'yi'].includes(l) ? 'rtl' : 'ltr';
+  const optional = { he: ' (לא חובה)', en: ' (optional)', yi: ' (נישט מוז)', fr: ' (facultatif)' };
+  const later = (l, i) => i > 0 ? optional[l] : '';
+  const questionHint = { he: 'כתבו את השאלה כאן', en: 'Write the question here', yi: 'שרייבט די פראגע דא', fr: 'Écrivez la question ici' };
+  const answerHint = { he: n => `תשובה ${n}`, en: n => `Answer ${n}`, yi: n => `ענטפער ${n}`, fr: n => `Réponse ${n}` };
+  const TEXT = { en: 'text', he: 'textHe', yi: 'textYi', fr: 'textFr' }, ANSWERS = { en: 'answers', he: 'answersHe', yi: 'answersYi', fr: 'answersFr' };
   let nextKey = 0;
 
   const answerRow = (k, i) => `<div class="sa">
     <label class="ok-pick" title="${esc(plain('התשובה הנכונה', 'Correct answer'))}"><input type="radio" name="correct-${k}" value="${i}" ${i === 0 ? 'checked' : ''}><span>✓</span></label>
-    <input lang="he" dir="rtl" data-f="ah" maxlength="300" placeholder="${esc(answerHe(i))}">
-    <input lang="en" dir="ltr" data-f="ae" maxlength="300" placeholder="${esc(answerEn(i))}">
+    ${langs.map((l, n) => `<input lang="${l}" dir="${dirOf(l)}" data-f="a-${l}" maxlength="300" placeholder="${esc(answerHint[l](i + 1) + later(l, n))}">`).join('')}
     <button type="button" class="sa-x" title="${esc(plain('הסרת התשובה', 'Remove answer'))}" aria-label="${esc(tx('הסרת התשובה', 'Remove answer'))}">✕</button>
   </div>`;
   const questionBlock = () => {
@@ -29,8 +33,7 @@
       <div class="sq-head"><span class="sq-num"></span>
         <button type="button" class="sq-remove" title="${esc(plain('הסרה', 'Remove'))}">${pair('הסרה', 'Remove')}</button></div>
       <div class="sq-text">
-        <textarea lang="he" dir="rtl" data-f="qh" maxlength="2000" rows="2" placeholder="${esc(L.text(L.primary === 'yi' ? 'yi' : 'he', 'כתבו את השאלה כאן', ''))}"></textarea>
-        <textarea lang="en" dir="ltr" data-f="qe" maxlength="2000" rows="2" placeholder="${esc(L.text(L.primary === 'fr' ? 'fr' : 'en', '', 'Question in English (optional)', '', 'Question en anglais (facultatif)'))}"></textarea>
+        ${langs.map((l, n) => `<textarea lang="${l}" dir="${dirOf(l)}" data-f="q-${l}" maxlength="2000" rows="2" placeholder="${esc(questionHint[l] + later(l, n))}"></textarea>`).join('')}
       </div>
       <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>
       <div class="sa-list">${[0, 1].map(i => answerRow(k, i)).join('')}</div>
@@ -65,8 +68,7 @@
       rows.forEach((row, n) => {
         row.querySelector('.sa-x').hidden = rows.length === 1;
         row.querySelector('input[type=radio]').value = n;
-        row.querySelector('[data-f=ah]').placeholder = answerHe(n);
-        row.querySelector('[data-f=ae]').placeholder = answerEn(n);
+        langs.forEach((l, k) => { row.querySelector(`[data-f="a-${l}"]`).placeholder = answerHint[l](n + 1) + later(l, k); });
       });
       if (!rows.some(row => row.querySelector('input[type=radio]').checked)) rows[0].querySelector('input[type=radio]').checked = true;
     });
@@ -93,7 +95,7 @@
       <div class="card who">
         <label for="author">${bi('השם שלכם (לא חובה)', 'Your name (optional)')}</label>
         <input id="author" maxlength="60" autocomplete="name" value="${esc(author)}">
-        <p class="hint">${bi('עברית, אנגלית או שתיהן. 1 עד 4 תשובות. אפשר להוסיף כמה שאלות שרוצים.', 'Hebrew, English or both. 1 to 4 answers. Add as many questions as you like.')}</p>
+        <p class="hint">${bi('1 עד 4 תשובות. אפשר להוסיף כמה שאלות שרוצים.', '1 to 4 answers. Add as many questions as you like.')}</p>
       </div>
       <div id="qs"></div>
       <button class="btn alt add-q" type="button" id="add">${pair('+ שאלה נוספת', 'Add another question')}</button>
@@ -117,7 +119,7 @@
       if (event.target.closest('.sq-remove')) { block.remove(); renumber(); return; }
       if (event.target.closest('.add-answer')) {
         const list = block.querySelector('.sa-list'), count = list.querySelectorAll('.sa').length;
-        if (count < MAX_ANSWERS) { list.insertAdjacentHTML('beforeend', answerRow(block.dataset.k, count)); list.lastElementChild.querySelector('input[lang=he]').focus(); }
+        if (count < MAX_ANSWERS) { list.insertAdjacentHTML('beforeend', answerRow(block.dataset.k, count)); list.lastElementChild.querySelector('input[data-f^="a-"]').focus(); }
         renumber();
       }
     });
@@ -178,19 +180,23 @@
   function readBlock(block, number) {
     const v = f => block.querySelector(`[data-f="${f}"]`).value;
     const rows = [...block.querySelectorAll('.sa')].map(row => ({
-      he: row.querySelector('[data-f=ah]').value, en: row.querySelector('[data-f=ae]').value, correct: row.querySelector('input[type=radio]').checked
+      text: Object.fromEntries(langs.map(l => [l, row.querySelector(`[data-f="a-${l}"]`).value])), correct: row.querySelector('input[type=radio]').checked
     }));
-    const text = v('qe'), textHe = v('qh');
-    const answers = rows.filter(r => filled(r.he) || filled(r.en));
-    if (!filled(text) && !filled(textHe) && !answers.length && !block.querySelector('.sp').dataset.image) return null; // empty box: skip
+    const texts = Object.fromEntries(langs.map(l => [l, v(`q-${l}`)]));
+    const anyText = Object.values(texts).some(filled);
+    const answers = rows.filter(r => Object.values(r.text).some(filled));
+    if (!anyText && !answers.length && !block.querySelector('.sp').dataset.image) return null; // empty box: skip
     const problem = (he, en) => plain(`שאלה ${number}: ${he}`, `Question ${number}: ${en}`, `פראגע ${number}: ${L.text('yi', he, en)}`, `Question ${number} : ${L.text('fr', he, en)}`);
-    if (!filled(text) && !filled(textHe)) throw new Error(problem('כתבו את השאלה', 'write the question.'));
+    if (!anyText) throw new Error(problem('כתבו את השאלה', 'write the question.'));
     if (!answers.length) throw new Error(problem('כתבו לפחות תשובה אחת', 'write at least one answer.'));
     let correctIndex = answers.findIndex(r => r.correct);
     if (correctIndex < 0 && answers.length === 1) correctIndex = 0;
     if (correctIndex < 0) throw new Error(problem('סמנו ✓ ליד התשובה הנכונה', 'tap ✓ next to the correct answer.'));
     const sp = block.querySelector('.sp'), picture = sp.dataset.image ? { image: sp.dataset.image, zoom: Number(v('zoom')), focusX: Number(sp.dataset.fx ?? 50), focusY: Number(sp.dataset.fy ?? 50) } : {};
-    return { text, textHe, answers: answers.map(r => r.en), answersHe: answers.map(r => r.he), correctIndex, seconds: Number(v('sec')), ...picture };
+    // Hebrew and English are always sent (blank if the game doesn't use them); Yiddish and French only when used.
+    const question = { text: texts.en ?? '', textHe: texts.he ?? '', answers: answers.map(r => r.text.en ?? ''), answersHe: answers.map(r => r.text.he ?? '') };
+    for (const l of langs.filter(l => l === 'yi' || l === 'fr')) Object.assign(question, { [TEXT[l]]: texts[l], [ANSWERS[l]]: answers.map(r => r.text[l]) });
+    return { ...question, correctIndex, seconds: Number(v('sec')), ...picture };
   }
 
   async function send(event) {

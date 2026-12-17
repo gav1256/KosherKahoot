@@ -4,6 +4,15 @@
 // speaker review. A missing Yiddish line falls back to Hebrew, a missing French line to English.
 globalThis.PartyLineI18nMore = Object.freeze({
   yi: {
+    "Write the quiz in its main language, and in the second language if you chose one.": "שרייבט דעם קוויז אין דער הויפט־שפראך, און אין דער צווייטער שפראך אויב איר האט אויסגעקליבן איינע.",
+    "Quiz title - Yiddish": "דער נאמען פון קוויז אויף אידיש",
+    "Quiz title - French": "דער נאמען פון קוויז אויף פראנצויזיש",
+    "Question - Yiddish": "די פראגע אויף אידיש",
+    "Question - French": "די פראגע אויף פראנצויזיש",
+    "Answer {number} - Yiddish": "ענטפער {number} אויף אידיש",
+    "Answer {number} - French": "ענטפער {number} אויף פראנצויזיש",
+    "Give the quiz a title.": "גיט דעם קוויז א נאמען.",
+    "Question {number} needs text.": "פראגע {number} דארף טעקסט.",
     "Test without phones": "פרובירט אן טעלעפאנען",
     "Start the game": "הייבט אן די שפיל",
     "Next question": "קומענדיגע פראגע",
@@ -528,6 +537,15 @@ globalThis.PartyLineI18nMore = Object.freeze({
     "The public join address is set by the host configuration.": "דער עפנטלעכער אריינגאנג־אדרעס ווערט באשטימט דורך דעם פירער׳ס איינשטעלונג."
   },
   fr: {
+    "Write the quiz in its main language, and in the second language if you chose one.": "Écrivez le quiz dans sa langue principale, et dans la deuxième langue si vous en avez choisi une.",
+    "Quiz title - Yiddish": "Titre du quiz en yiddish",
+    "Quiz title - French": "Titre du quiz en français",
+    "Question - Yiddish": "Question en yiddish",
+    "Question - French": "Question en français",
+    "Answer {number} - Yiddish": "Réponse {number} en yiddish",
+    "Answer {number} - French": "Réponse {number} en français",
+    "Give the quiz a title.": "Donnez un titre au quiz.",
+    "Question {number} needs text.": "La question {number} n’a pas de texte.",
     "Test without phones": "Tester sans téléphones",
     "Start the game": "Lancer la partie",
     "Next question": "Question suivante",
