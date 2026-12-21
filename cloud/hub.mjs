@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLanguages } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
-import { feedMonth, feedSubmission, hubFeed, cleanFeedback } from './hubfeed.mjs';
+import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 import { cleanLanding, hasCampaign } from './traffic.mjs';
@@ -497,12 +497,14 @@ export class Hub extends DurableObject {
   // ----- the dashboard hub (cloud/hubfeed.mjs, HUB.md) -----
   hubFeed(count = 24) {
     const s = this.finance(), months = lastMonths(Math.min(Math.max(Math.trunc(count) || 24, 1), 60));
+    // Each account's first payment ever (orders refunded in full don't count), for new_customers.
+    const firstPaid = new Map([...this.sql.exec(`SELECT user_id, MIN(paid_at) AS at FROM orders WHERE user_id IS NOT NULL AND paid_at IS NOT NULL AND status IN ('paid', 'paid-not-given', 'refunded') AND NOT (status = 'refunded' AND refunded >= amount) GROUP BY user_id`)].map(r => [r.user_id, monthOf(r.at)]));
     const rows = months.map(month => {
       const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
       const orders = this.paidOrders(month).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
       const activity = [...this.sql.exec(`SELECT COUNT(*) AS games, COALESCE(SUM(lobbies), 0) AS lobbies FROM activity WHERE month = ?`, month)][0] ?? {};
       const signups = [...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0;
-      return feedMonth(this.report(month), { orders, activity, signups });
+      return feedMonth(this.report(month), { orders, activity, signups, customers: customerCounts(orders, firstPaid, month) });
     }).filter((r, i, all) => r.gross || r.sessions || r.signups || all.slice(0, i).some(x => x.gross || x.sessions || x.signups));
     const since = Date.UTC(new Date().getUTCFullYear() - 1, 0, 1);
     const pending = [...this.sql.exec(`SELECT id, slug, author, data, created_at FROM submissions WHERE status = 'pending' AND created_at >= ? ORDER BY created_at DESC LIMIT 200`, since)];
