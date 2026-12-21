@@ -5,10 +5,11 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLanguages } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
-import { feedMonth, feedSubmission, hubFeed, cleanFeedback } from './hubfeed.mjs';
+import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 import { cleanLanding, hasCampaign } from './traffic.mjs';
+import { googleTranslate } from './translate.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const GUEST_HOURS = 24;
@@ -49,29 +50,25 @@ export function submittedQuestion(input) {
   return result;
 }
 
-// Fills in whichever language is missing (Hebrew <-> English) with Cloudflare
-// Workers AI. Best effort: anything that fails stays blank for the host to fill.
-export async function translateMissing(ai, q) {
-  if (!ai) return q;
-  const run = async (text, from, to) => {
-    const result = await ai.run('@cf/meta/m2m100-1.2b', { text, source_lang: from, target_lang: to });
-    return String(result?.translated_text ?? '').trim().slice(0, 300);
-  };
-  const fill = async (en, he, max) => {
-    // Numbers (and other text that reads the same in both) are shown once: no translation.
-    if (/^[\d\s.,:%+\-/]+$/.test(en || he)) return [en, he, false];
-    try {
-      if (en && !he) return [en, (await run(en, 'en', 'he')).slice(0, max), true];
-      if (he && !en) return [(await run(he, 'he', 'en')).slice(0, max), he, true];
-    } catch { /* leave it blank */ }
-    return [en, he, false];
-  };
-  const [text, answers] = await Promise.all([
-    fill(q.text, q.textHe, 2000),
-    Promise.all(q.answers.map((answer, i) => fill(answer, q.answersHe[i], 300)))
-  ]);
-  const translated = text[2] || answers.some(a => a[2]);
-  return { ...q, text: text[0], textHe: text[1], answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
+// Fills in whichever language is missing (Hebrew <-> English) with Google Translate
+// (cloud/translate.mjs). Best effort: with no translator, or if Google fails, the
+// blank side stays blank for the host to fill.
+export async function translateMissing(translate, q) {
+  if (!translate) return q;
+  // Numbers (and other text that reads the same in both) are shown once: no translation.
+  const fields = [[q.text, q.textHe, 2000], ...q.answers.map((answer, i) => [answer, q.answersHe[i], 300])];
+  const jobs = fields.flatMap(([en, he], index) => (en && !he) || (he && !en) ? (/^[\d\s.,:%+\-/]+$/.test(en || he) ? [] : [{ index, source: en ? 'en' : 'he', text: en || he }]) : []);
+  if (!jobs.length) return q;
+  let result;
+  try { result = await translate({ items: jobs.map(({ source, text }) => ({ source, text })) }); } catch { return q; }
+  const filled = fields.map(([en, he]) => [en, he]);
+  let translated = false;
+  jobs.forEach((job, n) => {
+    const text = String(result?.[n] ?? '').trim().slice(0, fields[job.index][2]);
+    if (text) { filled[job.index][job.source === 'en' ? 1 : 0] = text; translated = true; }
+  });
+  const [[text, textHe], ...answers] = filled;
+  return { ...q, text, textHe, answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
 }
 
 // The landing page sent with a purchase, kept with the order only if it names a campaign.
@@ -227,7 +224,7 @@ export class Hub extends DurableObject {
       }
     });
     const author = typeof input.author === 'string' ? input.author.trim().slice(0, 60) : '';
-    const translatedQuestions = await Promise.all(questions.map(q => translateMissing(this.env.AI, q)));
+    const translatedQuestions = await Promise.all(questions.map(q => translateMissing(googleTranslate(this.env), q)));
     const now = Date.now();
     const ids = translatedQuestions.map((question, index) => {
       const id = crypto.randomUUID();
@@ -499,12 +496,14 @@ export class Hub extends DurableObject {
   // ----- the dashboard hub (cloud/hubfeed.mjs, HUB.md) -----
   hubFeed(count = 24) {
     const s = this.finance(), months = lastMonths(Math.min(Math.max(Math.trunc(count) || 24, 1), 60));
+    // Each account's first payment ever (orders refunded in full don't count), for new_customers.
+    const firstPaid = new Map([...this.sql.exec(`SELECT user_id, MIN(paid_at) AS at FROM orders WHERE user_id IS NOT NULL AND paid_at IS NOT NULL AND status IN ('paid', 'paid-not-given', 'refunded') AND NOT (status = 'refunded' AND refunded >= amount) GROUP BY user_id`)].map(r => [r.user_id, monthOf(r.at)]));
     const rows = months.map(month => {
       const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
       const orders = this.paidOrders(month).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
       const activity = [...this.sql.exec(`SELECT COUNT(*) AS games, COALESCE(SUM(lobbies), 0) AS lobbies FROM activity WHERE month = ?`, month)][0] ?? {};
       const signups = [...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0;
-      return feedMonth(this.report(month), { orders, activity, signups });
+      return feedMonth(this.report(month), { orders, activity, signups, customers: customerCounts(orders, firstPaid, month) });
     }).filter((r, i, all) => r.gross || r.sessions || r.signups || all.slice(0, i).some(x => x.gross || x.sessions || x.signups));
     const since = Date.UTC(new Date().getUTCFullYear() - 1, 0, 1);
     const pending = [...this.sql.exec(`SELECT id, slug, author, data, created_at FROM submissions WHERE status = 'pending' AND created_at >= ? ORDER BY created_at DESC LIMIT 200`, since)];

@@ -30,7 +30,6 @@
   // Keep variables set in the Cloudflare dashboard (e.g. PAYPAL_CLIENT_ID) on deploy.
   // ADMIN_PASSWORD is a secret set in the dashboard (or `wrangler secret put`), never here.
   "keep_vars": true,
-  "ai": { "binding": "AI" },
   // Monthly revenue email (cloud/finance.mjs): sent with Cloudflare Email Routing to
   // REPORT_EMAIL_TO (a secret; must be a verified destination address), on the 1st at 07:00 UTC.
   "send_email": [{ "name": "REPORT_MAIL" }],

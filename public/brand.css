@@ -109,5 +109,6 @@ html.kp .card button[type=submit]{min-height:58px;border-radius:16px!important;f
 .topbar .kps{display:inline-block;width:auto}
 .lang-switch .kps-btn,.mv-head .kps-btn,.sq-foot .sec .kps-btn,.topbar .kps-btn{width:auto}
 .lang-switch .kps-text,.mv-head .kps-text,.sq-foot .sec .kps-text,.topbar .kps-text{min-width:max-content}
-.top nav .lang-switch .kps-sub{color:color-mix(in srgb,var(--k-on-page) 70%,transparent)}
+.top nav .lang-switch .kps-btn .kps-sub{color:color-mix(in srgb,var(--k-on-page) 70%,transparent)}
+.kps-list li .kps-sub{color:var(--k-muted)}
 .top nav .lang-switch .kps-btn{display:flex;flex-direction:row;align-items:center;gap:8px}

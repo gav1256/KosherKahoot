@@ -16,7 +16,6 @@ import { WebSocketServer } from 'ws';
 
 register('./cf-loader.mjs', import.meta.url);
 const { Namespace, assets } = await import('./runtime.mjs');
-const { translationBinding } = await import('./translate.mjs');
 const worker = await import('../cloud/worker.mjs');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,8 +27,6 @@ export function makeEnv(dataDir = DATA_DIR) {
   const env = { ...process.env };
   env.PHONE_GAME ??= 'rosenthal';
   env.ASSETS = assets(path.join(root, 'public'));
-  const ai = translationBinding(env);
-  if (ai) env.AI = ai;
   env.ROOM = new Namespace(worker.GameRoom, { dataDir, env });
   env.HUB = new Namespace(worker.Hub, { dataDir, env });
   env.PHONE = new Namespace(worker.PhoneLine, { dataDir, env });
@@ -145,7 +142,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const { url, env } = await start();
   console.log(`KavPop! is running at ${url}  (data: ${DATA_DIR})`);
-  console.log(`Translation: ${env.AI ? env.AI.kind : 'not set up'} · Phone: ${env.TELNYX_API_KEY ? 'set up' : 'not set up'} · Payments: ${env.PAYPAL_CLIENT_ID ? (env.PAYPAL_ENV === 'live' ? 'PayPal live' : 'PayPal sandbox') : 'not set up'}`);
+  console.log(`Translation: ${env.GOOGLE_TRANSLATE_API_KEY || env.GOOGLE_TRANSLATION_CREDENTIALS ? 'Google' : 'off'} · Phone: ${env.TELNYX_API_KEY ? 'set up' : 'not set up'} · Payments: ${env.PAYPAL_CLIENT_ID ? (env.PAYPAL_ENV === 'live' ? 'PayPal live' : 'PayPal sandbox') : 'not set up'}`);
   const stop = () => { console.log('Stopping.'); process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
