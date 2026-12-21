@@ -1209,3 +1209,6 @@ html,body{max-width:100%;overflow-x:hidden}
 .phone-country{font-size:.45em;font-weight:800;opacity:.75;min-width:6.4em;display:inline-flex;align-items:center;gap:.45em;white-space:nowrap}
 .phone-flag{display:inline-flex;flex:none}
 .phone-flag svg{display:block;width:1.9em;height:1.25em;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+
+/* Answer boxes: labels and answers are centred, each in its own language's direction, clear of the rounded border (gav, Dec 2026). */
+.answer-language-label,.answer-language-inputs input[type=text]{text-align:center}

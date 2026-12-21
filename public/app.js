@@ -848,9 +848,11 @@
   const TITLE_FIELD = { he:['quiz-title-he','Quiz title - Hebrew','titleHe'], en:['quiz-title','Quiz title - English','title'], yi:['quiz-title-yi','Quiz title - Yiddish','titleYi'], fr:['quiz-title-fr','Quiz title - French','titleFr'] };
   const TEXT_FIELD = { he:['question-text-he','Question - Hebrew','textHe'], en:['question-text','Question - English','text'], yi:['question-text-yi','Question - Yiddish','textYi'], fr:['question-text-fr','Question - French','textFr'] };
   const ANSWER_FIELD = { he:['answer-he','data-answer-he','answersHe','Answer {number} - Hebrew','Hebrew'], en:['answer','data-answer','answers','Answer {number} - English','English'], yi:['answer-yi','data-answer-yi','answersYi','Answer {number} - Yiddish','Yiddish'], fr:['answer-fr','data-answer-fr','answersFr','Answer {number} - French','French'] };
+  const ANSWER_HINT = { he: n => `תשובה ${n}`, en: n => `Answer ${n}`, yi: n => `ענטפער ${n}`, fr: n => `Réponse ${n}` };
   function answerInput(q, l, index) {
     const [id, attr, field, placeholder, name] = ANSWER_FIELD[l], dir = ['en','fr'].includes(l) ? 'ltr' : 'rtl';
-    return `<label for="${id}-${index}" class="answer-language-label">${h(name)}</label><input id="${id}-${index}" lang="${l}" dir="${dir}" type="text" ${attr}="${index}" value="${e(q[field]?.[index] ?? '')}" maxlength="300" placeholder="${h(placeholder,{number:index+1})}" aria-label="${h(placeholder,{number:index+1})}">`;
+    // The label and the hint follow the field's own language, so Hebrew sits on the right and English on the left.
+    return `<label for="${id}-${index}" class="answer-language-label" dir="${dir}">${h(name)}</label><input id="${id}-${index}" lang="${l}" dir="${dir}" type="text" ${attr}="${index}" value="${e(q[field]?.[index] ?? '')}" maxlength="300" placeholder="${e(ANSWER_HINT[l](index+1))}" aria-label="${h(placeholder,{number:index+1})}">`;
   }
   async function saveQuiz() {
     if (busy || liveGame()) return;
