@@ -648,18 +648,18 @@ html[dir=rtl] .podium-name,html[dir=rtl] .podium-score{direction:rtl}
 .board-leader:first-child .reaction-caption-sad{color:#837183}
 .human-podium{width:146px;margin-bottom:5px}
 .medal-character{position:relative;width:100%;height:174px}
-.podium-medal{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);display:grid;place-items:center;width:32px;height:32px;border:2px solid #fff5d4;border-radius:50%;color:#644a26;font-size:23px;font-weight:850;box-shadow:0 2px 0 #25223820;line-height:1;isolation:isolate}
-.podium-medal:before{content:"";position:absolute;width:16px;height:17px;background:#8563c0;top:-13px;left:6px;clip-path:polygon(0 0,50% 5px,100% 0,100% 100%,0 100%);z-index:-1}
-.medal-gold{background:#f5cd58}
-.medal-silver{background:#dce4ee;color:#66717d;border-color:#fff}
-.medal-bronze{background:#d69b6c;color:#805534;border-color:#f7dfcb}
+.podium-medal{display:grid;place-items:center;width:60px;height:60px;margin:0 auto 4px;border:4px solid #fff5d4;border-radius:50%;color:#4a3518;font-size:38px;font-weight:900;line-height:1;box-shadow:0 4px 0 #25223840}
+.podium-medal.medal-gold{background:#f5cd58;color:#5a3f12}
+.podium-medal.medal-silver{background:#dce4ee;color:#3f4a57;border-color:#fff}
+.podium-medal.medal-bronze{background:#d69b6c;color:#5a3418;border-color:#f7dfcb}
+.podium-menorah{display:block;width:190px;max-width:100%;margin:4px auto 8px;line-height:0;filter:drop-shadow(0 0 8px #ffd36b55)}.podium-character .podium-menorah>svg.party-menorah{display:block;width:100%;height:auto;aspect-ratio:180/104;fill:none;stroke:none;stroke-width:0}.podium-menorah .menorah-frame{stroke:#ffd36b}
 .human-podium .party-character .character-body{animation:character-podium-bounce 2.3s ease-in-out infinite;animation-delay:var(--character-delay,0s)}
 .human-podium .party-character .character-arm-left{animation:character-wave-left 2.3s ease-in-out infinite}
 .human-podium .party-character .character-arm-right{animation:character-wave-right 2.3s ease-in-out infinite}
 .human-podium .party-character .character-mouth-happy{opacity:1;animation:none}
 .human-podium .party-character .character-mouth-neutral,.human-podium .party-character .character-mouth-sad{opacity:0;animation:none}
 @keyframes character-podium-bounce{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-6px) rotate(2deg)}}
-@media(max-width:760px){.leader-character{width:48px;height:57px;margin-block:-3px}.board-leader .reaction-caption{font-size:12px}.lobby-character{width:64px;height:76px}.board-player-chip{min-width:90px;padding:7px 8px}.human-podium{width:110px}.medal-character{height:131px}.podium-medal{width:26px;height:26px;font-size:19px}.podium-medal:before{left:4px}.board-leader{gap:7px}.board-leader .name{font-size:22px}}
+@media(max-width:760px){.leader-character{width:48px;height:57px;margin-block:-3px}.board-leader .reaction-caption{font-size:12px}.lobby-character{width:64px;height:76px}.board-player-chip{min-width:90px;padding:7px 8px}.human-podium{width:110px}.medal-character{height:131px}.podium-medal{width:46px;height:46px;font-size:29px;border-width:3px}.podium-menorah{width:130px}.board-leader{gap:7px}.board-leader .name{font-size:22px}}
 @media(prefers-reduced-motion:reduce){.human-podium .party-character *{animation:none!important}.human-podium .character-body,.human-podium .character-head,.human-podium .character-arm-left,.human-podium .character-arm-right{transform:none!important}.party-fire>svg{animation:none!important}}
 
 .animal-settings-card{padding:16px 18px;margin-bottom:15px;border-top:4px solid var(--orange)}
