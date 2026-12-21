@@ -145,3 +145,14 @@ The same code also runs on plain Node (`host/server.mjs`) on any Linux VM, with
 Cloudflare Tunnel in front. Step-by-step for an Oracle Cloud free VM, moving the
 data over (`/api/admin/backup`) and the phone line: `deploy/oracle/README.md`.
 To try it on a PC: `Start-Server-Preview.bat`.
+
+## Translation suggestions
+
+"Suggest missing translations" in the host's editor, and the automatic Hebrew/English
+fill-in for submitted questions, use Google Translate. Turn it on with a Worker secret:
+
+    npx wrangler secret put GOOGLE_TRANSLATE_API_KEY
+
+The key must come from a Google Cloud project with **Cloud Translation API** enabled and
+billing on (the first 500,000 characters a month are free). Without the secret the button
+is hidden and submitted questions keep only the language they were written in.
