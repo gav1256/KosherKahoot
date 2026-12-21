@@ -14,7 +14,7 @@ const fillerNumbers = list => list.map(n => ({ country: n.country, number: FILLE
 const MAX_CALL_MS = 4 * 3600 * 1000;
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
-import { createTranslator } from '../lib/translation.mjs';
+import { googleTranslate } from './translate.mjs';
 import { CloudStore, freshData } from './store.mjs';
 import { qrSvgFor, json, readJson, errorResponse, imageTypes, storeImage } from './common.mjs';
 import { makeZip, readZip } from './zip.mjs';
@@ -57,18 +57,8 @@ export class GameRoom extends DurableObject {
     // One shared number for every game: the phone line (cloud/phone.mjs) answers,
     // asks for the game code and hands the call over here. No per-game routing.
     this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, phoneNumbers: this.phoneNumbers, timeoutMs: 10000 });
-    const google = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
-    // Online: Google Translate when a credential is set, otherwise Cloudflare Workers AI.
-    this.translate = env.GOOGLE_TRANSLATION_CREDENTIALS || !env.AI ? google : async input => {
-      requireThat(Array.isArray(input?.items) && input.items.length >= 1 && input.items.length <= 6, 'Send between one and six quiz fields.');
-      return Promise.all(input.items.map(async item => {
-        requireThat(['en', 'he'].includes(item?.source) && typeof item.text === 'string' && item.text.trim() && item.text.length <= 2000, 'Provide English or Hebrew text for each quiz field.');
-        const result = await env.AI.run('@cf/meta/m2m100-1.2b', { text: item.text.trim(), source_lang: item.source, target_lang: item.source === 'en' ? 'he' : 'en' });
-        const text = String(result?.translated_text ?? '').trim();
-        requireThat(text, 'Translation returned nothing. Please try again.', 502);
-        return text;
-      }));
-    };
+    // Google Translate when a Google secret is set (cloud/translate.mjs); otherwise off.
+    this.translate = googleTranslate(env);
     this.demoEnabled = env.DEMO_MODE !== 'false';
   }
 
@@ -151,7 +141,7 @@ export class GameRoom extends DurableObject {
 
   // ----- live screens over websockets -----
   hostState(view) {
-    const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
+    const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, translation: Boolean(this.translate), cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }
@@ -304,6 +294,7 @@ export class GameRoom extends DurableObject {
     }
     if (method === 'POST' && path === '/api/quiz/translate') {
       requireThat(['idle', 'finished'].includes(store.data.game.phase), 'Finish the current game before editing the quiz.', 409);
+      requireThat(this.translate, 'Translation suggestions are not available. Please type the other language yourself.', 503);
       return json(200, { suggestions: await this.translate(await readJson(request, 24 * 1024)) });
     }
     if (method === 'POST' && path === '/api/paid-access') return json(200, { configured: false, unlocked: true });
