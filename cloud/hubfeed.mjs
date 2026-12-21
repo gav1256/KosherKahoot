@@ -13,8 +13,9 @@ const round = n => Math.round(n * 100) / 100;
 
 // One month for the dashboard, from the money page's report (cloud/finance.mjs) and the month's own counts.
 // report: monthReport(); orders: the month's paid orders, each with its fee as the report counted it;
-// activity: { games, lobbies } (games that opened a lobby, lobbies opened); signups: new accounts.
-export function feedMonth(report, { orders = [], activity = {}, signups = 0 } = {}) {
+// activity: { games, lobbies } (games that opened a lobby, lobbies opened); signups: new accounts;
+// customers: { unique, new } from customerCounts(), left out of the month when not given.
+export function feedMonth(report, { orders = [], activity = {}, signups = 0, customers } = {}) {
   const byProvider = {};
   for (const o of orders) {
     const p = providerOf(o);
@@ -39,9 +40,25 @@ export function feedMonth(report, { orders = [], activity = {}, signups = 0 } = 
     sessions: activity.lobbies ?? 0,
     signups,
     paying_customers: report.sales,
+    ...(customers ? { unique_customers: customers.unique, new_customers: customers.new } : {}),
+    // unique_visitors is left out on purpose: the site's visitor count (cloud/stats.mjs) uses a salt that changes
+    // every day, so the same person can't be recognised across a month, and a sum of daily counts would be wrong.
     phone_minutes: report.phoneMinutes,
     by_provider: byProvider
   };
+}
+
+// A payment refunded in full is not a payment for the customer counts.
+export const fullyRefunded = o => o?.status === 'refunded' && (Number(o.refunded) || 0) >= (Number(o.amount) || 0);
+
+// Different accounts that paid in the month (however many orders each made), and how many of them paid for the
+// first time ever. orders: the month's paid orders; firstPaid: Map of account id -> month (YYYY-MM) of its first
+// payment ever (fully refunded payments not counted), month: the month being counted.
+export function customerCounts(orders, firstPaid, month) {
+  const who = new Set(orders.filter(o => o.user_id && !fullyRefunded(o)).map(o => o.user_id));
+  let fresh = 0;
+  for (const uid of who) if (firstPaid.get(uid) === month) fresh++;
+  return { unique: who.size, new: fresh };
 }
 
 export function providerOf(order) {

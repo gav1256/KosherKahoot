@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, orderFee } from '../cloud/finance.mjs';
-import { feedMonth, providerOf, cleanFeedback, feedSubmission, hubFeed, HUB_FEED_VERSION } from '../cloud/hubfeed.mjs';
+import { feedMonth, providerOf, cleanFeedback, feedSubmission, hubFeed, HUB_FEED_VERSION, customerCounts, fullyRefunded } from '../cloud/hubfeed.mjs';
 
 const s = cleanFinance(DEFAULT_FINANCE);
 
@@ -46,4 +46,28 @@ test('the feed names its format, program and currency', () => {
   assert.deepEqual(f.program, { id: 'kavpop', name: 'KavPop!' });
   assert.equal(f.currency, 'ILS');
   assert.equal(f.generated_at, '2026-12-16T00:00:00.000Z');
+});
+
+test('unique and new customers: accounts counted once, full refunds left out, first payment ever', () => {
+  const orders = [
+    { user_id: 'a', status: 'paid', amount: 99, refunded: 0 },
+    { user_id: 'a', status: 'paid', amount: 45, refunded: 0 },   // same account again
+    { user_id: 'b', status: 'refunded', amount: 69, refunded: 10 }, // partly refunded: still a customer
+    { user_id: 'c', status: 'refunded', amount: 69, refunded: 69 }, // refunded in full: not counted
+    { user_id: 'd', status: 'paid-not-given', amount: 45, refunded: 0 }
+  ];
+  assert.equal(fullyRefunded(orders[3]), true);
+  assert.equal(fullyRefunded(orders[2]), false);
+  // a paid before this month; b, d paid first this month; c's only payment was refunded.
+  const firstPaid = new Map([['a', '2026-10'], ['b', '2026-11'], ['d', '2026-11']]);
+  assert.deepEqual(customerCounts(orders, firstPaid, '2026-11'), { unique: 3, new: 2 });
+  assert.deepEqual(customerCounts([], firstPaid, '2026-11'), { unique: 0, new: 0 });
+
+  const report = monthReport('2026-11', { orders, expenses: [], phoneSeconds: 0 }, s);
+  const m = feedMonth(report, { orders, customers: customerCounts(orders, firstPaid, '2026-11') });
+  assert.equal(m.paying_customers, 5); // paid orders, unchanged
+  assert.equal(m.unique_customers, 3);
+  assert.equal(m.new_customers, 2);
+  assert.equal('unique_visitors' in m, false); // daily salt: can't tell people apart for a month
+  assert.equal('unique_customers' in feedMonth(report, { orders }), false);
 });
