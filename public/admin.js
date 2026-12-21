@@ -6,6 +6,8 @@
   const special = { _users: ['חשבונות', 'Accounts'], _prices: ['מחירים', 'Prices'], _phone: ['קו הטלפון', 'Phone line'], _money: ['כספים', 'Money'] };
   const page = document.getElementById('page');
   let games = [], subs = [], current = location.hash.slice(1), status = 'pending', editing = null, note = '';
+  // A question can have more than one right answer (correctIndexes); older ones have only correctIndex.
+  const isRight = (q, i) => (Array.isArray(q.correctIndexes) && q.correctIndexes.length ? q.correctIndexes : [q.correctIndex]).includes(i);
   const statusNames = { pending: ['ממתינות', 'Waiting'], approved: ['אושרו', 'Approved'], rejected: ['נדחו', 'Rejected'] };
   const button = (action, id, he, en, cls = '') => `<button class="btn small ${cls}" type="button" data-action="${action}" data-id="${esc(id)}"><span lang="he">${esc(he)}</span><span class="en" lang="en">${esc(en)}</span></button>`;
 
@@ -38,7 +40,7 @@
       <div class="aq-meta"><span class="badge ${s.status}">${bi(...statusNames[s.status])}</span><span>${esc(s.author || 'ללא שם · no name')}</span><span>${esc(when)}</span><span>${q.seconds} שניות · ${q.seconds}s</span>${q.translated && s.status === 'pending' ? `<span class="badge tr">${bi('תורגם אוטומטית – כדאי לבדוק', 'Auto-translated, check it')}</span>` : ''}</div>
       <div class="aq-q">${q.textHe || q.text ? text(q.textHe, q.text) : ''}${otherText(q.textYi, q.textFr)}</div>
       ${q.image ? picture(q) : ''}
-      <ol class="aq-answers">${q.answers.map((a, i) => `<li class="${i === q.correctIndex ? 'right' : ''}"><span class="aq-mark">${i === q.correctIndex ? '✓' : i + 1}</span>${q.answersHe[i] || a ? text(q.answersHe[i], a) : ''}${otherText(q.answersYi?.[i], q.answersFr?.[i])}</li>`).join('')}</ol>
+      <ol class="aq-answers">${q.answers.map((a, i) => `<li class="${isRight(q, i) ? 'right' : ''}"><span class="aq-mark">${isRight(q, i) ? '✓' : i + 1}</span>${q.answersHe[i] || a ? text(q.answersHe[i], a) : ''}${otherText(q.answersYi?.[i], q.answersFr?.[i])}</li>`).join('')}</ol>
       <div class="aq-actions">
         ${s.status !== 'approved' ? button('approve', s.id, 'אישור', 'Approve', 'ok wide') : ''}
         ${button('edit', s.id, 'עריכה', 'Edit', 'alt')}
@@ -79,13 +81,13 @@
   page.addEventListener('input', event => { if (event.target.id === 'epic-zoom' && editPic) { editPic.zoom = Number(event.target.value); updateEditPicture(); } });
   function editForm(s) {
     const q = s.question, rows = [0, 1, 2, 3].map(i => `<div class="sa">
-      <label class="ok-pick" title="התשובה הנכונה · Correct answer"><input type="radio" name="ec" value="${i}" ${i === q.correctIndex ? 'checked' : ''}><span>✓</span></label>
+      <label class="ok-pick" title="התשובה הנכונה · Correct answer"><input type="checkbox" name="ec" value="${i}" ${isRight(q, i) ? 'checked' : ''}><span>✓</span></label>
       <input lang="he" dir="rtl" id="eh${i}" maxlength="300" placeholder="תשובה ${i + 1}" value="${esc(q.answersHe[i] ?? '')}">
       <input lang="en" dir="ltr" id="ee${i}" maxlength="300" placeholder="Answer ${i + 1}" value="${esc(q.answers[i] ?? '')}">${extraLangs(q).map(([l, , a, d]) => `<input lang="${l}" dir="${d}" id="e${l}${i}" maxlength="300" placeholder="${l} ${i + 1}" value="${esc(q[a]?.[i] ?? '')}">`).join('')}</div>`).join('');
     return `<article class="card aq editing">
       <div class="sq-text"><textarea lang="he" dir="rtl" id="eqh" rows="2" placeholder="השאלה">${esc(q.textHe)}</textarea><textarea lang="en" dir="ltr" id="eqe" rows="2" placeholder="Question in English">${esc(q.text)}</textarea>${extraLangs(q).map(([l, t, , d]) => `<textarea lang="${l}" dir="${d}" id="eq${l}" rows="2">${esc(q[t] ?? '')}</textarea>`).join('')}</div>
       ${editPic ? editPicture() : ''}
-      <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>${rows}
+      <div class="sq-label">${bi('תשובות · סמנו ✓ ליד כל תשובה נכונה', 'Answers · tap ✓ next to every correct one')}</div>${rows}
       <div class="sq-foot"><label class="sec">${bi('שניות', 'Seconds')}<input id="esec" type="number" min="5" max="300" value="${q.seconds}" style="width:90px"></label></div>
       ${s.status === 'approved' ? `<p class="hint">${bi('השינוי יעודכן גם במשחק.', 'The change is saved in the game too.')}</p>` : ''}
       <div class="aq-actions">${s.status === 'approved'
@@ -187,7 +189,7 @@
       let body = {};
       if (['approve-edited', 'save', 'update'].includes(action)) {
         const v = x => document.getElementById(x).value;
-        body = { question: { text: v('eqe'), textHe: v('eqh'), answers: [0, 1, 2, 3].map(i => v(`ee${i}`)), answersHe: [0, 1, 2, 3].map(i => v(`eh${i}`)), correctIndex: Number(document.querySelector('input[name=ec]:checked')?.value ?? -1), seconds: Number(v('esec')), ...pictureOf() } };
+        body = { question: { text: v('eqe'), textHe: v('eqh'), answers: [0, 1, 2, 3].map(i => v(`ee${i}`)), answersHe: [0, 1, 2, 3].map(i => v(`eh${i}`)), correctIndexes: [...document.querySelectorAll('input[name=ec]:checked')].map(box => Number(box.value)), seconds: Number(v('esec')), ...pictureOf() } };
         for (const l of ['yi', 'fr']) if (document.getElementById(`eq${l}`)) Object.assign(body.question, { [l === 'yi' ? 'textYi' : 'textFr']: v(`eq${l}`), [l === 'yi' ? 'answersYi' : 'answersFr']: [0, 1, 2, 3].map(i => v(`e${l}${i}`)) });
       }
       const result = await api(`/api/admin/submissions/${id}/${action === 'approve-edited' ? 'approve' : action}`, body);

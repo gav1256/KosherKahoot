@@ -32,17 +32,19 @@ export function submittedQuestion(input) {
   // Answers left completely blank in every language are dropped.
   const cell = (a, i) => String(a[i] ?? '').trim();
   const keep = answers.map((_, index) => [cell(answers, index), cell(answersHe, index), cell(answersYi, index), cell(answersFr, index), index]).filter(row => row.slice(0, 4).some(Boolean));
-  const correct = keep.findIndex(row => row[4] === input.correctIndex);
-  requireThat(correct >= 0, 'Choose which answer is correct.');
+  // One or more answers can be marked right (correctIndexes); correctIndex alone still works.
+  const wanted = Array.isArray(input.correctIndexes) && input.correctIndexes.length ? input.correctIndexes : [input.correctIndex];
+  const correct = keep.map((row, i) => wanted.includes(row[4]) ? i : -1).filter(i => i >= 0);
+  requireThat(correct.length > 0, 'Choose which answer is correct.');
   const seconds = input.seconds === undefined || input.seconds === null || input.seconds === '' ? 20 : Number(input.seconds);
   // A picture question: an uploaded image that starts zoomed in on a chosen spot.
   const picture = input.image ? { image: input.image, zoom: Number(input.zoom ?? 3), focusX: Number(input.focusX ?? 50), focusY: Number(input.focusY ?? 50) } : {};
   const extra = {};
   if (String(input.textYi ?? '').trim() || keep.some(row => row[2])) Object.assign(extra, { textYi: input.textYi ?? '', answersYi: keep.map(row => row[2]) });
   if (String(input.textFr ?? '').trim() || keep.some(row => row[3])) Object.assign(extra, { textFr: input.textFr ?? '', answersFr: keep.map(row => row[3]) });
-  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(row => row[0]), answersHe: keep.map(row => row[1]), ...extra, correctIndex: correct, seconds, ...picture }] }).questions;
+  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(row => row[0]), answersHe: keep.map(row => row[1]), ...extra, correctIndex: correct[0], correctIndexes: correct, seconds, ...picture }] }).questions;
   delete q.id;
-  const result = { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+  const result = { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, ...(q.correctIndexes ? { correctIndexes: q.correctIndexes } : {}), seconds: q.seconds };
   for (const key of ['textYi', 'answersYi', 'textFr', 'answersFr']) if (q[key] !== undefined) result[key] = q[key];
   if (q.image) Object.assign(result, { image: q.image, zoom: q.zoom, focusX: q.focusX, focusY: q.focusY });
   return result;

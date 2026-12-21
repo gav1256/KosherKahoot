@@ -12,7 +12,7 @@
     "Tip: press N or Page Down for the next question.":"טיפ: לחיצה על N או Page Down עוברת לשאלה הבאה.",
     "Hebrew, English or both. Fill in whichever you like.":"עברית, אנגלית או שתיהן. ממלאים מה שנוח.",
     "Answers (1 to 4)":"תשובות (1 עד 4)",
-    "Mark the correct one":"מסמנים את התשובה הנכונה",
+    "Tick every correct one":"מסמנים כל תשובה נכונה",
     "Remove answer {number}":"הסרת תשובה {number}",
     "Add an answer":"הוספת תשובה",
     "Answer rows left completely empty are removed when you save.":"שורות תשובה ריקות לגמרי יוסרו בשמירה.",

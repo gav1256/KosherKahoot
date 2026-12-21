@@ -23,7 +23,7 @@
   let nextKey = 0;
 
   const answerRow = (k, i) => `<div class="sa">
-    <label class="ok-pick" title="${esc(plain('התשובה הנכונה', 'Correct answer'))}"><input type="radio" name="correct-${k}" value="${i}" ${i === 0 ? 'checked' : ''}><span>✓</span></label>
+    <label class="ok-pick" title="${esc(plain('התשובה הנכונה', 'Correct answer'))}"><input type="checkbox" name="correct-${k}" value="${i}"><span>✓</span></label>
     ${langs.map((l, n) => `<input lang="${l}" dir="${dirOf(l)}" data-f="a-${l}" maxlength="300" placeholder="${esc(answerHint[l](i + 1) + later(l, n))}">`).join('')}
     <button type="button" class="sa-x" title="${esc(plain('הסרת התשובה', 'Remove answer'))}" aria-label="${esc(tx('הסרת התשובה', 'Remove answer'))}">✕</button>
   </div>`;
@@ -35,7 +35,7 @@
       <div class="sq-text">
         ${langs.map((l, n) => `<textarea lang="${l}" dir="${dirOf(l)}" data-f="q-${l}" maxlength="2000" rows="2" placeholder="${esc(questionHint[l] + later(l, n))}"></textarea>`).join('')}
       </div>
-      <div class="sq-label">${bi('תשובות · סמנו ✓ ליד הנכונה', 'Answers · tap ✓ next to the correct one')}</div>
+      <div class="sq-label">${bi('תשובות · סמנו ✓ ליד כל תשובה נכונה', 'Answers · tap ✓ next to every correct one')}</div>
       <div class="sa-list">${[0, 1].map(i => answerRow(k, i)).join('')}</div>
       <div class="sp" data-image="">
         <button type="button" class="btn alt small add-pic">${pair('📷 הוספת תמונה (לא חובה)', 'Add a picture (optional)')}</button>
@@ -67,10 +67,9 @@
       b.querySelector('.add-answer').hidden = rows.length >= MAX_ANSWERS;
       rows.forEach((row, n) => {
         row.querySelector('.sa-x').hidden = rows.length === 1;
-        row.querySelector('input[type=radio]').value = n;
+        row.querySelector('input[type=checkbox]').value = n;
         langs.forEach((l, k) => { row.querySelector(`[data-f="a-${l}"]`).placeholder = answerHint[l](n + 1) + later(l, k); });
       });
-      if (!rows.some(row => row.querySelector('input[type=radio]').checked)) rows[0].querySelector('input[type=radio]').checked = true;
     });
     const many = blocks.length > 1;
     document.getElementById('send').innerHTML = many ? pair(`שליחת ${blocks.length} השאלות`, `Send ${blocks.length} questions`, `שיקט די ${blocks.length} פראגעס`, `Envoyer les ${blocks.length} questions`) : pair('שליחת השאלה', 'Send question');
@@ -180,7 +179,7 @@
   function readBlock(block, number) {
     const v = f => block.querySelector(`[data-f="${f}"]`).value;
     const rows = [...block.querySelectorAll('.sa')].map(row => ({
-      text: Object.fromEntries(langs.map(l => [l, row.querySelector(`[data-f="a-${l}"]`).value])), correct: row.querySelector('input[type=radio]').checked
+      text: Object.fromEntries(langs.map(l => [l, row.querySelector(`[data-f="a-${l}"]`).value])), correct: row.querySelector('input[type=checkbox]').checked
     }));
     const texts = Object.fromEntries(langs.map(l => [l, v(`q-${l}`)]));
     const anyText = Object.values(texts).some(filled);
@@ -189,14 +188,15 @@
     const problem = (he, en) => plain(`שאלה ${number}: ${he}`, `Question ${number}: ${en}`, `פראגע ${number}: ${L.text('yi', he, en)}`, `Question ${number} : ${L.text('fr', he, en)}`);
     if (!anyText) throw new Error(problem('כתבו את השאלה', 'write the question.'));
     if (!answers.length) throw new Error(problem('כתבו לפחות תשובה אחת', 'write at least one answer.'));
-    let correctIndex = answers.findIndex(r => r.correct);
-    if (correctIndex < 0 && answers.length === 1) correctIndex = 0;
-    if (correctIndex < 0) throw new Error(problem('סמנו ✓ ליד התשובה הנכונה', 'tap ✓ next to the correct answer.'));
+    // Every ticked answer counts as right; a lone answer is right without a tick.
+    let correctIndexes = answers.map((r, i) => r.correct ? i : -1).filter(i => i >= 0);
+    if (!correctIndexes.length && answers.length === 1) correctIndexes = [0];
+    if (!correctIndexes.length) throw new Error(problem('סמנו ✓ ליד התשובה הנכונה (אפשר יותר מאחת)', 'tap ✓ next to the correct answer (you can tick more than one).'));
     const sp = block.querySelector('.sp'), picture = sp.dataset.image ? { image: sp.dataset.image, zoom: Number(v('zoom')), focusX: Number(sp.dataset.fx ?? 50), focusY: Number(sp.dataset.fy ?? 50) } : {};
     // Hebrew and English are always sent (blank if the game doesn't use them); Yiddish and French only when used.
     const question = { text: texts.en ?? '', textHe: texts.he ?? '', answers: answers.map(r => r.text.en ?? ''), answersHe: answers.map(r => r.text.he ?? '') };
     for (const l of langs.filter(l => l === 'yi' || l === 'fr')) Object.assign(question, { [TEXT[l]]: texts[l], [ANSWERS[l]]: answers.map(r => r.text[l]) });
-    return { ...question, correctIndex, seconds: Number(v('sec')), ...picture };
+    return { ...question, correctIndex: correctIndexes[0], correctIndexes, seconds: Number(v('sec')), ...picture };
   }
 
   async function send(event) {
