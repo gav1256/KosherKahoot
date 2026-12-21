@@ -1,0 +1,121 @@
+{
+  "title": "The Great Table Quiz",
+  "titleHe": "החידון הגדול סביב השולחן",
+  "questions": [
+    {
+      "id": "welcome",
+      "text": "Which ingredient makes bread rise?",
+      "textHe": "איזה מרכיב גורם ללחם לתפוח?",
+      "answers": [
+        "Yeast",
+        "Salt",
+        "Olive oil",
+        "Water alone"
+      ],
+      "answersHe": [
+        "שמרים",
+        "מלח",
+        "שמן זית",
+        "מים בלבד"
+      ],
+      "correctIndex": 0,
+      "seconds": 20,
+      "image": null,
+      "zoom": 3,
+      "focusX": 50,
+      "focusY": 50
+    },
+    {
+      "id": "planet",
+      "text": "Which planet is famous for its rings?",
+      "textHe": "איזה כוכב לכת מפורסם בטבעותיו?",
+      "answers": [
+        "Mars",
+        "Venus",
+        "Saturn",
+        "Mercury"
+      ],
+      "answersHe": [
+        "מאדים",
+        "נוגה",
+        "שבתאי",
+        "חמה"
+      ],
+      "correctIndex": 2,
+      "seconds": 20,
+      "image": null,
+      "zoom": 3,
+      "focusX": 50,
+      "focusY": 50
+    },
+    {
+      "id": "honey",
+      "text": "Which tiny team makes honey?",
+      "textHe": "איזה צוות זעיר מייצר דבש?",
+      "answers": [
+        "Ants",
+        "Bees",
+        "Butterflies",
+        "Ladybirds"
+      ],
+      "answersHe": [
+        "נמלים",
+        "דבורים",
+        "פרפרים",
+        "מושיות"
+      ],
+      "correctIndex": 1,
+      "seconds": 15,
+      "image": null,
+      "zoom": 3,
+      "focusX": 50,
+      "focusY": 50
+    },
+    {
+      "id": "music",
+      "text": "How many strings does a standard violin have?",
+      "textHe": "כמה מיתרים יש בכינור רגיל?",
+      "answers": [
+        "Three",
+        "Five",
+        "Six",
+        "Four"
+      ],
+      "answersHe": [
+        "שלושה",
+        "חמישה",
+        "שישה",
+        "ארבעה"
+      ],
+      "correctIndex": 3,
+      "seconds": 20,
+      "image": null,
+      "zoom": 3,
+      "focusX": 50,
+      "focusY": 50
+    },
+    {
+      "id": "finish",
+      "text": "What is the largest ocean on Earth?",
+      "textHe": "מהו האוקיינוס הגדול ביותר בכדור הארץ?",
+      "answers": [
+        "Atlantic",
+        "Indian",
+        "Pacific",
+        "Arctic"
+      ],
+      "answersHe": [
+        "האוקיינוס האטלנטי",
+        "האוקיינוס ההודי",
+        "האוקיינוס השקט",
+        "אוקיינוס הקרח הצפוני"
+      ],
+      "correctIndex": 2,
+      "seconds": 20,
+      "image": null,
+      "zoom": 3,
+      "focusX": 50,
+      "focusY": 50
+    }
+  ]
+}
