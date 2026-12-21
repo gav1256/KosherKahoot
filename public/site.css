@@ -285,9 +285,15 @@ html[dir=ltr] .kp-about,html[dir=ltr] .bi{text-align:left}
 .bi [dir=ltr],.btn [dir=ltr]{direction:ltr}.bi [dir=rtl],.btn [dir=rtl]{direction:rtl}
 html[dir=ltr] .bi>*{text-align:left}html[dir=rtl] .bi>*{text-align:right}
 html:not([data-lang2=en]) .kp-about .en{display:none}
-.top nav .lang-switch{display:inline-flex;flex-direction:column;align-items:center;gap:3px;margin-inline:4px}
-/* The label sits centred over its dropdown (gav, Dec 2026). */
-.top nav .lang-label{font-size:11px;font-weight:600;opacity:.8;line-height:1;text-align:center;white-space:nowrap}
+/* The label sits centred above its dropdown (gav, Dec 2026): main language's word on top,
+   the second language's under it. A negative top margin as tall as the label keeps the
+   dropdown itself in line with the other top-bar buttons; the nav keeps room above for it. */
+.top nav:has(.lang-switch){padding-top:14px;row-gap:24px}
+.top nav:has(.lang-label>:nth-child(2)){padding-top:26px;row-gap:36px}
+.top nav .lang-switch{display:inline-flex;flex-direction:column;align-items:center;gap:3px;margin:-14px 4px 0}
+.top nav .lang-switch:has(.lang-label>:nth-child(2)){margin-top:-26px}
+.top nav .lang-label{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;font-weight:600;opacity:.8;line-height:1;text-align:center;white-space:nowrap}
+.top nav .lang-label>*{height:11px}
 .lang-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.lang-pick select{width:100%}@media (max-width:520px){.lang-pick{grid-template-columns:1fr}}
 .aq-extra{opacity:.85;font-size:.95em}
 /* "How would you like to pay?" choice before checkout */

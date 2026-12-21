@@ -23,8 +23,10 @@ window.Site = (() => {
   function languageSwitch() {
     const opt = (k, on) => `<option value="${k}" lang="${k}" data-sub="${k === 'en' ? '' : L.NAMES[k][1]}" ${on ? 'selected' : ''}>${L.NAMES[k][0]}</option>`;
     const label = (he, en) => esc(plain(he, en));
-    return `<label class="lang-switch"><span class="lang-label">${label('שפה ראשית', 'Main language')}</span><select id="lang-switch" aria-label="${label('שפה ראשית', 'Main language')}">${L.LANGS.map(k => opt(k, k === L.primary)).join('')}</select></label>`
-      + `<label class="lang-switch"><span class="lang-label">${label('שפה שנייה', 'Second language')}</span><select id="lang-switch-2" aria-label="${label('שפה שנייה', 'Second language')}"><option value="none" ${L.secondary ? '' : 'selected'}>${esc(tx('בלי', 'None'))}</option>${L.LANGS.filter(k => k !== L.primary).map(k => opt(k, k === L.secondary)).join('')}</select></label>`;
+    // The visible label: the main language's line, then the second language's line under it.
+    const shown = (he, en) => L.lines(he, en).map(x => span(x)).join('');
+    return `<label class="lang-switch"><span class="lang-label">${shown('שפה ראשית', 'Main language')}</span><select id="lang-switch" aria-label="${label('שפה ראשית', 'Main language')}">${L.LANGS.map(k => opt(k, k === L.primary)).join('')}</select></label>`
+      + `<label class="lang-switch"><span class="lang-label">${shown('שפה שנייה', 'Second language')}</span><select id="lang-switch-2" aria-label="${label('שפה שנייה', 'Second language')}"><option value="none" ${L.secondary ? '' : 'selected'}>${esc(tx('בלי', 'None'))}</option>${L.LANGS.filter(k => k !== L.primary).map(k => opt(k, k === L.secondary)).join('')}</select></label>`;
   }
   document.addEventListener('change', event => {
     if (event.target.id === 'lang-switch') {
