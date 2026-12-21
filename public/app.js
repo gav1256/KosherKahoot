@@ -135,7 +135,7 @@
   }
   function podiumCharacter(player,rank) {
     const medals=['gold','silver','bronze'];const labels=['Gold medal character','Silver medal character','Bronze medal character'];
-    return `<div class="podium-character human-podium"><div class="medal-character">${playerCharacter(player,'happy')}<span class="podium-medal medal-${medals[rank]}" aria-hidden="true">${rank+1}</span></div><span class="sr-only">${h(labels[rank])}</span></div>`;
+    return `<div class="podium-character human-podium"><span class="podium-medal medal-${medals[rank]}" aria-hidden="true">${rank+1}</span><div class="medal-character">${playerCharacter({...player,streak:0,festivalBonus:0},'happy')}</div>${globalThis.PartyCharacters.theme==='hanukkah'&&player.streak>0&&typeof globalThis.PartyCharacters.menorah==='function'?`<span class="podium-menorah" aria-hidden="true">${globalThis.PartyCharacters.menorah(player.streak)}</span>`:''}<span class="sr-only">${h(labels[rank])}</span></div>`;
   }
   const paths = {
     phone:'M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a15 15 0 0 1-7-7l2-2-2-5Z',
