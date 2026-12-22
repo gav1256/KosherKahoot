@@ -5,8 +5,10 @@
   const page = document.getElementById('page');
   const params = new URLSearchParams(location.search);
   const next = params.get('next');
-  const target = next && /^\/(?!\/)[\w\-/]*$/.test(next) ? next : '/games';
-  let mode = ['signup', 'site'].includes(params.get('mode')) ? params.get('mode') : 'signin';
+  // The admin tab that was opened comes along as this page's hash (browsers keep it on a redirect).
+  const hash = next && /^#[\w-]+$/.test(location.hash) ? location.hash : '';
+  const target = next && /^\/(?!\/)[\w\-/]*$/.test(next) ? next + hash : '/games';
+  let mode = ['signup', 'site'].includes(params.get('mode')) ? params.get('mode') : next === '/admin' && /^#(_|new$)/.test(hash) ? 'site' : 'signin';
   const tab = (key, he, en) => `<button type="button" data-mode="${key}" class="${mode === key ? 'on' : ''}">${bi(he, en)}</button>`;
   function render() {
     const fields = mode === 'site'
