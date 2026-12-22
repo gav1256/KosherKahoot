@@ -3,7 +3,7 @@
 // pictures and the host sign-in check.
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLanguages } from '../lib/store.mjs';
-import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
+import { json, errorResponse, qrSvgFor, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
@@ -11,11 +11,14 @@ import { cleanBusiness, cleanEntry, taxYear, taxCsv, taxPdf, deadlines, checklis
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 import { cleanLanding, hasCampaign } from './traffic.mjs';
 import { googleTranslate } from './translate.mjs';
+import { newSecret, totpStep, totpUri, newBackupCodes, useBackupCode, isDigitCode, cleanCode, callCode, savedPhone } from './twostep.mjs';
+import { phoneNumbersFrom, formatPhone } from '../lib/telnyx.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const GUEST_HOURS = 24;
 const CODE_HOURS = 24;
 const FREE_GAME_LIMIT = 10;
+const CHECK_MS = 10 * 60000; // how long a two-step sign-in waits for the call and the code
 
 const CHUNK = 1024 * 1024;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -89,6 +92,11 @@ export class Hub extends DurableObject {
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     // Launch-offer phone time left (NULL = not used yet, the full grant).
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN promo_seconds INTEGER`); } catch { /* already there */ }
+    // Two-step sign-in: the phone to call from (digits with country code; NULL = off), backup code hashes, and a
+    // number that signs out older sessions when it goes up.
+    for (const column of ['two_step_phone TEXT', 'two_step_codes TEXT', 'session_version INTEGER NOT NULL DEFAULT 0']) try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${column}`); } catch { /* already there */ }
+    // Sign-ins (and phone set-ups) waiting for a call. Short-lived, so not part of the backup.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS call_checks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, phone TEXT NOT NULL, code TEXT, calls INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
     for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER', 'provider TEXT']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
@@ -112,7 +120,7 @@ export class Hub extends DurableObject {
   ownerOf(game) { return game.owner ?? 'admin'; }
   user(id) {
     const row = id ? [...this.sql.exec(`SELECT * FROM users WHERE id = ?`, id)][0] : null;
-    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoSeconds: row.promo_seconds ?? null } : null;
+    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoSeconds: row.promo_seconds ?? null, twoStep: Boolean(row.two_step_phone), sessionVersion: row.session_version ?? 0 } : null;
   }
   // Free (launch-offer) phone seconds used by everyone this month.
   promoUsed(month = monthOf(Date.now())) { return this.ctx.storage.kv.get(`promoUsed:${month}`) ?? 0; }
@@ -152,6 +160,16 @@ export class Hub extends DurableObject {
     if (!entry || now - entry.start > windowMs) { entry = { start: now, count: 0, window: windowMs }; this.attempts.set(key, entry); }
     return ++entry.count <= max;
   }
+
+  // Like limit(), but saved, so waiting for the Hub to go idle does not reset it. For guessing sign-in codes.
+  strike(key, max, windowMs) {
+    const now = Date.now(), saved = this.ctx.storage.kv.get(`strike:${key}`);
+    const entry = saved && now - saved.start <= windowMs ? saved : { start: now, count: 0 };
+    if (entry.count >= max) return false;
+    this.ctx.storage.kv.put(`strike:${key}`, { ...entry, count: entry.count + 1 });
+    return true;
+  }
+  clearStrikes(key) { this.ctx.storage.kv.delete(`strike:${key}`); }
 
   async createGame({ slug, title, titleHe = '', origin = '', quiz, owner = 'admin', theme = 'auto', languages }) {
     if (!slug) do { slug = `g${Buffer.from(crypto.getRandomValues(new Uint8Array(6))).toString('hex').slice(0, 9)}`; } while (this.game(slug));
@@ -318,10 +336,145 @@ export class Hub extends DurableObject {
     requireThat(this.limit(`signin:${ip}`, 15, 600000), 'Too many tries. Wait 10 minutes and try again.', 429);
     const row = [...this.sql.exec(`SELECT id, pass FROM users WHERE email = ?`, String(email ?? '').trim().toLowerCase())][0];
     requireThat(row && typeof password === 'string' && await checkPassword(password, row.pass), 'The email or password is not right.', 403);
-    return this.user(row.id);
+    const user = this.user(row.id);
+    // Two-step sign-in is on: the password only opens a check that waits for the call.
+    return user.twoStep ? { check: this.startCheck(user.id, 'signin', this.twoStepRow(user.id).phone) } : { user };
+  }
+
+  // ----- two-step sign-in for accounts: call from the saved phone and type the code -----
+  // The numbers to call, or none when the phone line is not open to the public.
+  callNumbers() {
+    const env = this.env;
+    return env.TELNYX_API_KEY && env.TELNYX_PUBLIC_KEY && env.PHONE_DISPLAY === 'live' ? phoneNumbersFrom(env) : [];
+  }
+  twoStepRow(id) {
+    const row = [...this.sql.exec(`SELECT two_step_phone, two_step_codes FROM users WHERE id = ?`, id)][0];
+    return { phone: row?.two_step_phone ?? null, codes: JSON.parse(row?.two_step_codes ?? '[]') };
+  }
+  startCheck(userId, kind, phone) {
+    this.sql.exec(`DELETE FROM call_checks WHERE created_at < ?`, Date.now() - CHECK_MS);
+    const id = crypto.randomUUID();
+    this.sql.exec(`INSERT INTO call_checks (id, user_id, kind, phone, created_at) VALUES (?, ?, ?, ?, ?)`, id, userId, kind, phone, Date.now());
+    return { id, numbers: this.callNumbers() };
+  }
+  // The phone line asks: does this caller have a sign-in waiting? The newest one gets the code. Without
+  // the right password on the site there is nothing waiting, so a faked caller ID alone hears nothing.
+  codeForCall(phone) {
+    const row = [...this.sql.exec(`SELECT id, code, calls FROM call_checks WHERE phone = ? AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, String(phone ?? ''), Date.now() - CHECK_MS)][0];
+    if (!row || row.calls >= 5) return null;
+    const code = row.code ?? callCode();
+    this.sql.exec(`UPDATE call_checks SET code = ?, calls = calls + 1 WHERE id = ?`, code, row.id);
+    return code;
+  }
+  // Checks a typed code (or, when signing in, a backup code) and closes the check.
+  finishCheck(id, kind, typed, uid) {
+    const row = [...this.sql.exec(`SELECT * FROM call_checks WHERE id = ? AND kind = ? AND created_at >= ?`, String(id ?? ''), kind, Date.now() - CHECK_MS)][0];
+    requireThat(row && (uid === undefined || row.user_id === uid), 'This took too long. Start again.', 410);
+    requireThat(row.tries < 5 && this.strike(`call:${row.user_id}`, 15, 3600000), 'Too many wrong codes. Wait a while, then start again.', 429);
+    this.sql.exec(`UPDATE call_checks SET tries = tries + 1 WHERE id = ?`, id);
+    const code = cleanCode(typed);
+    let ok = Boolean(row.code) && isDigitCode(code) && sameText(code, row.code);
+    if (!ok && kind === 'signin' && !isDigitCode(code)) {
+      const left = useBackupCode(this.twoStepRow(row.user_id).codes, code);
+      if (left) { ok = true; this.sql.exec(`UPDATE users SET two_step_codes = ? WHERE id = ?`, JSON.stringify(left), row.user_id); }
+    }
+    requireThat(ok, 'That code is not right.', 403);
+    this.sql.exec(`DELETE FROM call_checks WHERE user_id = ?`, row.user_id);
+    this.clearStrikes(`call:${row.user_id}`);
+    return row;
+  }
+  async confirmPassword(uid, password) {
+    const row = uid ? [...this.sql.exec(`SELECT pass FROM users WHERE id = ?`, uid)][0] : null;
+    requireThat(row, 'Sign in first.', 401);
+    requireThat(this.strike(`password:${uid}`, 10, 600000), 'Too many tries. Wait 10 minutes and try again.', 429);
+    requireThat(typeof password === 'string' && await checkPassword(password, row.pass), 'The password is not right.', 403);
+    this.clearStrikes(`password:${uid}`);
+  }
+  twoStepStatus(uid) {
+    requireThat(this.user(uid), 'Sign in first.', 401);
+    const { phone, codes } = this.twoStepRow(uid);
+    return { available: this.callNumbers().length > 0, on: Boolean(phone), phoneEnd: phone?.slice(-4) ?? null, codesLeft: codes.length };
+  }
+  async twoStepStart(uid, { password, dial, phone }) {
+    requireThat(this.callNumbers().length, 'The phone line is not open right now.', 503);
+    await this.confirmPassword(uid, password);
+    const number = savedPhone(dial, phone);
+    requireThat(!this.callNumbers().some(n => n.number.replace(/\D/g, '') === number), 'Enter your own phone number.');
+    return { ...this.startCheck(uid, 'setup', number), phone: formatPhone(`+${number}`) };
+  }
+  twoStepConfirm(uid, { check, code }) {
+    requireThat(uid, 'Sign in first.', 401);
+    const { phone } = this.finishCheck(check, 'setup', code, uid), { codes, hashes } = newBackupCodes();
+    this.sql.exec(`UPDATE users SET two_step_phone = ?, two_step_codes = ?, session_version = session_version + 1 WHERE id = ?`, phone, JSON.stringify(hashes), uid);
+    return { codes, user: this.user(uid) };
+  }
+  clearTwoStep(uid) {
+    this.sql.exec(`UPDATE users SET two_step_phone = NULL, two_step_codes = NULL WHERE id = ?`, uid);
+    this.sql.exec(`DELETE FROM call_checks WHERE user_id = ?`, uid);
+  }
+
+  // ----- two-step sign-in for the site password: a code from an authenticator app -----
+  // ADMIN_2FA_OFF=1 (a Worker variable) is the way back in when the app and the backup codes are lost.
+  adminTwoStepOff() { return String(this.env.ADMIN_2FA_OFF ?? '') === '1'; }
+  adminVersion() { return this.ctx.storage.kv.get('adminVersion') ?? 0; }
+  bumpAdminVersion() { this.ctx.storage.kv.put('adminVersion', this.adminVersion() + 1); }
+  async adminLogin({ password, code, ip }) {
+    requireThat(this.limit(`login:${ip}`, 10, 600000) && this.limit('login:all', 60, 600000), 'Too many wrong passwords. Wait 10 minutes and try again.', 429);
+    requireThat(this.env.ADMIN_PASSWORD, 'The site password is not set.', 503);
+    requireThat(typeof password === 'string' && sameText(password, String(this.env.ADMIN_PASSWORD)), 'That password is not right.', 403);
+    this.attempts.delete(`login:${ip}`);
+    if (this.adminTwoStepOff()) return { ok: true, temporary: true, version: this.adminVersion() };
+    const kv = this.ctx.storage.kv, saved = kv.get('adminTwoStep');
+    if (saved) {
+      if (code === undefined) return { step: 'code' };
+      await this.checkAdminCode(code);
+      return { ok: true, version: this.adminVersion() };
+    }
+    // First time: show a key for the authenticator app, and save it once a code from it is right.
+    let pending = kv.get('adminTwoStepPending');
+    if (!pending || Date.now() - pending.at > 15 * 60000) { pending = { secret: newSecret(), at: Date.now() }; kv.put('adminTwoStepPending', pending); }
+    if (code === undefined) return { step: 'setup', secret: pending.secret, qr: qrSvgFor(totpUri(pending.secret)) };
+    requireThat(this.strike('admin-code', 10, 3600000), 'Too many wrong codes. Wait an hour and try again.', 429);
+    const step = await totpStep(pending.secret, cleanCode(code));
+    requireThat(step !== null, 'That code is not right.', 403);
+    requireThat(!kv.get('adminTwoStep'), 'Two-step sign-in was just set up. Sign in again.', 409);
+    const { codes, hashes } = newBackupCodes();
+    kv.put('adminTwoStep', { secret: pending.secret, lastStep: step, codes: hashes });
+    kv.delete('adminTwoStepPending'); this.clearStrikes('admin-code'); this.bumpAdminVersion();
+    return { ok: true, codes, version: this.adminVersion() };
+  }
+  // A code from the app, or one of the backup codes. Each works once.
+  async checkAdminCode(typed) {
+    const kv = this.ctx.storage.kv, code = cleanCode(typed);
+    requireThat(this.strike('admin-code', 10, 3600000), 'Too many wrong codes. Wait an hour and try again.', 429);
+    const step = isDigitCode(code) ? await totpStep(kv.get('adminTwoStep')?.secret ?? '', code) : null;
+    // Read again: another sign-in may have used the same code while this one was being checked.
+    const saved = kv.get('adminTwoStep');
+    requireThat(saved, 'Two-step sign-in is not set up.', 409);
+    if (step !== null && step > saved.lastStep) kv.put('adminTwoStep', { ...saved, lastStep: step });
+    else {
+      const left = isDigitCode(code) ? null : useBackupCode(saved.codes, code);
+      requireThat(left, 'That code is not right.', 403);
+      kv.put('adminTwoStep', { ...saved, codes: left });
+    }
+    this.clearStrikes('admin-code');
+  }
+  adminTwoStepStatus() {
+    const saved = this.ctx.storage.kv.get('adminTwoStep');
+    return { on: Boolean(saved), off: this.adminTwoStepOff(), codesLeft: saved?.codes.length ?? 0 };
+  }
+  async adminTwoStepChange({ action, code }) {
+    requireThat(['codes', 'reset'].includes(action), 'Unknown action.');
+    // With the escape hatch on there may be no way to get a code, so none is asked.
+    if (!(action === 'reset' && this.adminTwoStepOff())) await this.checkAdminCode(code);
+    const kv = this.ctx.storage.kv;
+    if (action === 'reset') { kv.delete('adminTwoStep'); kv.delete('adminTwoStepPending'); this.bumpAdminVersion(); return { ok: true }; }
+    const { codes, hashes } = newBackupCodes();
+    kv.put('adminTwoStep', { ...kv.get('adminTwoStep'), codes: hashes });
+    return { ok: true, codes };
   }
   listUsers() {
-    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
+    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), twoStep: Boolean(r.two_step_phone), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
   }
   async updateUser(id, input) {
     const user = this.user(id);
@@ -340,6 +493,8 @@ export class Hub extends DurableObject {
       const keep = input.addPhoneMinutes !== undefined && user.memberUntil > Date.now() ? user.phoneSeconds : 0;
       this.sql.exec(`UPDATE users SET phone_seconds = ? WHERE id = ?`, keep + n * 60, id);
     }
+    // For someone who lost their phone and their backup codes.
+    if (input.twoStep === false) this.clearTwoStep(id);
     if (input.isAdmin !== undefined) this.sql.exec(`UPDATE users SET is_admin = ? WHERE id = ?`, input.isAdmin ? 1 : 0, id);
     if (input.password !== undefined) {
       requireThat(typeof input.password === 'string' && input.password.length >= 6 && input.password.length <= 200, 'The password needs at least 6 characters.');
@@ -629,14 +784,7 @@ export class Hub extends DurableObject {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     try {
       if (path === '/secret') return json(200, { secret: this.secret() });
-      if (path === '/login' && method === 'POST') {
-        const { password, ip } = await request.json();
-        requireThat(this.limit(`login:${ip}`, 10, 600000) && this.limit('login:all', 60, 600000), 'Too many wrong passwords. Wait 10 minutes and try again.', 429);
-        requireThat(this.env.ADMIN_PASSWORD, 'The site password is not set.', 503);
-        requireThat(typeof password === 'string' && sameText(password, String(this.env.ADMIN_PASSWORD)), 'That password is not right.', 403);
-        this.attempts.delete(`login:${ip}`);
-        return json(200, { ok: true });
-      }
+      if (path === '/login' && method === 'POST') return json(200, await this.adminLogin(await request.json()));
       if (path === '/ensure-default' && method === 'POST') { await this.ensureDefault((await request.json()).origin); return json(200, { ok: true }); }
       const who = JSON.parse(request.headers.get('x-kk-who') || '{}');
       let m;
@@ -675,7 +823,16 @@ export class Hub extends DurableObject {
         return json(200, { ok: true });
       }
       if (path === '/users/signup' && method === 'POST') return json(201, { user: await this.signup(await request.json()) });
-      if (path === '/users/signin' && method === 'POST') return json(200, { user: await this.signin(await request.json()) });
+      if (path === '/users/signin' && method === 'POST') return json(200, await this.signin(await request.json()));
+      if (path === '/users/verify' && method === 'POST') { const { check, code } = await request.json(); return json(200, { user: this.user(this.finishCheck(check, 'signin', code).user_id) }); }
+      if (path === '/two-step' && method === 'GET') return json(200, this.twoStepStatus(who.uid));
+      if (path === '/two-step/start' && method === 'POST') return json(200, await this.twoStepStart(who.uid, await request.json()));
+      if (path === '/two-step/confirm' && method === 'POST') return json(200, this.twoStepConfirm(who.uid, await request.json()));
+      if (path === '/two-step/off' && method === 'POST') { await this.confirmPassword(who.uid, (await request.json()).password); this.clearTwoStep(who.uid); return json(200, this.twoStepStatus(who.uid)); }
+      // Internal only (the phone line): the Worker never forwards this path.
+      if (path === '/call-code' && method === 'POST') return json(200, { code: this.codeForCall((await request.json()).phone) });
+      if (path === '/admin-version' && method === 'GET') return json(200, { version: this.adminVersion() });
+      if (path === '/admin-two-step') { requireThat(who.admin, 'Admin only.', 403); return json(200, method === 'POST' ? await this.adminTwoStepChange(await request.json()) : this.adminTwoStepStatus()); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'GET') { const user = this.user(m[1]); requireThat(user, 'Account not found.', 404); return json(200, { user }); }
       if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }

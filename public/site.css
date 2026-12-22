@@ -322,3 +322,11 @@ html:not([data-lang2=en]) .kp-about .en{display:none}
 .pay-choose .card{max-width:420px;width:100%;text-align:center}
 .pay-choose .actions{display:grid;gap:10px;margin:12px 0}
 .pay-choose .actions .btn{width:100%}
+/* Two-step sign-in */
+.two-step form .actions{margin-top:12px}
+.ts-code{font-size:30px;font-weight:700;letter-spacing:.12em;text-align:center}
+.ts-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:8px 0}
+.ts-qr{width:min(240px,100%);margin:10px auto;background:#fff;border:2px solid var(--k-line);border-radius:12px;padding:6px}
+.ts-qr svg{display:block;width:100%;height:auto}
+.ts-key{font-family:ui-monospace,Consolas,monospace;font-size:18px;font-weight:700;text-align:center;overflow-wrap:anywhere}
+.ts-codes{list-style:none;padding:0;margin:8px 0 14px;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-family:ui-monospace,Consolas,monospace;font-size:19px;text-align:center}

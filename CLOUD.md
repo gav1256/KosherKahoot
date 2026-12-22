@@ -81,6 +81,25 @@ The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
 npx wrangler@4 secret put HUB_TOKEN
 ```
 
+## Two-step sign-in
+
+Admin (site password): after the password comes a 6-digit code from an authenticator app.
+It is always on. The first sign-in shows a QR code to scan and then 10 one-time backup
+codes. New backup codes or a new phone: Admin > Security.
+
+Lost the phone and the backup codes? In the Cloudflare dashboard open Workers >
+`kosherkahoot` > Settings > Variables, add the variable `ADMIN_2FA_OFF` = `1`, sign in with
+the password only (it lasts 12 hours), choose Admin > Security > Set up again, delete the
+variable, and sign in again to scan a new code. While it is set, the password alone is enough.
+
+Accounts: optional, turned on in My games. The person saves a phone number; to sign in they
+type the password, call one of the dial-in numbers from that phone, hear a 6-digit code and
+type it. It is offered only when the phone line is set up and `PHONE_DISPLAY=live`. Caller ID can
+be faked on networks that do not sign calls, so the code is only read out while a sign-in with
+the right password is waiting, and calls the network marks as unconfirmed get no code. Lost
+phone: a backup code, or Admin > Accounts > Turn off two-step sign-in. An account marked as
+admin has admin rights only while its two-step sign-in is on.
+
 ## Phone line (Telnyx)
 
 Set the same values as the Windows `.env` as Worker secrets:

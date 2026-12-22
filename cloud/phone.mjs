@@ -5,6 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat } from '../lib/store.mjs';
 import { verifyWebhook, phoneNumbersFrom, isOurNumber } from '../lib/telnyx.mjs';
 import { json, errorResponse } from './common.mjs';
+import { callerDigits } from './twostep.mjs';
 
 const ROUTE_TTL = 12 * 3600 * 1000;
 const MAX_TRIES = 3;
@@ -34,6 +35,15 @@ export class PhoneLine extends DurableObject {
   }
   ask(callId, prefix = '') {
     return this.command(callId, 'gather_using_speak', { ...speech(`${prefix}${ASK}`), minimum_digits: 4, maximum_digits: 8, valid_digits: '0123456789#', terminating_digit: '#', maximum_tries: 1, timeout_millis: 30000, inter_digit_timeout_millis: 10000, client_state: btoa('route') });
+  }
+  // Someone signing in with a call hears their code, twice; anyone else (and any failure) gets null
+  // and goes on to the game code as always.
+  async signInCode(phone) {
+    if (!phone) return null;
+    try {
+      const response = await this.hub().fetch('https://hub/call-code', { method: 'POST', body: JSON.stringify({ phone }) });
+      return response.ok ? (await response.json()).code : null;
+    } catch (error) { console.error('call code', error?.message || error); return null; }
   }
   async goodbye(callId, text) {
     this.kv.put(`call:${callId}`, { ...(this.kv.get(`call:${callId}`) ?? {}), ending: true });
@@ -73,16 +83,26 @@ export class PhoneLine extends DurableObject {
       if (p.direction !== 'incoming' || call) return json(200, { ignored: true });
       if (!isOurNumber(phoneNumbersFrom(this.env), p.to)) return json(200, { ignored: true });
       this.prune();
-      this.kv.put(key, { from: p.from ?? '', connectionId: p.connection_id ?? null, initiatedAt: Date.parse(event.occurred_at) || Date.now(), tries: 0, at: Date.now() });
+      this.kv.put(key, { from: p.from ?? '', phone: callerDigits(p, p.to), connectionId: p.connection_id ?? null, initiatedAt: Date.parse(event.occurred_at) || Date.now(), tries: 0, at: Date.now() });
       await this.command(callId, 'answer', { send_silence_when_idle: true });
       return json(200, { answered: true });
     }
     if (!call) return json(200, { ignored: true });
     if (type === 'call.hangup') { this.kv.delete(key); return json(200, { ok: true }); }
-    if (type === 'call.answered') { await this.ask(callId); return json(200, { ok: true }); }
+    if (type === 'call.answered') {
+      const code = await this.signInCode(call.phone);
+      if (code) {
+        if (!this.kv.get(key)) return json(200, { ok: true });
+        this.kv.put(key, { ...call, signIn: true });
+        const digits = [...code].join(', ');
+        await this.ask(callId, `Your KavPop sign-in code is: ${digits}. Again: ${digits}. Never tell this code to anyone. You can hang up now. To play a game instead, stay on the line. `);
+      } else await this.ask(callId);
+      return json(200, { ok: true }); }
     if (type === 'call.speak.ended' && call.ending) { this.kv.delete(key); await this.command(callId, 'hangup'); return json(200, { ok: true }); }
     if (type === 'call.gather.ended' && !call.ending) {
       const code = String(p.digits ?? '').replace(/\D/g, '');
+      // They heard their sign-in code and pressed nothing.
+      if (call.signIn && !code) { await this.goodbye(callId, 'Goodbye.'); return json(200, { ok: true }); }
       let found = null;
       if (code.length >= 4) {
         const response = await this.hub().fetch(`https://hub/codes/${code}`);

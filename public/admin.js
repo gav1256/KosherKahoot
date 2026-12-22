@@ -3,7 +3,7 @@
 (async () => {
   const { esc, bi, api, top, navLink, money } = window.Site;
   let isAdmin = false, extra = {};
-  const special = { _users: ['חשבונות', 'Accounts'], _prices: ['מחירים', 'Prices'], _phone: ['קו הטלפון', 'Phone line'], _money: ['כספים', 'Money'], _tax: ['מיסים', 'Taxes'] };
+  const special = { _users: ['חשבונות', 'Accounts'], _prices: ['מחירים', 'Prices'], _phone: ['קו הטלפון', 'Phone line'], _money: ['כספים', 'Money'], _tax: ['מיסים', 'Taxes'], _security: ['אבטחה', 'Security'] };
   const page = document.getElementById('page');
   let games = [], subs = [], current = location.hash.slice(1), status = 'pending', editing = null, note = '';
   // A question can have more than one right answer (correctIndexes); older ones have only correctIndex.
@@ -36,6 +36,7 @@
     else if (current === '_prices') ({ pricing: extra.pricing, promoUsedMinutes: extra.promoUsedMinutes } = await api('/api/admin/pricing'));
     else if (current === '_money') await window.AdminMoney.load();
     else if (current === '_tax') await window.AdminTax.load();
+    else if (current === '_security') extra.security = await api('/api/admin/two-step');
     else if (current === '_phone') extra.line = await api('/api/admin/phone-line').catch(error => ({ error: error.message }));
     else if (current && current !== 'new') subs = (await api(`/api/admin/submissions?slug=${encodeURIComponent(current)}&status=${status}`)).submissions;
   }
@@ -122,8 +123,8 @@
   const day = t => t ? new Date(t).toLocaleDateString('he-IL') : '—';
   function usersPage() {
     return `<div class="card"><h2>${bi('חשבונות', 'Accounts')}</h2>${extra.users.length ? extra.users.map(u => `<div class="user-row"><div><strong dir="ltr">${esc(u.email)}</strong>${u.name ? ` · ${esc(u.name)}` : ''}</div>
-      <div class="hint">${esc(`${u.games} משחקים · ${u.memberUntil > Date.now() ? `מנוי עד ${day(u.memberUntil)} · ${u.phoneMinutes ?? 0} דקות` : 'חינם'}${u.isAdmin ? ' · מנהל' : ''}`)} · ${esc(`${u.games} games · ${u.memberUntil > Date.now() ? `member · ${u.phoneMinutes ?? 0} min` : 'free'}`)}</div>
-      <div class="actions">${button('member30', u.id, '+30 ימי מנוי', '+30 member days', 'small ok')}${u.memberUntil > Date.now() ? button('member0', u.id, 'ביטול מנוי', 'End membership', 'small bad') : ''}${button('setpass', u.id, 'סיסמה חדשה', 'New password', 'small alt')}</div></div>`).join('') : bi('עדיין אין חשבונות', 'No accounts yet')}</div>`;
+      <div class="hint">${esc(`${u.games} משחקים · ${u.memberUntil > Date.now() ? `מנוי עד ${day(u.memberUntil)} · ${u.phoneMinutes ?? 0} דקות` : 'חינם'}${u.isAdmin ? ' · מנהל' : ''}${u.twoStep ? ' · כניסה בשני שלבים' : ''}`)} · ${esc(`${u.games} games · ${u.memberUntil > Date.now() ? `member · ${u.phoneMinutes ?? 0} min` : 'free'}`)}</div>
+      <div class="actions">${button('member30', u.id, '+30 ימי מנוי', '+30 member days', 'small ok')}${u.memberUntil > Date.now() ? button('member0', u.id, 'ביטול מנוי', 'End membership', 'small bad') : ''}${button('setpass', u.id, 'סיסמה חדשה', 'New password', 'small alt')}${u.twoStep ? button('twostep0', u.id, 'כיבוי כניסה בשני שלבים', 'Turn off two-step sign-in', 'small alt') : ''}</div></div>`).join('') : bi('עדיין אין חשבונות', 'No accounts yet')}</div>`;
   }
   function pricesPage() {
     const p = extra.pricing, n = (id, v, step = '1') => `<input id="${id}" type="number" min="0" step="${step}" value="${esc(v)}" style="width:110px" dir="ltr">`;
@@ -140,6 +141,15 @@
       <p class="hint">${bi('דקות נספרות לכל מתקשר, מעוגלות לדקה שלמה.', 'Minutes count per caller, rounded up to whole minutes.')}</p>
       <div class="actions"><button class="btn" type="submit">${bi('שמירה', 'Save')}</button></div></form>`;
   }
+  function securityPage() {
+    const s = extra.security; if (!s) return ''; // still loading
+    if (extra.newCodes) return `<div class="card">${window.TwoStep.codes(extra.newCodes)}</div>`;
+    return `<form class="card" id="security"><h2>${bi('כניסת מנהל בשני שלבים', 'Two-step admin sign-in')}</h2>
+      ${s.off ? `<div class="msg err">${bi('השלב השני כבוי זמנית (ADMIN_2FA_OFF). אפסו, מחקו את ההגדרה ב-Cloudflare והיכנסו שוב.', 'The second step is switched off for now (ADMIN_2FA_OFF). Reset it, delete that setting in Cloudflare and sign in again.')}</div>` : ''}
+      <p>${s.on ? bi(`פועלת. נשארו ${s.codesLeft} קודי גיבוי.`, `On. ${s.codesLeft} backup codes left.`) : bi('עוד לא הוגדרה. תוגדר בכניסה הבאה.', 'Not set up yet. It is set up at the next sign-in.')}</p>
+      ${s.on ? `${s.off ? '' : window.TwoStep.codeBox(true).replace(bi('קוד גיבוי', 'Backup code'), bi('קוד מהאפליקציה או קוד גיבוי', 'Code from the app, or a backup code')).replace(' autofocus', '')}
+      <div class="actions" style="margin-top:8px">${s.off ? '' : `<button class="btn" type="submit" value="codes">${bi('קודי גיבוי חדשים', 'New backup codes')}</button>`}<button class="btn alt" type="submit" value="reset">${bi('הגדרה מחדש (טלפון חדש)', 'Set up again (new phone)')}</button></div>` : ''}</form>`;
+  }
   function phonePage() {
     const l = extra.line;
     if (l.error) return `<div class="card msg err">${esc(l.error)}</div>`;
@@ -154,7 +164,7 @@
     const tabs = games.filter(x => !isAdmin || x.owner === 'admin' || x.slug === current).map(x => `<button type="button" data-tab="${esc(x.slug)}" class="${x.slug === current ? 'on' : ''}">${bi(x.titleHe || x.title, x.titleHe ? x.title : '')}${x.pending ? `<span class="count">${x.pending}</span>` : ''}</button>`).join('') + (isAdmin ? `<button type="button" data-tab="new" class="${current === 'new' ? 'on' : ''}">${bi('+ משחק חדש', 'New game')}</button>` + Object.entries(special).map(([k, [he, en]]) => `<button type="button" data-tab="${k}" class="${current === k ? 'on' : ''}">${bi(he, en)}</button>`).join('') : '');
     const filters = Object.entries(statusNames).map(([key, [he, en]]) => `<button type="button" data-status="${key}" class="${key === status ? 'on' : ''}">${bi(he, en)}${key === 'pending' && g?.pending ? `<span class="count">${g.pending}</span>` : ''}</button>`).join('');
     const empty = `<div class="card empty">${bi(status === 'pending' ? 'אין שאלות שממתינות לאישור' : 'אין כאן שאלות', status === 'pending' ? 'No questions waiting' : 'No questions here')}</div>`;
-    const body = current === 'new' ? newGame() : current === '_users' ? usersPage() : current === '_prices' ? pricesPage() : current === '_phone' ? phonePage() : current === '_money' ? window.AdminMoney.render() : current === '_tax' ? window.AdminTax.render() : !g ? `<div class="card empty">${bi('אין לכם עדיין משחקים', 'You have no games yet')}</div>` : `${links(g)}<div class="tabs seg">${filters}</div>${subs.length ? subs.map(question).join('') : empty}`;
+    const body = current === 'new' ? newGame() : current === '_users' ? usersPage() : current === '_prices' ? pricesPage() : current === '_security' ? securityPage() : current === '_phone' ? phonePage() : current === '_money' ? window.AdminMoney.render() : current === '_tax' ? window.AdminTax.render() : !g ? `<div class="card empty">${bi('אין לכם עדיין משחקים', 'You have no games yet')}</div>` : `${links(g)}<div class="tabs seg">${filters}</div>${subs.length ? subs.map(question).join('') : empty}`;
     page.innerHTML = `${top()}<main class="admin-page"><h1>${bi(isAdmin ? 'ניהול' : 'שאלות שנשלחו', isAdmin ? 'Admin' : 'Sent questions')}</h1>${note}${tabs ? `<div class="tabs">${tabs}</div>` : ''}${body}</main>`;
     if (current === '_money') window.AdminMoney.bindTips(page);
   }
@@ -167,6 +177,7 @@
     const el = event.target.closest('button'); if (!el) return;
     if (el.dataset.money && await window.AdminMoney.onClick(el, render)) return;
     if (el.dataset.tax && await window.AdminTax.onClick(el, render)) return;
+    if ('tsDone' in el.dataset) { extra.newCodes = null; await refresh(); return; }
     if (el.id === 'logout') { await api('/api/logout', {}); location.href = '/'; return; }
     if (el.dataset.copy) { try { await navigator.clipboard.writeText(el.dataset.copy); el.querySelector('[lang=he]').textContent = 'הועתק'; } catch { /* select manually */ } return; }
     if (el.dataset.tab) { current = el.dataset.tab; location.hash = current; editing = null; note = ''; await refresh(); return; }
@@ -175,10 +186,11 @@
     if (action === 'remove-pic') { editPic = null; document.getElementById('epic')?.remove(); return; }
     if (action === 'edit') { editing = id; const q = subs.find(x => x.id === id)?.question; editPic = q?.image ? { image: q.image, zoom: q.zoom ?? 3, focusX: q.focusX ?? 50, focusY: q.focusY ?? 50 } : null; render(); return; }
     if (action === 'cancel') { editing = null; render(); return; }
-    if (['member30', 'member0', 'setpass', 'line-online', 'line-pc'].includes(action)) {
+    if (['member30', 'member0', 'setpass', 'twostep0', 'line-online', 'line-pc'].includes(action)) {
       try {
         if (action === 'member30') await api(`/api/admin/users/${id}`, { addPhoneMinutes: extra.pricing?.member?.minutes ?? 0, memberDays: 30 });
         if (action === 'member0' && confirm('לבטל את המנוי? · End the membership?')) await api(`/api/admin/users/${id}`, { memberDays: 0 });
+        if (action === 'twostep0' && confirm('לכבות את הכניסה בשני שלבים בחשבון הזה? · Turn off two-step sign-in for this account?')) await api(`/api/admin/users/${id}`, { twoStep: false });
         if (action === 'setpass') { const pw = prompt('סיסמה חדשה (לפחות 6 תווים) · New password (6+ characters)'); if (pw) { await api(`/api/admin/users/${id}`, { password: pw }); note = `<div class="card msg ok">${bi('הסיסמה נקבעה', 'Password set')}</div>`; } }
         if (action === 'line-online' || action === 'line-pc') { el.disabled = true; await api('/api/admin/phone-line', { target: action === 'line-online' ? 'online' : 'pc' }); }
       } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
@@ -218,6 +230,17 @@
       try {
         await api('/api/admin/pricing', { currency: v('pcur').toUpperCase(), free: { players: v('pfree') }, promo: { until: v('ppu'), players: v('ppp'), minutes: v('ppm'), monthlyCap: v('ppc') }, member: { price: v('pmp'), days: v('pmd'), players: v('pmn'), minutes: v('pmm') }, extra: { minutes: v('pxm'), price: v('pxp') }, memberDiscountPercent: v('pdisc'), passDays: v('pdays'), passes: p.passes.map((x, i) => ({ id: x.id, players: v(`pp${i}`), price: v(`pr${i}`), minutes: v(`pm${i}`) })) }, 'PUT');
         note = `<div class="card msg ok">${bi('המחירים נשמרו', 'Prices saved')}</div>`;
+      } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
+      await refresh(); return;
+    }
+    if (event.target.id === 'security') {
+      event.preventDefault();
+      const action = event.submitter?.value ?? 'codes';
+      if (action === 'reset' && !confirm('להגדיר מחדש? תצאו מכל המכשירים ותסרקו קוד חדש בכניסה. · Set up again? You will be signed out everywhere and scan a new code when you sign in.')) return;
+      try {
+        const result = await api('/api/admin/two-step', { action, code: document.getElementById('code')?.value });
+        if (action === 'reset') { signIn('_security'); return; }
+        note = ''; extra.newCodes = result.codes; render(); return;
       } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }
       await refresh(); return;
     }
