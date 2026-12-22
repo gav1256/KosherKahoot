@@ -65,7 +65,7 @@ const store = hub.ctx.storage;
 const existing = store.kv.get('games') ?? [];
 if (existing.length && flag !== '--force') fail(`This server already has ${existing.length} game(s). Run again with --force to replace them with the backup.`, 1);
 
-const TABLES = ['submissions', 'users', 'orders', 'images'];
+const TABLES = ['submissions', 'users', 'orders', 'images', 'expenses', 'phone_usage'];
 const pictures = new Set();
 let restoredRooms = 0;
 store.db.exec('BEGIN');

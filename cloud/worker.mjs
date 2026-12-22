@@ -323,6 +323,10 @@ async function handle(request, env) {
     if (path === '/api/admin/money/settings' && method === 'PUT') return hub(env, '/money/settings', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
     if (path === '/api/admin/money/expenses' && method === 'POST') return hub(env, '/money/expenses', who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
     if ((match = /^\/api\/admin\/money\/expenses\/([a-f0-9-]{36})\/delete$/.exec(path)) && method === 'POST') return hub(env, `/money/expenses/${match[1]}/delete`, who, { method: 'POST' });
+    if (['/api/admin/money/tax', '/api/admin/money/tax.csv', '/api/admin/money/tax.pdf'].includes(path) && method === 'GET') return hub(env, `${path.slice(10)}?year=${encodeURIComponent(url.searchParams.get('year') ?? '')}`, who);
+    if (path === '/api/admin/money/business' && method === 'PUT') return hub(env, '/money/business', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
+    if (path === '/api/admin/money/year-rate' && method === 'PUT') return hub(env, '/money/year-rate', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 1024)) });
+    if (path === '/api/admin/money/entries' && method === 'POST') return hub(env, '/money/entries', who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
     if (path === '/api/admin/money/send-report' && method === 'POST') {
       requireThat(who.admin, 'Admin only.', 403);
       const { month } = await readJson(request, 1024);
