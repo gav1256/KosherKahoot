@@ -61,7 +61,7 @@ window.KPLang = (() => {
     'הסיסמה לא נכונה': 'דאס פאראל איז נישט ריכטיג', 'האימייל או הסיסמה לא נכונים': 'דער אימעיל אדער דאס פאראל איז נישט ריכטיג', 'כבר יש חשבון עם האימייל הזה': 'עס איז שוין דא א חשבון מיט דעם אימעיל',
     // two-step sign-in
     'הקוד לא נכון': 'דער קאד איז נישט ריכטיג', 'עבר יותר מדי זמן. התחילו שוב.': 'עס האט געדויערט צו לאנג. הייבט אן פונדאסניי.', 'יותר מדי ניסיונות. חכו קצת ונסו שוב.': 'צו פיל פרואוון. ווארט א ביסל און פרובירט נאכאמאל.',
-    'קוד גיבוי': 'באקאפ־קאד', 'הקוד (6 ספרות)': 'דער קאד (6 ציפערן)', 'קודי גיבוי': 'באקאפ־קאדן', 'העתקה': 'קאפירט', 'הועתק': 'קאפירט ✓', 'שמרתי אותם': 'איך האב זיי אפגעהיטן',
+    'קוד גיבוי': 'באקאפ־קאד', 'הקוד (6 ספרות)': 'דער קאד (6 ציפערן)', 'קודי גיבוי': 'באקאפ־קאדן', 'הורדה כקובץ': 'לאדט אראפ אלס טעקע', 'כל קוד עובד פעם אחת. קודים חדשים מבטלים את אלה.': 'יעדער קאד ארבעט איין מאל. נייע קאדן מאכן די אויס.', 'העתקה': 'קאפירט', 'הועתק': 'קאפירט ✓', 'שמרתי אותם': 'איך האב זיי אפגעהיטן',
     'התקשרו לאחד המספרים האלה מהטלפון השמור בחשבון. תשמעו קוד; כתבו אותו כאן.': 'רופט איינעם פון די נומערן פונעם טעלעפאן וואס איז אפגעהיטן אין אייער חשבון. איר וועט הערן א קאד; שרייבט אים דא.',
     'המספר שלכם צריך להיות גלוי (לא חסוי). הקוד טוב ל-10 דקות.': 'אייער נומער טאר נישט זיין באהאלטן. דער קאד ארבעט 10 מינוט.',
     'שמרו אותם במקום בטוח. כל קוד עובד פעם אחת, אם הטלפון לא אצלכם. הם לא יוצגו שוב.': 'היט זיי אפ אין א זיכערן ארט. יעדער קאד ארבעט איין מאל, אויב איר האט נישט דעם טעלעפאן. מען וועט זיי נישט ווייזן נאכאמאל.',
@@ -114,7 +114,7 @@ window.KPLang = (() => {
     'I have an account': 'J’ai un compte', 'New account': 'Nouveau compte', 'Forgot your password? The site admin can set a new one for you.': 'Mot de passe oublié ? L’administrateur du site peut vous en donner un nouveau.',
     'That password is not right': 'Ce mot de passe n’est pas correct', 'The email or password is not right': 'L’e-mail ou le mot de passe n’est pas correct', 'There is already an account with this email': 'Un compte existe déjà avec cet e-mail',
     'That code is not right': 'Ce code n’est pas correct', 'This took too long. Start again.': 'Le délai est dépassé. Recommencez.', 'Too many tries. Wait a while and try again.': 'Trop d’essais. Attendez un peu, puis réessayez.',
-    'Backup code': 'Code de secours', 'The code (6 digits)': 'Le code (6 chiffres)', 'Backup codes': 'Codes de secours', 'Copy': 'Copier', 'Copied': 'Copié', 'I saved them': 'Je les ai enregistrés',
+    'Backup code': 'Code de secours', 'The code (6 digits)': 'Le code (6 chiffres)', 'Backup codes': 'Codes de secours', 'Download': 'Télécharger', 'Each code works once. Making new codes cancels these.': 'Chaque code sert une seule fois. De nouveaux codes annulent ceux-ci.', 'Copy': 'Copier', 'Copied': 'Copié', 'I saved them': 'Je les ai enregistrés',
     'Call one of these numbers from the phone saved in your account. You will hear a code; type it here.': 'Appelez l’un de ces numéros depuis le téléphone enregistré dans votre compte. Vous entendrez un code ; saisissez-le ici.',
     'Your number must not be hidden. The code works for 10 minutes.': 'Votre numéro ne doit pas être masqué. Le code est valable 10 minutes.',
     'Keep these somewhere safe. Each works once, if you do not have your phone. They will not be shown again.': 'Gardez-les en lieu sûr. Chacun sert une seule fois, si vous n’avez pas votre téléphone. Ils ne seront plus affichés.',

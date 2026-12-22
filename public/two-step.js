@@ -15,8 +15,19 @@ window.TwoStep = (() => {
   const callHelp = list => `<p>${bi('התקשרו לאחד המספרים האלה מהטלפון השמור בחשבון. תשמעו קוד; כתבו אותו כאן.', 'Call one of these numbers from the phone saved in your account. You will hear a code; type it here.')}</p>${numbers(list)}<p class="hint">${bi('המספר שלכם צריך להיות גלוי (לא חסוי). הקוד טוב ל-10 דקות.', 'Your number must not be hidden. The code works for 10 minutes.')}</p>`;
   const codes = list => `<h2>${bi('קודי גיבוי', 'Backup codes')}</h2><p>${bi('שמרו אותם במקום בטוח. כל קוד עובד פעם אחת, אם הטלפון לא אצלכם. הם לא יוצגו שוב.', 'Keep these somewhere safe. Each works once, if you do not have your phone. They will not be shown again.')}</p>
     <ul class="ts-codes" dir="ltr">${list.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
-    <div class="actions"><button class="btn alt" type="button" data-ts-copy="${esc(list.join('\n'))}">${pair('העתקה', 'Copy')}</button><button class="btn" type="button" data-ts-done>${pair('שמרתי אותם', 'I saved them')}</button></div>`;
+    <div class="actions"><button class="btn ok" type="button" data-ts-download="${esc(list.join('\n'))}">${pair('הורדה כקובץ', 'Download')}</button><button class="btn alt" type="button" data-ts-copy="${esc(list.join('\n'))}">${pair('העתקה', 'Copy')}</button><button class="btn" type="button" data-ts-done>${pair('שמרתי אותם', 'I saved them')}</button></div>`;
   document.addEventListener('click', async event => {
+    const d = event.target.closest('[data-ts-download]');
+    if (d) {
+      // A plain text file, made in the browser. \r\n and the BOM keep it readable in Windows Notepad.
+      const text = ['KavPop! backup codes', 'https://kavpop.com', new Date().toLocaleDateString('en-CA'), '', ...d.dataset.tsDownload.split('\n'), '', ...window.Site.L.lines('כל קוד עובד פעם אחת. קודים חדשים מבטלים את אלה.', 'Each code works once. Making new codes cancels these.').map(x => x.text), ''].join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff', text], { type: 'text/plain;charset=utf-8' }));
+      a.download = 'kavpop-backup-codes.txt';
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      return;
+    }
     const b = event.target.closest('[data-ts-copy]'); if (!b) return;
     try { await navigator.clipboard.writeText(b.dataset.tsCopy); b.innerHTML = pair('הועתק', 'Copied'); } catch { /* select by hand */ }
   });
