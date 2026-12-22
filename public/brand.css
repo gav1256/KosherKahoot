@@ -69,7 +69,9 @@ html.kp :is(.brand-name,.brand-text)>.kp-logo{display:inline-flex!important;flex
 html.kp :is(.brand-name,.brand-text) .kp-logo>span{display:block!important}
 .kp-logo .kp-he{direction:rtl;unicode-bidi:isolate}
 .kp-logo .kp-he,.kp-logo .kp-en{white-space:nowrap}
-@media (max-width:520px){.top{padding:10px 12px}.top .kp-small{font-size:24px}.top .kp-icon{width:36px;height:36px}.top nav{gap:6px}.top nav a,.top nav button{min-height:40px;padding:4px 9px;font-size:14px}}
+@media (max-width:520px){.top{padding:10px 12px}.top .kp-small{font-size:24px}.top .kp-icon{width:36px;height:36px}.top nav{gap:6px}.top nav a,.top nav button{min-height:40px;padding:4px 9px;font-size:14px}.top nav{flex:1;justify-content:center}}
+/* The logo never shrinks, so the wordmark can't slide over the red panda on a phone (gav, Dec 2026). */
+.top .kp-brand,.top .kp-icon{flex-shrink:0}
 
 /* Player pages: one rounded type family, clear cards, big friendly controls. */
 html.kp body :not(svg):not(svg *){font-family:'Fredoka',Arial,sans-serif!important}
@@ -107,5 +109,6 @@ html.kp .card button[type=submit]{min-height:58px;border-radius:16px!important;f
 .topbar .kps{display:inline-block;width:auto}
 .lang-switch .kps-btn,.mv-head .kps-btn,.sq-foot .sec .kps-btn,.topbar .kps-btn{width:auto}
 .lang-switch .kps-text,.mv-head .kps-text,.sq-foot .sec .kps-text,.topbar .kps-text{min-width:max-content}
-.top nav .lang-switch .kps-sub{color:color-mix(in srgb,var(--k-on-page) 70%,transparent)}
+.top nav .lang-switch .kps-btn .kps-sub{color:color-mix(in srgb,var(--k-on-page) 70%,transparent)}
+.kps-list li .kps-sub{color:var(--k-muted)}
 .top nav .lang-switch .kps-btn{display:flex;flex-direction:row;align-items:center;gap:8px}

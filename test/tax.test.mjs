@@ -74,9 +74,23 @@ test('estimates: phone from minutes, conversion, monthly costs from the start da
   const items = p.lines.find(l => l.line === '27a').items;
   assert.equal(items.find(i => i.name.startsWith('Numbers')).usd, 2); // December only: formed 2026-12-16
   assert.ok(items.find(i => i.name.startsWith('Phone calls')).estimated);
+  // A real bill replaces that month's estimate only; CallKav's phone bill replaces nothing.
+  const months = [{ month: '2025-01', seconds: 6000 }, { month: '2025-02', seconds: 6000 }];
+  const phoneCount = bill => taxYear(2025, { orders: [], entries: [bill], phone: months }, t, biz, at(2026, 6)).lines.find(l => l.line === '27a').items.find(i => i.name.startsWith('Phone calls'))?.count;
+  assert.equal(phoneCount(entry('phone', 10, 'USD', '2025-02-01')), 1);
+  assert.equal(phoneCount(entry('phone', 10, 'USD', '2025-02-01', { biz: 'callkav' })), 2);
   // A loss below $400 of self-employment earnings has no SE tax.
   assert.equal(taxYear(2026, { orders: [], entries: [], phone: [] }, t, biz, at(2026, 12, 16)).estimate.seTax, 0);
   assert.equal(rateFor(2026, cleanFinance({ ...t, yearRates: { 2026: 3.6 } })).source, 'yours');
+});
+
+test('Stripe sales: own name, own fee estimate, no PayPal conversion', () => {
+  const t = cleanFinance({ ...DEFAULT_FINANCE, fixed: [] });
+  const orders = [{ id: 'a', provider: 'stripe', kind: 'pass', players: 100, amount: 100, currency: 'ILS', fee: null, refunded: 0, paid_at: at(2025, 2) }];
+  const p = taxYear(2025, { orders, entries: [], phone: [] }, t, biz, at(2026, 6));
+  assert.equal(p.lines.find(l => l.line === '1').items[0].name, 'KavPop! sales (Stripe)');
+  assert.equal(p.lines.find(l => l.line === '10').items[0].name, 'Stripe fees');
+  assert.equal(p.lines.find(l => l.line === '27a').usd, 0);
 });
 
 test('the monthly report uses real phone bills instead of the estimate', () => {
@@ -87,6 +101,7 @@ test('the monthly report uses real phone bills instead of the estimate', () => {
 test('deadlines move past weekends and holidays', () => {
   assert.equal(businessDay('2028-01-15'), '2028-01-18'); // Saturday, then MLK Day
   assert.equal(businessDay('2027-04-15'), '2027-04-15');
+  assert.equal(businessDay('2033-04-15'), '2033-04-18'); // DC Emancipation Day, observed on the Friday
   assert.equal(quarterDue(2027, 3), '2028-01-18');
   const list = deadlines(2026, biz);
   assert.ok(list.some(d => d.date === '2027-06-15' && /Form 1040/.test(d.what)));
@@ -104,6 +119,9 @@ test('CSV and PDF for the accountant', () => {
   assert.match(csv, /"'=evil@x"/);
   assert.match(csv, /"Oracle, ""free"""/);
   assert.match(csv, /\r\n31,Net profit \(or loss\),,/);
+  // A loss stays a number in the spreadsheet; formulas are still blocked.
+  const loss = taxYear(2025, { orders: [], entries, phone: [] }, s, biz, at(2026, 6));
+  assert.match(taxCsv(loss, biz, { orders: [], entries }, s), /\r\n31,Net profit \(or loss\),,-12\.00,/);
   const pdf = taxPdf(p, biz, { now: at(2026, 6) });
   const raw = pdf.toString('latin1');
   assert.ok(raw.startsWith('%PDF-1.4')); assert.ok(raw.trimEnd().endsWith('%%EOF'));
@@ -135,6 +153,7 @@ test('tax endpoints on the Node server', async () => {
     assert.equal(t.pack.totalExpenses, 153);
     assert.equal(t.pack.paid.il, Math.round(300 / 3.6 * 100) / 100);
     assert.equal(t.entries.length, 2);
+    assert.equal((await call('/api/admin/money/entries', { category: 'hosting', amount: 9, currency: 'USD', day: '2026-12-16', biz: 'callkav' })).status, 201);
     // The monthly Money page shows the expense but not the tax payment.
     const money = await (await call('/api/admin/money?month=2026-12')).json();
     assert.equal(money.expenses.length, 1);

@@ -2,12 +2,15 @@
 // the list of games, question submissions waiting for approval, uploaded
 // pictures and the host sign-in check.
 import { DurableObject } from 'cloudflare:workers';
-import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz } from '../lib/store.mjs';
+import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLanguages } from '../lib/store.mjs';
 import { json, errorResponse, MAX_IMAGE_BYTES } from './common.mjs';
-import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv } from './finance.mjs';
+import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
+import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
 import { cleanBusiness, cleanEntry, taxYear, taxCsv, taxPdf, deadlines, checklist, QUESTIONS, CATEGORIES, BUSINESSES, rateFor } from './tax.mjs';
-import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS } from './plans.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
+import { cleanLanding, hasCampaign } from './traffic.mjs';
+import { googleTranslate } from './translate.mjs';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const GUEST_HOURS = 24;
@@ -23,45 +26,56 @@ export const DEFAULT_GAME = {
 
 export function submittedQuestion(input) {
   requireThat(input && typeof input === 'object', 'A question is required.');
-  const answers = Array.isArray(input.answers) ? input.answers : [], answersHe = Array.isArray(input.answersHe) ? input.answersHe : [];
+  const list = value => Array.isArray(value) ? value : [];
+  const answers = list(input.answers), answersHe = list(input.answersHe), answersYi = list(input.answersYi), answersFr = list(input.answersFr);
   requireThat(answers.length === answersHe.length, 'Every answer needs a Hebrew and an English box.');
-  // Answers left completely blank in both languages are dropped.
-  const keep = answers.map((answer, index) => [String(answer ?? '').trim(), String(answersHe[index] ?? '').trim(), index]).filter(([en, he]) => en || he);
-  const correct = keep.findIndex(([, , index]) => index === input.correctIndex);
-  requireThat(correct >= 0, 'Choose which answer is correct.');
+  requireThat([answersYi, answersFr].every(a => !a.length || a.length === answers.length), 'Every answer needs a box in each language.');
+  // Answers left completely blank in every language are dropped.
+  const cell = (a, i) => String(a[i] ?? '').trim();
+  const keep = answers.map((_, index) => [cell(answers, index), cell(answersHe, index), cell(answersYi, index), cell(answersFr, index), index]).filter(row => row.slice(0, 4).some(Boolean));
+  // One or more answers can be marked right (correctIndexes); correctIndex alone still works.
+  const wanted = Array.isArray(input.correctIndexes) && input.correctIndexes.length ? input.correctIndexes : [input.correctIndex];
+  const correct = keep.map((row, i) => wanted.includes(row[4]) ? i : -1).filter(i => i >= 0);
+  requireThat(correct.length > 0, 'Choose which answer is correct.');
   const seconds = input.seconds === undefined || input.seconds === null || input.seconds === '' ? 20 : Number(input.seconds);
   // A picture question: an uploaded image that starts zoomed in on a chosen spot.
   const picture = input.image ? { image: input.image, zoom: Number(input.zoom ?? 3), focusX: Number(input.focusX ?? 50), focusY: Number(input.focusY ?? 50) } : {};
-  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(([en]) => en), answersHe: keep.map(([, he]) => he), correctIndex: correct, seconds, ...picture }] }).questions;
+  const extra = {};
+  if (String(input.textYi ?? '').trim() || keep.some(row => row[2])) Object.assign(extra, { textYi: input.textYi ?? '', answersYi: keep.map(row => row[2]) });
+  if (String(input.textFr ?? '').trim() || keep.some(row => row[3])) Object.assign(extra, { textFr: input.textFr ?? '', answersFr: keep.map(row => row[3]) });
+  const [q] = validateQuiz({ title: 'x', questions: [{ text: input.text ?? '', textHe: input.textHe ?? '', answers: keep.map(row => row[0]), answersHe: keep.map(row => row[1]), ...extra, correctIndex: correct[0], correctIndexes: correct, seconds, ...picture }] }).questions;
   delete q.id;
-  const result = { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, seconds: q.seconds };
+  const result = { text: q.text, textHe: q.textHe, answers: q.answers, answersHe: q.answersHe, correctIndex: q.correctIndex, ...(q.correctIndexes ? { correctIndexes: q.correctIndexes } : {}), seconds: q.seconds };
+  for (const key of ['textYi', 'answersYi', 'textFr', 'answersFr']) if (q[key] !== undefined) result[key] = q[key];
   if (q.image) Object.assign(result, { image: q.image, zoom: q.zoom, focusX: q.focusX, focusY: q.focusY });
   return result;
 }
 
-// Fills in whichever language is missing (Hebrew <-> English) with Cloudflare
-// Workers AI. Best effort: anything that fails stays blank for the host to fill.
-export async function translateMissing(ai, q) {
-  if (!ai) return q;
-  const run = async (text, from, to) => {
-    const result = await ai.run('@cf/meta/m2m100-1.2b', { text, source_lang: from, target_lang: to });
-    return String(result?.translated_text ?? '').trim().slice(0, 300);
-  };
-  const fill = async (en, he, max) => {
-    // Numbers (and other text that reads the same in both) are shown once: no translation.
-    if (/^[\d\s.,:%+\-/]+$/.test(en || he)) return [en, he, false];
-    try {
-      if (en && !he) return [en, (await run(en, 'en', 'he')).slice(0, max), true];
-      if (he && !en) return [(await run(he, 'he', 'en')).slice(0, max), he, true];
-    } catch { /* leave it blank */ }
-    return [en, he, false];
-  };
-  const [text, answers] = await Promise.all([
-    fill(q.text, q.textHe, 2000),
-    Promise.all(q.answers.map((answer, i) => fill(answer, q.answersHe[i], 300)))
-  ]);
-  const translated = text[2] || answers.some(a => a[2]);
-  return { ...q, text: text[0], textHe: text[1], answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
+// Fills in whichever language is missing (Hebrew <-> English) with Google Translate
+// (cloud/translate.mjs). Best effort: with no translator, or if Google fails, the
+// blank side stays blank for the host to fill.
+export async function translateMissing(translate, q) {
+  if (!translate) return q;
+  // Numbers (and other text that reads the same in both) are shown once: no translation.
+  const fields = [[q.text, q.textHe, 2000], ...q.answers.map((answer, i) => [answer, q.answersHe[i], 300])];
+  const jobs = fields.flatMap(([en, he], index) => (en && !he) || (he && !en) ? (/^[\d\s.,:%+\-/]+$/.test(en || he) ? [] : [{ index, source: en ? 'en' : 'he', text: en || he }]) : []);
+  if (!jobs.length) return q;
+  let result;
+  try { result = await translate({ items: jobs.map(({ source, text }) => ({ source, text })) }); } catch { return q; }
+  const filled = fields.map(([en, he]) => [en, he]);
+  let translated = false;
+  jobs.forEach((job, n) => {
+    const text = String(result?.[n] ?? '').trim().slice(0, fields[job.index][2]);
+    if (text) { filled[job.index][job.source === 'en' ? 1 : 0] = text; translated = true; }
+  });
+  const [[text, textHe], ...answers] = filled;
+  return { ...q, text, textHe, answers: answers.map(a => a[0]), answersHe: answers.map(a => a[1]), ...(translated ? { translated: true } : {}) };
+}
+
+// The landing page sent with a purchase, kept with the order only if it names a campaign.
+function orderLanding(input) {
+  const landing = cleanLanding(input);
+  return hasCampaign(landing) ? JSON.stringify(landing) : null;
 }
 
 export class Hub extends DurableObject {
@@ -73,12 +87,21 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', pass TEXT NOT NULL, created_at INTEGER NOT NULL, member_until INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0)`);
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
+    // Launch-offer phone time left (NULL = not used yet, the full grant).
+    try { this.sql.exec(`ALTER TABLE users ADD COLUMN promo_seconds INTEGER`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
-    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
+    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER', 'provider TEXT']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
     // kind: expense, income or payment (tax paid); day: YYYY-MM-DD; biz: kavpop, callkav or shared; tax_year: for payments.
     for (const column of ["kind TEXT NOT NULL DEFAULT 'expense'", 'day TEXT', "biz TEXT NOT NULL DEFAULT 'kavpop'", 'tax_year INTEGER']) try { this.sql.exec(`ALTER TABLE expenses ADD COLUMN ${column}`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS phone_usage (month TEXT PRIMARY KEY, seconds INTEGER NOT NULL)`);
+    // The dashboard hub: which payment provider took an order, games played each month, and notes users send.
+    try { this.sql.exec(`ALTER TABLE orders ADD COLUMN provider TEXT`); } catch { /* already there */ }
+    // Site statistics: the landing page (referrer host and utm_* values) of the visit that led to the order, so a
+    // paid order counts for its campaign (cloud/stats.mjs). No id that follows a person.
+    try { this.sql.exec(`ALTER TABLE orders ADD COLUMN landing TEXT`); } catch { /* already there */ }
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS activity (month TEXT NOT NULL, slug TEXT NOT NULL, lobbies INTEGER NOT NULL, PRIMARY KEY (month, slug))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
     this.attempts = new Map();
   }
   finance() { return cleanFinance(this.ctx.storage.kv.get('finance') ?? DEFAULT_FINANCE); }
@@ -89,11 +112,13 @@ export class Hub extends DurableObject {
   ownerOf(game) { return game.owner ?? 'admin'; }
   user(id) {
     const row = id ? [...this.sql.exec(`SELECT * FROM users WHERE id = ?`, id)][0] : null;
-    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0 } : null;
+    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoSeconds: row.promo_seconds ?? null } : null;
   }
+  // Free (launch-offer) phone seconds used by everyone this month.
+  promoUsed(month = monthOf(Date.now())) { return this.ctx.storage.kv.get(`promoUsed:${month}`) ?? 0; }
   entitlementOf(game) {
-    const owner = this.ownerOf(game);
-    return entitlement(this.pricing(), { ...game, owner }, owner === 'admin' || owner === 'guest' ? null : this.user(owner));
+    const owner = this.ownerOf(game), pricing = this.pricing();
+    return entitlement(pricing, { ...game, owner }, owner === 'admin' || owner === 'guest' ? null : this.user(owner), Date.now(), { promoCapReached: this.promoUsed() >= pricing.promo.monthlyCap * 60 });
   }
   // Who may run (host) a game: the site admin, its owner, or the guest who made it.
   canHost(game, who) {
@@ -128,7 +153,7 @@ export class Hub extends DurableObject {
     return ++entry.count <= max;
   }
 
-  async createGame({ slug, title, titleHe = '', origin = '', quiz, owner = 'admin', theme = 'auto' }) {
+  async createGame({ slug, title, titleHe = '', origin = '', quiz, owner = 'admin', theme = 'auto', languages }) {
     if (!slug) do { slug = `g${Buffer.from(crypto.getRandomValues(new Uint8Array(6))).toString('hex').slice(0, 9)}`; } while (this.game(slug));
     requireThat(typeof slug === 'string' && SLUG.test(slug), 'The game link name can use small English letters, numbers and dashes.');
     requireThat(['auto', 'hanukkah', 'animals'].includes(theme), 'Unknown character theme.');
@@ -140,7 +165,12 @@ export class Hub extends DurableObject {
     const [en, he] = [typeof title === 'string' ? title.trim() : '', typeof titleHe === 'string' ? titleHe.trim() : ''];
     requireThat((en || he) && en.length <= 120 && he.length <= 120, 'Give the game a name in Hebrew or English.');
     requireThat(!this.games().some(g => g.slug === slug), 'A game with this link name already exists.', 409);
-    const startQuiz = quiz ?? { ...sampleQuiz(), title: en || he, titleHe: he };
+    // The game's main and second language, chosen when the game is made. The name
+    // is written once, in any language, and goes in each chosen language's title.
+    const langs = languages === undefined ? null : cleanLanguages(languages);
+    const name = en || he, titleSlot = { en: 'title', he: 'titleHe', yi: 'titleYi', fr: 'titleFr' };
+    // New games start with no questions (gav): the host writes or collects their own.
+    const startQuiz = quiz ?? (langs ? { title: '', titleHe: '', ...Object.fromEntries(langs.map(l => [titleSlot[l], name])), languages: langs, questions: [] } : { title: name, titleHe: he, questions: [] });
     const record = { slug, title: en, titleHe: he, createdAt: Date.now(), owner, theme, ...(owner === 'guest' ? { guestUntil: Date.now() + GUEST_HOURS * 3600000 } : {}) };
     const response = await this.room(slug).fetch('https://room/internal/init', { method: 'POST', body: JSON.stringify({ slug, title: en, titleHe: he, origin, quiz: startQuiz }) });
     if (!response.ok && response.status !== 409) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not create the game.', response.status);
@@ -198,7 +228,7 @@ export class Hub extends DurableObject {
       }
     });
     const author = typeof input.author === 'string' ? input.author.trim().slice(0, 60) : '';
-    const translatedQuestions = await Promise.all(questions.map(q => translateMissing(this.env.AI, q)));
+    const translatedQuestions = await Promise.all(questions.map(q => translateMissing(googleTranslate(this.env), q)));
     const now = Date.now();
     const ids = translatedQuestions.map((question, index) => {
       const id = crypto.randomUUID();
@@ -258,6 +288,8 @@ export class Hub extends DurableObject {
     do { code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (this.ctx.storage.kv.get(`code:${code}`));
     this.ctx.storage.kv.put(`code:${code}`, { slug, at: Date.now() });
     game.code = code;
+    // One more game played this month, for the dashboard hub.
+    this.sql.exec(`INSERT INTO activity (month, slug, lobbies) VALUES (?, ?, 1) ON CONFLICT (month, slug) DO UPDATE SET lobbies = lobbies + 1`, monthOf(Date.now()), slug);
     if (game.owner === 'guest') game.guestUntil = Date.now() + GUEST_HOURS * 3600000;
     this.saveGames(games);
     const e = this.entitlementOf(game);
@@ -331,20 +363,23 @@ export class Hub extends DurableObject {
     return this.pushEntitlement(game);
   }
 
-  // ----- orders (PayPal) -----
-  createOrder({ uid, kind, slug, passId }) {
+  // ----- orders (Stripe or PayPal) -----
+  createOrder({ uid, kind, slug, passId, landing }) {
     const user = this.user(uid), pricing = this.pricing();
     requireThat(user, 'Sign in first.', 401);
     requireThat(this.limit(`order:${uid}`, 20, 3600000), 'Too many purchases started. Try again later.', 429);
     if (kind === 'member') { slug = null; passId = null; }
     requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
     let amount, players = null, description;
+    const sale = forSale(pricing);
+    requireThat(kind !== 'member' || sale.member, 'Games up to the free limit are free right now: no membership needed.', 409);
     if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days, ${pricing.member.minutes} phone minutes`; }
     else if (kind === 'minutes') {
       passId = null;
       const game = this.game(slug);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy minutes for your own game.', 403);
       requireThat(this.entitlementOf(game).phone, 'This game has no phone line yet. Buy a pass or membership first.', 409);
+      requireThat(!sale.minutesFor || sale.minutesFor.includes(this.entitlementOf(game).reason), 'Extra minutes are sold only for games with a pass right now.', 409);
       amount = pricing.extra.price; players = pricing.extra.minutes;
       description = `${pricing.extra.minutes} extra phone minutes for one game`;
     } else {
@@ -352,13 +387,14 @@ export class Hub extends DurableObject {
       const game = this.game(slug), pass = pricing.passes.find(p => p.id === passId);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy a pass for your own game.', 403);
       requireThat(pass, 'Unknown pass.');
+      requireThat(sale.passIds.includes(pass.id), 'Games this size are free right now.', 409);
       amount = passPrice(pricing, pass, user.memberUntil > Date.now()); players = pass.players;
       description = `Game pass: up to ${pass.players} players and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
     }
     requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
     const id = crypto.randomUUID();
-    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now());
-    return { id, amount, currency: pricing.currency, description };
+    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at, landing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now(), orderLanding(landing));
+    return { id, amount, currency: pricing.currency, description, email: user.email };
   }
   // Bought extra minutes belong to one game and do not run out with a pass.
   // (For a 'minutes' order the orders.players column holds the minutes.)
@@ -382,6 +418,14 @@ export class Hub extends DurableObject {
     game.phoneUsedSeconds = (game.phoneUsedSeconds ?? 0) + seconds;
     this.sql.exec(`INSERT INTO phone_usage (month, seconds) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET seconds = seconds + excluded.seconds`, monthOf(Date.now()), seconds);
     this.saveGames(games);
+    if (split.promo && user) {
+      const pricing = this.pricing(), month = monthOf(Date.now()), before = this.promoUsed(month);
+      this.sql.exec(`UPDATE users SET promo_seconds = MAX(0, COALESCE(promo_seconds, ?) - ?) WHERE id = ?`, pricing.promo.minutes * 60, split.promo, user.id);
+      this.ctx.storage.kv.put(`promoUsed:${month}`, before + split.promo);
+      for (const other of games.filter(g => g.owner === user.id && g.slug !== slug)) await this.pushEntitlement(other);
+      // The month's free minutes just ran out: turn the phone off on every free game.
+      if (before < pricing.promo.monthlyCap * 60 && before + split.promo >= pricing.promo.monthlyCap * 60) for (const other of games.filter(g => g.slug !== slug)) if (this.entitlementOf(other).reason === 'free') await this.pushEntitlement(other);
+    }
     if (split.member && user) {
       this.sql.exec(`UPDATE users SET phone_seconds = MAX(0, phone_seconds - ?) WHERE id = ?`, split.member, user.id);
       // A member's minutes are shared by all their games: tell the others.
@@ -393,9 +437,11 @@ export class Hub extends DurableObject {
   async markPaid(id, { amount, currency, providerId, fee }) {
     const row = this.order(id);
     requireThat(row, 'Order not found.', 404);
-    if (row.status === 'paid') return { ok: true, already: true, kind: row.kind, slug: row.slug };
+    // 'giving': the return page and Stripe's webhook can arrive together; give only once.
+    if (row.status === 'paid' || row.status === 'giving') return { ok: true, already: true, kind: row.kind, slug: row.slug };
     if (row.status === 'paid-not-given') return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     requireThat(Math.abs(Number(amount) - row.amount) < 0.01 && currency === row.currency, 'The paid amount does not match the order.', 409);
+    this.sql.exec(`UPDATE orders SET status = 'giving' WHERE id = ?`, id);
     const pricing = this.pricing();
     try {
       if (row.kind === 'member') await this.updateUser(row.user_id, { addPhoneMinutes: pricing.member.minutes, memberDays: pricing.member.days });
@@ -404,10 +450,20 @@ export class Hub extends DurableObject {
     } catch (error) {
       // Money taken but nothing to give (the game was deleted): the admin sorts it out.
       this.sql.exec(`UPDATE orders SET status = 'paid-not-given', paid_at = ?, provider_id = ?, note = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, String(error.message).slice(0, 200), Number.isFinite(fee) ? fee : null, id);
+      await this.countPaid(row);
       return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
     }
     this.sql.exec(`UPDATE orders SET status = 'paid', paid_at = ?, provider_id = ?, fee = ? WHERE id = ?`, Date.now(), providerId ?? null, Number.isFinite(fee) ? fee : null, id);
+    await this.countPaid(row);
     return { ok: true, kind: row.kind, slug: row.slug };
+  }
+  // Site statistics: a paid order (any provider) counts for the campaign of the visit it came from.
+  async countPaid(row) {
+    if (!row.landing || !this.env.STATS) return;
+    try {
+      const stats = this.env.STATS.get(this.env.STATS.idFromName('stats'));
+      await stats.fetch('https://stats/paid', { method: 'POST', body: JSON.stringify({ landing: JSON.parse(row.landing), amount: row.amount }) });
+    } catch (error) { console.error('stats', error?.message || error); }
   }
   // ----- money: monthly reports, expenses, refunds -----
   paidOrders(month) {
@@ -415,14 +471,14 @@ export class Hub extends DurableObject {
     return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.status IN ('paid', 'paid-not-given', 'refunded') AND o.paid_at >= ? AND o.paid_at < ? ORDER BY o.paid_at DESC`, from, to)];
   }
   report(month) {
-    const expenses = [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense'`, month)];
+    const expenses = [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' AND biz != 'callkav'`, month)];
     const phoneSeconds = [...this.sql.exec(`SELECT seconds FROM phone_usage WHERE month = ?`, month)][0]?.seconds ?? 0;
     return monthReport(month, { orders: this.paidOrders(month), expenses, phoneSeconds }, this.finance());
   }
   money(month) {
     requireThat(/^\d{4}-\d{2}$/.test(month), 'Pick a month.');
     const months = lastMonths(12, Date.parse(`${month}-15T00:00:00Z`)).map(m => this.report(m));
-    return { month, settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' ORDER BY created_at DESC`, month)] };
+    return { month, settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' AND biz != 'callkav' ORDER BY created_at DESC`, month)] };
   }
   // ----- the tax pack: one tax year for the accountant -----
   taxData(year) {
@@ -461,6 +517,32 @@ export class Hub extends DurableObject {
     requireThat(Number.isFinite(value) && value > 0 && value <= row.amount, 'The refund is more than was paid.');
     this.sql.exec(`UPDATE orders SET status = 'refunded', refunded = ?, refunded_at = ? WHERE id = ?`, value, Date.now(), id);
     return this.order(id);
+  }
+  // ----- the dashboard hub (cloud/hubfeed.mjs, HUB.md) -----
+  hubFeed(count = 24) {
+    const s = this.finance(), months = lastMonths(Math.min(Math.max(Math.trunc(count) || 24, 1), 60));
+    // Each account's first payment ever (orders refunded in full don't count), for new_customers.
+    const firstPaid = new Map([...this.sql.exec(`SELECT user_id, MIN(paid_at) AS at FROM orders WHERE user_id IS NOT NULL AND paid_at IS NOT NULL AND status IN ('paid', 'paid-not-given', 'refunded') AND NOT (status = 'refunded' AND refunded >= amount) GROUP BY user_id`)].map(r => [r.user_id, monthOf(r.at)]));
+    const rows = months.map(month => {
+      const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
+      const orders = this.paidOrders(month).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
+      const activity = [...this.sql.exec(`SELECT COUNT(*) AS games, COALESCE(SUM(lobbies), 0) AS lobbies FROM activity WHERE month = ?`, month)][0] ?? {};
+      const signups = [...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0;
+      return feedMonth(this.report(month), { orders, activity, signups, customers: customerCounts(orders, firstPaid, month) });
+    }).filter((r, i, all) => r.gross || r.sessions || r.signups || all.slice(0, i).some(x => x.gross || x.sessions || x.signups));
+    const since = Date.UTC(new Date().getUTCFullYear() - 1, 0, 1);
+    const pending = [...this.sql.exec(`SELECT id, slug, author, data, created_at FROM submissions WHERE status = 'pending' AND created_at >= ? ORDER BY created_at DESC LIMIT 200`, since)];
+    const notes = [...this.sql.exec(`SELECT id, kind, text, name, created_at FROM feedback WHERE created_at >= ? ORDER BY created_at DESC LIMIT 300`, since)].map(r => ({ ...r, source: 'feedback' }));
+    const submissions = [...notes, ...pending].map(feedSubmission).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return hubFeed({ months: rows, submissions });
+  }
+  addFeedback(input, ip) {
+    requireThat(this.limit(`feedback:${ip}`, 10, 3600000), 'Too many messages from here in one hour. Please try again later.', 429);
+    const f = cleanFeedback(input);
+    requireThat(f.text.length >= 3, 'Write a few words first.');
+    const id = crypto.randomUUID();
+    this.sql.exec(`INSERT INTO feedback (id, kind, text, name, created_at) VALUES (?, ?, ?, ?, ?)`, id, f.kind, f.text, f.name, Date.now());
+    return { id };
   }
   listOrders() { return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id ORDER BY o.created_at DESC LIMIT 300`)]; }
 
@@ -598,7 +680,7 @@ export class Hub extends DurableObject {
       if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }
       if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return new Response(this.backupStream(), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } }); }
-      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing() });
+      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), forSale: forSale(this.pricing()), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
       if (path === '/pricing' && method === 'PUT') {
         requireThat(who.admin, 'Admin only.', 403);
         this.ctx.storage.kv.put('pricing', cleanPricing(await request.json()));
@@ -637,7 +719,11 @@ export class Hub extends DurableObject {
       if ((m = /^\/orders\/([a-f0-9-]{36})\/refund$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { order: this.refund(m[1], (await request.json()).amount) }); }
       if (path === '/orders' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { orders: this.listOrders() }); }
       if ((m = /^\/orders\/([a-f0-9-]{36})$/.exec(path)) && method === 'GET') { const o = this.order(m[1]); requireThat(o, 'Order not found.', 404); return json(200, { order: o }); }
-      if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, m[1]); return json(200, { ok: true }); }
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId, provider } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, provider = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, /^[a-z0-9_-]{1,32}$/.test(provider ?? '') ? provider : 'paypal', m[1]); return json(200, { ok: true }); }
+      // Internal only: the Worker answers /api/hub/v1 with this after checking the hub token.
+      if (path === '/hub-feed' && method === 'GET') return json(200, this.hubFeed(Number(url.searchParams.get('months') || 24)));
+      // Internal only: the Worker passes the sender's address for the hourly limit.
+      if (path === '/feedback' && method === 'POST') { const { input, ip } = await request.json(); return json(201, this.addFeedback(input, ip)); }
       if ((m = /^\/orders\/([a-f0-9-]{36})\/paid$/.exec(path)) && method === 'POST') return json(200, await this.markPaid(m[1], await request.json()));
       if (path === '/games' && method === 'GET') {
         // gav asked (8 Dec 2026) to remove the 5 sample questions from the Rosenthal game: done once.
@@ -652,13 +738,15 @@ export class Hub extends DurableObject {
         // Signed-in people own what they make; the site password makes admin games; guests get a day.
         const owner = who.admin && !who.uid ? 'admin' : who.uid ? who.uid : 'guest';
         if (owner === 'guest') requireThat(this.limit(`guest:${input.ip}`, 10, 3600000), 'Too many guest games from here. Try again later.', 429);
-        return json(201, await this.createGame({ slug: owner === 'admin' ? input.slug : undefined, title: input.title, titleHe: input.titleHe, origin: input.origin, theme: input.theme ?? 'auto', owner }));
+        return json(201, await this.createGame({ slug: owner === 'admin' ? input.slug : undefined, title: input.title, titleHe: input.titleHe, origin: input.origin, theme: input.theme ?? 'auto', owner, languages: input.languages }));
       }
       let match;
       if ((match = /^\/games\/([a-z0-9-]+)$/.exec(path)) && method === 'GET') {
         const game = this.games().find(g => g.slug === match[1]);
         requireThat(game, 'This game does not exist.', 404);
-        return json(200, { game: { slug: game.slug, title: game.title, titleHe: game.titleHe } });
+        // The question form shows a box for each of the game's languages.
+        const summary = await this.room(game.slug).fetch('https://room/internal/summary').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+        return json(200, { game: { slug: game.slug, title: game.title, titleHe: game.titleHe, languages: Array.isArray(summary.languages) ? summary.languages : ['he', 'en'] } });
       }
       if ((match = /^\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') {
         requireThat(this.canHost(this.game(match[1]), who), 'Only the owner can change this game.', 403);

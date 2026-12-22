@@ -1,7 +1,7 @@
 # KavPop! online (Cloudflare)
 
 A multi-user quiz site on Cloudflare: accounts, guest games, random join codes,
-one shared phone number for every game, and paid plans (PayPal).
+one shared phone number for every game, and paid plans (Stripe and/or PayPal).
 
 | Page | Address | Who |
 | --- | --- | --- |
@@ -29,10 +29,19 @@ one shared phone number for every game, and paid plans (PayPal).
 - **Characters:** "By date" shows Greeks vs Maccabees during Hanukkah and plain
   animals the rest of the year; each game can also pick one. After 50, the same
   animals come back in new colours (up to 150).
-- **Payments:** PayPal Checkout. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`
-  as Worker secrets. It stays in the PayPal sandbox until `PAYPAL_ENV` is `live`.
-  Without keys, buying says payments aren't set up and the admin can give
-  memberships and passes by hand.
+- **Payments:** Stripe Checkout (cards, Apple Pay, Google Pay) and PayPal Checkout.
+  Each is on only when its keys are set as Worker secrets; with both, buyers choose.
+  - Stripe: `STRIPE_SECRET_KEY` (`sk_test_…` = test mode, `sk_live_…` = real money)
+    and `STRIPE_WEBHOOK_SECRET` (`whsec_…`). In the Stripe dashboard add a webhook
+    endpoint `https://kavpop.com/api/stripe` for `checkout.session.completed` and
+    `checkout.session.async_payment_succeeded`; it gives a buyer their plan even if
+    they close the tab before coming back.
+  - PayPal: `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`; sandbox until `PAYPAL_ENV` is `live`.
+  - `PAYMENT_PROVIDERS` (optional, e.g. `stripe,paypal` or `paypal`) switches one off
+    or changes which is listed first.
+  - A way to pay in test mode is shown only to the site admin. Without any keys,
+    buying says payments aren't set up and the admin can give memberships and
+    passes by hand.
 - **Phone line:** the admin page's Phone line tab points the number at this site
   (or gives it back to the PC program). The per-game "Unlock phone" button is gone.
 
@@ -46,6 +55,9 @@ one shared phone number for every game, and paid plans (PayPal).
   join codes, orders, prices, the question submissions and uploaded pictures.
 - `cloud/phone.mjs` (PhoneLine) answers every call on the shared number, asks
   for the game code, and hands the call to that game's room.
+- `cloud/stats.mjs` (Stats) counts site visits without cookies for the business
+  dashboard's `traffic` block (see HUB.md). Its binding `STATS` comes with the
+  `v3` migration in `wrangler.jsonc`; a normal `wrangler deploy` creates it.
 - `public/cloud.js` lets the existing host, board and phone pages work under
   `/g/<game>/` and receive live updates over one websocket instead of polling.
 - Everything fits the Workers free plan (Durable Objects with SQLite storage).
@@ -59,6 +71,15 @@ npx wrangler@4 deploy
 ```
 
 The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
+
+## Business dashboard hub feed
+
+`GET /api/hub/v1` gives the owner's business dashboard KavPop!'s monthly figures and the notes users sent from
+`/suggest` (format: [HUB.md](HUB.md)). It is off until a long random token is set:
+
+```sh
+npx wrangler@4 secret put HUB_TOKEN
+```
 
 ## Phone line (Telnyx)
 
@@ -80,12 +101,25 @@ over, then **End event** gives it back, as before. Without them, set the Telnyx
 Voice API application's webhook URL to `https://<worker>/api/telnyx` once.
 Phone calls go to whichever game's join code the caller types (one shared number). `PHONE_GAME` is no longer needed.
 
-### More than one dial-in number (Israel + US)
+### More than one dial-in number (Israel, US, UK, Canada...)
 
-List every number in `TELNYX_PHONE_NUMBERS`, e.g. `IL:+972XXXXXXXXX,US:+1XXXXXXXXXX`
-(a Worker variable or secret). Assign each number in Telnyx to the same Voice API
-application. Callers on any number type the game code and reach the same games;
-screens show all the numbers with their country. Without it, `TELNYX_PHONE_NUMBER` (one number) is used.
+List every number in `TELNYX_PHONE_NUMBERS`, e.g.
+`IL:+97239707202,US:+18455528767,UK:+44XXXXXXXXXX,CA:+1XXXXXXXXXX` (a Worker variable or secret).
+Adding a number is only two steps: in Telnyx, assign it to the same Voice API
+application ("KavPop!"), then add it to this list. No code change or deploy is needed
+(a running lobby picks up the change when it is reopened).
+
+- Callers on any number type the game code and reach the same games; phone minutes are
+  metered the same way whichever number they call.
+- Screens show the numbers in the listed order, each with its flag and country name
+  (Hebrew and English), written the local way: `+972 3-970-7202`, `+1 845-552-8767`,
+  `+44 20 7123 4567`.
+- The country code before the colon is optional for +972, +1 and +44. `UK` and `GB`
+  both mean the United Kingdom. Canada and the US share +1: a Canadian area code (416,
+  604...) is shown as Canada, but write `CA:` anyway (a Canadian toll-free 8xx number needs it). Any other country needs its two-letter code (e.g.
+  `FR:+33...`); it gets its name from the browser, no flag, and the number is shown as typed.
+- Until `PHONE_DISPLAY=live`, screens show one filler number per listed country.
+- Without the list, `TELNYX_PHONE_NUMBER` (one number) is used.
 
 ### Later: LiveKit instead of Telnyx call control
 
@@ -111,3 +145,14 @@ The same code also runs on plain Node (`host/server.mjs`) on any Linux VM, with
 Cloudflare Tunnel in front. Step-by-step for an Oracle Cloud free VM, moving the
 data over (`/api/admin/backup`) and the phone line: `deploy/oracle/README.md`.
 To try it on a PC: `Start-Server-Preview.bat`.
+
+## Translation suggestions
+
+"Suggest missing translations" in the host's editor, and the automatic Hebrew/English
+fill-in for submitted questions, use Google Translate. Turn it on with a Worker secret:
+
+    npx wrangler secret put GOOGLE_TRANSLATE_API_KEY
+
+The key must come from a Google Cloud project with **Cloud Translation API** enabled and
+billing on (the first 500,000 characters a month are free). Without the secret the button
+is hidden and submitted questions keep only the language they were written in.

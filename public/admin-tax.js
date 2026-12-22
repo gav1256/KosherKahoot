@@ -30,13 +30,13 @@ window.AdminTax = (() => {
     const years = []; for (let y = thisYear + (new Date().getUTCMonth() === 11 ? 1 : 0); y >= 2025; y--) years.push(y);
     const head = `<div class="mv-head"><label>${bi('שנת מס', 'Tax year')} <select id="tx-year">${years.map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
       <div class="actions"><a class="btn small" href="/api/admin/money/tax.pdf?year=${year}" download>${bi('PDF לרואה החשבון', 'PDF for the accountant')}</a><a class="btn small alt" href="/api/admin/money/tax.csv?year=${year}" download>${bi('CSV של כל התנועות', 'CSV of every transaction')}</a></div></div>
-      <div class="card tx-note">${bi('מידע לרואה החשבון, לא ייעוץ מס. המכירות ועמלות PayPal נרשמות לבד; חשבונות, הכנסות אחרות ומס ששולם מוסיפים למטה.', 'Information for your accountant, not tax advice. Sales and PayPal fees are recorded by themselves; add bills, other income and tax you paid below.')}</div>`;
+      <div class="card tx-note">${bi('מידע לרואה החשבון, לא ייעוץ מס. המכירות והעמלות של Stripe ו-PayPal נרשמות לבד; חשבונות, הכנסות אחרות ומס ששולם מוסיפים למטה.', 'Information for your accountant, not tax advice. Sales and Stripe/PayPal fees are recorded by themselves; add bills, other income and tax you paid below.')}</div>`;
     const missing = [!b.ein && 'EIN', !b.owner && 'owner name', !b.formed && 'date formed', !b.address && 'address'].filter(Boolean);
     const warn = [
       missing.length && `Business details missing: ${missing.join(', ')}.`,
       p.rateSource === 'guess' && `The ${year} exchange rate is a guess (₪${p.rate} per $1). The IRS publishes the yearly average in January: set it below then.`,
-      p.estimates.includes('phone') && 'Phone cost is estimated from caller-minutes. Add your Telnyx bills (category "Phone service") and the estimate goes away.',
-      p.estimates.includes('fx') && 'Currency conversion is an estimate. Add PayPal\'s real conversion amounts (category "Currency conversion") to replace it.',
+      p.estimates.includes('phone') && 'Phone cost is estimated from caller-minutes. Add your Telnyx bills (category "Phone service") and the estimate for that month goes away.',
+      p.estimates.includes('fx') && 'Currency conversion is an estimate. Add PayPal\'s real conversion amounts (category "Currency conversion") to replace it month by month.',
       p.estimates.includes('fixed') && 'Monthly costs from the Money settings are counted from the business start date.'
     ].filter(Boolean);
     const warnings = warn.length ? `<div class="card msg tx-warn"><ul>${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';

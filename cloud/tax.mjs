@@ -2,7 +2,7 @@
 // (IRS Schedule C lines, quarters for estimated tax, deadlines, documents).
 // It is information for the accountant, not tax advice: the estimates use the
 // rates on the admin page, and the accountant decides the real figures.
-import { orderFee } from './finance.mjs';
+import { orderFee, providerOf } from './finance.mjs';
 import { makePdf } from './pdf.mjs';
 
 // Schedule C (Form 1040) lines used here.
@@ -57,6 +57,7 @@ export const DEFAULT_BUSINESS = {
   description: 'Online quiz game platform (KavPop!) and AI phone services (CallKav)',
   accountant: '', notes: ''
 };
+const PROVIDER = { stripe: 'Stripe', paypal: 'PayPal' };
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const date = v => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '') && !Number.isNaN(Date.parse(v)) ? v : '';
 export function cleanBusiness(input) {
@@ -100,7 +101,7 @@ function nthMonday(y, m, n) { const first = new Date(Date.UTC(y, m, 1)).getUTCDa
 function holiday(d) {
   const y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate(), wd = d.getUTCDay();
   if (m === 0 && day === nthMonday(y, 0, 3)) return true; // Martin Luther King Jr. Day
-  if (m === 3 && (day === 16 && wd >= 1 && wd <= 5 || day === 17 && wd === 1)) return true; // Emancipation Day (DC)
+  if (m === 3 && (day === 16 || day === 17 && wd === 1 || day === 15 && wd === 5)) return true; // Emancipation Day (DC)
   if (m === 9 && day === nthMonday(y, 9, 2)) return true; // Columbus Day
   return false;
 }
@@ -135,46 +136,48 @@ export function taxYear(year, { orders, entries, phone }, s, biz, now = Date.now
     else byMonth[month].expenses += amountUsd;
   };
 
-  let feesEstimated = false, revenueIls = 0, feesIls = 0;
+  let feesEstimated = false;
   for (const o of orders) {
     const m = new Date(o.paid_at).getUTCMonth() + 1, cur = o.currency === 'USD' ? 'USD' : 'ILS';
-    add('1', 'KavPop! sales (PayPal)', usd(o.amount, cur), m);
+    add('1', `KavPop! sales (${PROVIDER[providerOf(o)]})`, usd(o.amount, cur), m);
     if (o.refunded) add('2', 'KavPop! refunds', usd(o.refunded, cur), m);
     const f = orderFee(o, s); feesEstimated ||= f.estimated;
-    if (f.fee) add('10', 'PayPal fees', usd(f.fee, cur), m, { estimated: f.estimated });
-    revenueIls += o.amount - (o.refunded ?? 0); feesIls += f.fee;
+    if (f.fee) add('10', `${PROVIDER[providerOf(o)]} fees`, usd(f.fee, cur), m, { estimated: f.estimated });
   }
   const payments = [];
-  const hasActual = { phone: false, fx: false };
+  // Months with real KavPop! bills need no estimate (CallKav's own phone bill says nothing about KavPop! calls).
+  const actual = { phone: new Set(), fx: new Set() };
   for (const e of entries) {
     const c = categoryOf(e.category), m = Number(e.month.slice(5));
     if (e.kind === 'payment' || c.kind === 'payment') { payments.push({ day: e.day ?? `${e.month}-01`, name: c.name, note: e.note, amount: e.amount, currency: e.currency, usd: round(usd(e.amount, e.currency)), category: c.key }); continue; }
-    if (c.key === 'phone') hasActual.phone = true;
-    if (c.key === 'fx') hasActual.fx = true;
+    if (e.biz !== 'callkav') actual[c.key]?.add(m);
     const value = usd(e.amount, e.currency);
     if (c.key === 'meals') add('24b', c.name, value * 0.5, m, { note: '50% of what was paid' });
     else add(c.line, CATEGORY[e.category] ? c.name : (e.category || c.name), value, m);
   }
-  // Estimates, only where no real bills were entered for the year.
+  // Estimates, only for months where no real bill was entered.
   const estimates = [];
-  if (!hasActual.phone) {
-    for (const p of phone) {
-      const m = Number(p.month.slice(5)), minutes = Math.round(p.seconds / 60);
-      if (minutes) add('27a', 'Phone calls (estimated from caller-minutes)', usd(minutes * s.phoneCostPerMinute, 'ILS'), m, { estimated: true });
-    }
-    if (phone.some(p => p.seconds)) estimates.push('phone');
+  for (const p of phone) {
+    const m = Number(p.month.slice(5)), minutes = Math.round(p.seconds / 60);
+    if (!minutes || actual.phone.has(m)) continue;
+    add('27a', 'Phone calls (from caller-minutes)', usd(minutes * s.phoneCostPerMinute, 'ILS'), m, { estimated: true });
+    estimates.push('phone');
   }
   for (const f of s.fixed) {
-    if (!f.amount || hasActual.phone && /telnyx|phone|טלפון/i.test(f.name)) continue;
-    for (let m = Math.max(1, firstMonth); m <= lastMonth; m++) add('27a', `${f.name} (monthly cost from settings)`, usd(f.amount, f.currency), m, { estimated: true });
-    if (firstMonth <= lastMonth) estimates.push('fixed');
-  }
-  if (!hasActual.fx && s.conversionPercent && revenueIls - feesIls > 0) {
-    // Spread the estimate over the months that had sales.
-    for (let m = 1; m <= 12; m++) {
-      const net = orders.filter(o => new Date(o.paid_at).getUTCMonth() + 1 === m).reduce((t, o) => t + o.amount - (o.refunded ?? 0) - orderFee(o, s).fee, 0);
-      if (net > 0) add('27a', `Currency conversion (estimated ${s.conversionPercent}%)`, usd(net * s.conversionPercent / 100, 'ILS'), m, { estimated: true });
+    if (!f.amount) continue;
+    for (let m = Math.max(1, firstMonth); m <= lastMonth; m++) {
+      if (actual.phone.has(m) && /telnyx|phone|טלפון/i.test(f.name)) continue;
+      add('27a', `${f.name} (monthly cost from settings)`, usd(f.amount, f.currency), m, { estimated: true });
+      estimates.push('fixed');
     }
+  }
+  // Only PayPal's shekel balance is converted later; Stripe's fee already includes it.
+  const paypal = orders.filter(o => providerOf(o) === 'paypal');
+  for (let m = 1; m <= 12; m++) {
+    if (actual.fx.has(m) || !s.conversionPercent) continue;
+    const net = paypal.filter(o => new Date(o.paid_at).getUTCMonth() + 1 === m).reduce((t, o) => t + o.amount - (o.refunded ?? 0) - orderFee(o, s).fee, 0);
+    if (net <= 0) continue;
+    add('27a', `PayPal currency conversion (${s.conversionPercent}%)`, usd(net * s.conversionPercent / 100, 'ILS'), m, { estimated: true });
     estimates.push('fx');
   }
 
@@ -238,7 +241,8 @@ export function checklist(year, pack, biz) {
       'Registered agent invoice and the Wyoming annual report receipt.'
     ] },
     { group: 'Money statements', items: [
-      `PayPal: the ${year} activity download and annual statement, and Form 1099-K if PayPal sends one. Its total should match line 1 here.`,
+      `PayPal: the ${year} activity download and annual statement, and Form 1099-K if PayPal sends one.`,
+      `Stripe: the ${year} balance report and Form 1099-K if Stripe sends one. Stripe and PayPal sales together should match line 1 here.`,
       `US business bank account statements for ${year}.`,
       'Invoices for every expense: Telnyx, Cloudflare, Oracle, domain, software, advertising, freelancers.',
       'Records of any US estimated tax, Israeli tax advances or Bituach Leumi you paid (enter them below too).'
@@ -263,7 +267,7 @@ export const QUESTIONS = [
 ];
 
 // ----- CSV for the accountant -----
-const csvCell = v => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"` : t; };
+const csvCell = v => { const t = v === null || v === undefined ? '' : String(v); if (/^-?\d+(\.\d+)?$/.test(t)) return t; return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"` : t; };
 const csvRows = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 const money = n => (Math.round(n * 100) / 100).toFixed(2);
 export function taxCsv(pack, biz, { orders, entries }, s) {
@@ -282,7 +286,7 @@ export function taxCsv(pack, biz, { orders, entries }, s) {
   }
   body.push(['7', 'Gross income', '', money(pack.grossIncome), ''], ['28', 'Total expenses', '', money(pack.totalExpenses), ''], ['31', 'Net profit (or loss)', '', money(pack.net), '']);
   const quarters = [[], ['Quarter', 'Months', 'Income', 'Refunds', 'Expenses', 'Net', 'Rough tax set-aside', 'US estimate due'], ...pack.quarters.map(q => [`Q${q.q}`, q.months, money(q.income), money(q.refunds), money(q.expenses), money(q.net), money(q.setAside), q.due])];
-  const tx = [[], ['Transactions'], ['Date', 'Type', 'Business', 'Category', 'Schedule C line', 'Description', 'Currency', 'Amount', 'PayPal fee', 'Refunded', 'USD (net of refund)', 'Reference']];
+  const tx = [[], ['Transactions'], ['Date', 'Type', 'Business', 'Category', 'Schedule C line', 'Description', 'Currency', 'Amount', 'Payment fee', 'Refunded', 'USD (net of refund)', 'Reference']];
   for (const o of [...orders].sort((a, b) => a.paid_at - b.paid_at)) {
     const f = orderFee(o, s), cur = o.currency === 'USD' ? 'USD' : 'ILS';
     tx.push([new Date(o.paid_at).toISOString().slice(0, 10), 'sale', 'KavPop!', o.kind === 'member' ? 'Membership' : o.kind === 'minutes' ? 'Extra minutes' : `Pass ${o.players ?? ''}`, '1', o.email ?? '', cur, money(o.amount), `${money(f.fee)}${f.estimated ? ' (est.)' : ''}`, money(o.refunded ?? 0), money(usd(o.amount - (o.refunded ?? 0), cur)), o.provider_id ?? o.id]);
@@ -301,7 +305,7 @@ export function taxPdf(pack, biz, { now = Date.now() } = {}) {
   const name = biz.legalName || 'Business';
   const pdf = makePdf({ title: `${name} tax pack ${pack.year}`, footer: `${name} - tax pack ${pack.year} - made ${new Date(now).toISOString().slice(0, 10)} - information for your accountant, not tax advice` });
   pdf.heading(`${name}: tax pack for ${pack.year}`, 18);
-  pdf.para('Information for your accountant, not tax advice. Figures come from the KavPop! admin: sales and PayPal fees are recorded automatically; other expenses and income were entered by hand. Amounts are in US dollars.', { color: '0.37 0.35 0.5' });
+  pdf.para('Information for your accountant, not tax advice. Figures come from the KavPop! admin: sales and Stripe/PayPal fees are recorded automatically; other expenses and income were entered by hand. Amounts are in US dollars.', { color: '0.37 0.35 0.5' });
   const rateNote = pack.rateSource === 'irs' ? 'IRS yearly average rate' : pack.rateSource === 'yours' ? 'rate set on the admin page' : 'estimate - the IRS publishes this year\'s average in January';
   pdf.table([{ w: 30 }, { w: 70 }], [
     ['Business', `${name} (${biz.state || 'state not set'})`], ['Type', biz.entityType], ['Owner', biz.owner || '(not entered)'],

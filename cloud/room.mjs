@@ -7,12 +7,14 @@ import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
 import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
-const FILLER_NUMBERS = Object.freeze([{ country: 'IL', number: '+972 3-000-0000' }, { country: 'US', number: '+1 800-000-0000' }]);
+const FILLER = Object.freeze({ IL: '+972 3-000-0000', US: '+1 800-000-0000', GB: '+44 20 0000 0000', CA: '+1 416-000-0000' });
+// One filler per real number's country (in the same order), so the screens look the same before and after go-live.
+const fillerNumbers = list => list.map(n => ({ country: n.country, number: FILLER[n.country] ?? '+000 000 0000' }));
 // A call still open this long is charged and stops counting (a lost hang-up).
 const MAX_CALL_MS = 4 * 3600 * 1000;
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
-import { createTranslator } from '../lib/translation.mjs';
+import { googleTranslate } from './translate.mjs';
 import { CloudStore, freshData } from './store.mjs';
 import { qrSvgFor, json, readJson, errorResponse, imageTypes, storeImage } from './common.mjs';
 import { makeZip, readZip } from './zip.mjs';
@@ -51,22 +53,12 @@ export class GameRoom extends DurableObject {
     this.phoneNumber = this.phoneNumbers[0]?.number ?? '';
     // Pages show filler numbers until real ones are bought; set PHONE_DISPLAY=live
     // to show the real list. Call routing always uses the real numbers.
-    this.shownNumbers = env.PHONE_DISPLAY === 'live' ? this.phoneNumbers : this.phoneNumbers.length ? FILLER_NUMBERS : [];
+    this.shownNumbers = env.PHONE_DISPLAY === 'live' ? this.phoneNumbers : fillerNumbers(this.phoneNumbers);
     // One shared number for every game: the phone line (cloud/phone.mjs) answers,
     // asks for the game code and hands the call over here. No per-game routing.
     this.telnyx = new Telnyx(this.store, this.game, { apiKey: phone ? env.TELNYX_API_KEY ?? '' : '', publicKey: phone ? env.TELNYX_PUBLIC_KEY ?? '' : '', phoneNumber: this.phoneNumber, phoneNumbers: this.phoneNumbers, timeoutMs: 10000 });
-    const google = createTranslator({ loadCredentials: async () => env.GOOGLE_TRANSLATION_CREDENTIALS || '' });
-    // Online: Google Translate when a credential is set, otherwise Cloudflare Workers AI.
-    this.translate = env.GOOGLE_TRANSLATION_CREDENTIALS || !env.AI ? google : async input => {
-      requireThat(Array.isArray(input?.items) && input.items.length >= 1 && input.items.length <= 6, 'Send between one and six quiz fields.');
-      return Promise.all(input.items.map(async item => {
-        requireThat(['en', 'he'].includes(item?.source) && typeof item.text === 'string' && item.text.trim() && item.text.length <= 2000, 'Provide English or Hebrew text for each quiz field.');
-        const result = await env.AI.run('@cf/meta/m2m100-1.2b', { text: item.text.trim(), source_lang: item.source, target_lang: item.source === 'en' ? 'he' : 'en' });
-        const text = String(result?.translated_text ?? '').trim();
-        requireThat(text, 'Translation returned nothing. Please try again.', 502);
-        return text;
-      }));
-    };
+    // Google Translate when a Google secret is set (cloud/translate.mjs); otherwise off.
+    this.translate = googleTranslate(env);
     this.demoEnabled = env.DEMO_MODE !== 'false';
   }
 
@@ -149,7 +141,7 @@ export class GameRoom extends DurableObject {
 
   // ----- live screens over websockets -----
   hostState(view) {
-    const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
+    const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, translation: Boolean(this.translate), cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }
@@ -302,6 +294,7 @@ export class GameRoom extends DurableObject {
     }
     if (method === 'POST' && path === '/api/quiz/translate') {
       requireThat(['idle', 'finished'].includes(store.data.game.phase), 'Finish the current game before editing the quiz.', 409);
+      requireThat(this.translate, 'Translation suggestions are not available. Please type the other language yourself.', 503);
       return json(200, { suggestions: await this.translate(await readJson(request, 24 * 1024)) });
     }
     if (method === 'POST' && path === '/api/paid-access') return json(200, { configured: false, unlocked: true });
@@ -373,7 +366,7 @@ export class GameRoom extends DurableObject {
   }
   summary() {
     const d = this.store.data, g = d.game;
-    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame, phoneMinutesLeft: this.phoneMinutesLeft(), phoneMinutesUsed: Math.round((d.cloud.phoneUsed ?? 0) / 60) };
+    return { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, languages: d.quiz.languages ?? ['he', 'en'], questionCount: d.quiz.questions.length, samples: d.quiz.questions.filter(q => SAMPLE_IDS.includes(q.id)).length, phase: g.phase, players: g.players.length, gamesPlayed: d.history.length, phone: this.isPhoneGame, phoneMinutesLeft: this.phoneMinutesLeft(), phoneMinutesUsed: Math.round((d.cloud.phoneUsed ?? 0) / 60) };
   }
   removeSamples() {
     // Drop the example questions every new game starts with (only if real ones remain).

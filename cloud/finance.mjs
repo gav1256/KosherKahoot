@@ -8,6 +8,9 @@ export const DEFAULT_FINANCE = {
   feePercent: 4.99, feeFixed: 1.2,
   // PayPal's spread when the ILS balance is turned into dollars for the bank.
   conversionPercent: 3.5,
+  // Stripe (US account), used only when Stripe sent no fee: 2.9% + 1.5% non-US card
+  // + 1% conversion, and $0.30 in shekels. Stripe's own figure already has the conversion.
+  stripeFeePercent: 5.4, stripeFeeFixed: 1.1,
   // What one caller-minute costs on the phone line (ILS), and fixed monthly costs.
   phoneCostPerMinute: 0.033,
   fixed: [{ name: 'Telnyx phone numbers', amount: 0, currency: 'USD' }],
@@ -28,6 +31,7 @@ export function cleanFinance(input) {
   return {
     feePercent: num(i.feePercent, d.feePercent, 50), feeFixed: num(i.feeFixed, d.feeFixed, 100),
     conversionPercent: num(i.conversionPercent, d.conversionPercent, 50),
+    stripeFeePercent: num(i.stripeFeePercent, d.stripeFeePercent, 50), stripeFeeFixed: num(i.stripeFeeFixed, d.stripeFeeFixed, 100),
     phoneCostPerMinute: num(i.phoneCostPerMinute, d.phoneCostPerMinute, 100),
     fixed: fixed.slice(0, 20).map(f => ({ name: String(f?.name ?? '').trim().slice(0, 60) || 'Cost', amount: num(f?.amount, 0, 1e6), currency: f?.currency === 'USD' ? 'USD' : 'ILS' })),
     ilsPerUsd: num(i.ilsPerUsd, d.ilsPerUsd, 100) || d.ilsPerUsd,
@@ -49,24 +53,29 @@ export function lastMonths(count, now = Date.now()) {
 export function previousMonth(now = Date.now()) { return lastMonths(2, now)[0]; }
 
 const round = n => Math.round(n * 100) / 100;
-// What PayPal kept on one order: its own figure when it sent one, else the estimate.
+// Orders from before Stripe have no provider: they were PayPal.
+export const providerOf = order => order.provider === 'stripe' ? 'stripe' : 'paypal';
+// What Stripe or PayPal kept on one order: its own figure when it sent one, else the estimate.
 export function orderFee(order, s) {
-  // A fully refunded order with no fee from PayPal (e.g. a test order) costs nothing.
+  // A fully refunded order with no fee figure (e.g. a test order) costs nothing.
   if ((order.fee === null || order.fee === undefined) && Number(order.refunded) >= Number(order.amount)) return { fee: 0, estimated: false };
   if (Number.isFinite(order.fee) && order.fee !== null) return { fee: order.fee, estimated: false };
-  return { fee: round(order.amount * s.feePercent / 100 + s.feeFixed), estimated: true };
+  const stripe = providerOf(order) === 'stripe';
+  return { fee: round(order.amount * (stripe ? s.stripeFeePercent : s.feePercent) / 100 + (stripe ? s.stripeFeeFixed : s.feeFixed)), estimated: true };
 }
 const toIls = (amount, currency, s) => currency === 'USD' ? amount * s.ilsPerUsd : amount;
 
 // orders: rows paid in this month (status paid / paid-not-given / refunded);
 // expenses: rows for this month; phoneSeconds: caller time used this month.
 export function monthReport(month, { orders, expenses, phoneSeconds }, s) {
-  let gross = 0, refunds = 0, fees = 0, feesEstimated = false;
+  let gross = 0, refunds = 0, fees = 0, feesEstimated = false, paypalKept = 0;
   const products = {};
   for (const o of orders) {
     gross += o.amount;
     refunds += o.refunded ?? 0;
     const f = orderFee(o, s); fees += f.fee; feesEstimated ||= f.estimated;
+    // Only PayPal's shekel balance is converted later; Stripe converts as it pays (in its fee).
+    if (providerOf(o) === 'paypal') paypalKept += o.amount - (o.refunded ?? 0) - f.fee;
     const key = productKey(o);
     products[key] = products[key] ?? { count: 0, amount: 0 };
     products[key].count++; products[key].amount += o.amount - (o.refunded ?? 0);
@@ -78,7 +87,7 @@ export function monthReport(month, { orders, expenses, phoneSeconds }, s) {
   const phone = phoneBills ? 0 : phoneMinutes * s.phoneCostPerMinute;
   const fixed = s.fixed.filter(f => !(phoneBills && /telnyx|phone|טלפון/i.test(f.name))).reduce((sum, f) => sum + toIls(f.amount, f.currency, s), 0);
   const manual = expenses.reduce((sum, e) => sum + toIls(e.amount, e.currency, s), 0);
-  const conversion = fxBills ? 0 : Math.max(0, revenue - fees) * s.conversionPercent / 100;
+  const conversion = fxBills ? 0 : Math.max(0, paypalKept) * s.conversionPercent / 100;
   const expensesTotal = phone + fixed + manual;
   const net = revenue - fees - conversion - expensesTotal;
   const profit = Math.max(0, net);
@@ -105,10 +114,10 @@ export const PRODUCT_NAMES = { member: 'Membership', minutes: 'Extra minutes', p
 
 const csvCell = v => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"` : t; };
 export function ordersCsv(orders, s) {
-  const head = ['date', 'order', 'paypal_id', 'email', 'item', 'game', 'status', 'currency', 'amount', 'paypal_fee', 'fee_estimated', 'refunded', 'net'];
+  const head = ['date', 'order', 'payment_id', 'email', 'item', 'game', 'status', 'currency', 'amount', 'payment_fee', 'fee_estimated', 'refunded', 'net', 'provider'];
   const rows = orders.map(o => {
     const f = orderFee(o, s);
-    return [o.paid_at ? new Date(o.paid_at).toISOString() : new Date(o.created_at).toISOString(), o.id, o.provider_id, o.email, PRODUCT_NAMES[productKey(o)] ?? productKey(o), o.slug, o.status, o.currency, o.amount, o.status === 'paid' || o.status === 'refunded' || o.status === 'paid-not-given' ? f.fee : '', f.estimated ? 'yes' : 'no', o.refunded ?? 0, o.status === 'paid' || o.status === 'refunded' || o.status === 'paid-not-given' ? round(o.amount - (o.refunded ?? 0) - f.fee) : ''];
+    return [o.paid_at ? new Date(o.paid_at).toISOString() : new Date(o.created_at).toISOString(), o.id, o.provider_id, o.email, PRODUCT_NAMES[productKey(o)] ?? productKey(o), o.slug, o.status, o.currency, o.amount, o.status === 'paid' || o.status === 'refunded' || o.status === 'paid-not-given' ? f.fee : '', f.estimated ? 'yes' : 'no', o.refunded ?? 0, o.status === 'paid' || o.status === 'refunded' || o.status === 'paid-not-given' ? round(o.amount - (o.refunded ?? 0) - f.fee) : '', providerOf(o)];
   });
   return [head, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
@@ -121,9 +130,9 @@ export function reportText(r, site) {
   const name = new Date(`${r.month}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const lines = [
     ['Sales', String(r.sales)],
-    ['Gross sales', ils(r.gross)], ['Refunds', `-${ils(r.refunds)}`], ['Revenue (before PayPal)', ils(r.revenue)],
-    [`PayPal fees${r.feesEstimated ? ' (part estimated)' : ''}`, `-${ils(r.fees)}`], ['Currency conversion (est.)', `-${ils(r.conversion)}`],
-    ['After PayPal', ils(r.afterPaypal)],
+    ['Gross sales', ils(r.gross)], ['Refunds', `-${ils(r.refunds)}`], ['Revenue (before fees)', ils(r.revenue)],
+    [`Payment fees (Stripe/PayPal)${r.feesEstimated ? ' (part estimated)' : ''}`, `-${ils(r.fees)}`], ['PayPal currency conversion (est.)', `-${ils(r.conversion)}`],
+    ['After payment fees', ils(r.afterPaypal)],
     [`Phone minutes (${r.phoneMinutes.toLocaleString('en-US')} min)`, `-${ils(r.phone)}`], ['Fixed monthly costs', `-${ils(r.fixed)}`], ['Other expenses', `-${ils(r.manual)}`],
     ['Net profit', `${ils(r.net)}  (${usd(r.usd.net)})`],
     ['Self-employment tax (est.)', `-${ils(r.selfEmployment)}`], ['US income tax (est.)', `-${ils(r.incomeTax)}`], ...(r.otherTax ? [['Other income tax, e.g. Israel (est.)', `-${ils(r.otherTax)}`]] : []),
@@ -133,7 +142,7 @@ export function reportText(r, site) {
   const subject = `KavPop! revenue report: ${name}`;
   const note = 'Tax lines are rough set-aside estimates from the rates on the admin page, not tax advice. Check with your accountant.';
   const text = `${subject}\n\n${lines.map(([a, b]) => `${a}: ${b}`).join('\n')}\n\n${note}\nDetails and CSV: ${site}/admin#_money\n`;
-  const bold = new Set(['Revenue (before PayPal)', 'After PayPal', 'Net profit', 'Set aside for taxes', 'Left after taxes']);
+  const bold = new Set(['Revenue (before fees)', 'After payment fees', 'Net profit', 'Set aside for taxes', 'Left after taxes']);
   const html = `<!doctype html><html><body style="margin:0;background:#f7f2ff;font-family:Arial,Helvetica,sans-serif;color:#1a0a24">
 <div style="max-width:560px;margin:0 auto;padding:24px">
 <div style="background:#1b0e4d;color:#ffc81f;border-radius:16px 16px 0 0;padding:18px 22px;font-size:22px;font-weight:bold">KavPop! <span style="color:#fff6e6;font-weight:normal;font-size:16px">${esc(name)} report</span></div>

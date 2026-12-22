@@ -10,7 +10,7 @@ plain Node (`host/server.mjs`). Each game and the site data are SQLite files in
 | Pages, accounts, games, phone line, PayPal | `cloud/worker.mjs` + Durable Objects | the same files, run by `host/server.mjs` |
 | Saved data | Durable Object storage | `/var/lib/kosherkahoot/data/*/*.sqlite` |
 | Live screens (websockets), question timers | Durable Objects | `host/runtime.mjs` |
-| Auto-translation | Workers AI | Google Translate API key, or Workers AI over the internet |
+| Auto-translation | Google Translate (`GOOGLE_TRANSLATE_API_KEY` secret), off without it | Google Translate API key, off without it |
 | Backups | none | every night 04:00, last 14 days in `/var/lib/kosherkahoot/backups` |
 
 ## 1. Make the Oracle VM (about 15 minutes)

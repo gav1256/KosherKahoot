@@ -276,7 +276,6 @@ details.mv-card summary{cursor:pointer}
 .legal h2{font-size:19px;margin:18px 0 6px}
 .legal p,.legal li{line-height:1.6}
 .legal-note{display:inline-block;background:var(--k-shadow);color:var(--k-ink);border-radius:10px;padding:4px 10px;font-size:14px}
-
 /* ----- admin Taxes page (admin-tax.js) ----- */
 .tx-note{font-size:14px;color:var(--k-muted)}
 .tx-warn ul{margin:0;padding-inline-start:18px;direction:ltr;text-align:left}
@@ -298,3 +297,28 @@ details.mv-card summary{cursor:pointer}
 .tx-page{text-align:left}
 .tx-page .mv-table td[dir=ltr]{text-align:right}
 .tx-form select,.tx-form .kps{width:auto;max-width:100%}
+/* Home in each language: links to the other versions, and English/French-only lines. */
+.kp-langs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:0 0 12px;font-size:15px;font-weight:600}
+.kp-langs a{color:var(--k-on-page);opacity:.85}.kp-langs b{color:var(--k-on-page)}
+.bi .he[dir=ltr]{direction:ltr}
+html[dir=ltr] .kp-about,html[dir=ltr] .bi{text-align:left}
+/* Main + second language lines (lang.js): each line keeps its own direction. */
+.bi [dir=ltr],.btn [dir=ltr]{direction:ltr}.bi [dir=rtl],.btn [dir=rtl]{direction:rtl}
+html[dir=ltr] .bi>*{text-align:left}html[dir=rtl] .bi>*{text-align:right}
+html:not([data-lang2=en]) .kp-about .en{display:none}
+/* The label sits centred above its dropdown (gav, Dec 2026): main language's word on top,
+   the second language's under it. A negative top margin as tall as the label keeps the
+   dropdown itself in line with the other top-bar buttons; the nav keeps room above for it. */
+.top nav:has(.lang-switch){padding-top:14px;row-gap:24px}
+.top nav:has(.lang-label>:nth-child(2)){padding-top:26px;row-gap:36px}
+.top nav .lang-switch{display:inline-flex;flex-direction:column;align-items:center;gap:3px;margin:-14px 4px 0}
+.top nav .lang-switch:has(.lang-label>:nth-child(2)){margin-top:-26px}
+.top nav .lang-label{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;font-weight:600;opacity:.8;line-height:1;text-align:center;white-space:nowrap}
+.top nav .lang-label>*{height:11px}
+.lang-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.lang-pick select{width:100%}@media (max-width:520px){.lang-pick{grid-template-columns:1fr}}
+.aq-extra{opacity:.85;font-size:.95em}
+/* "How would you like to pay?" choice before checkout */
+.pay-choose{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(10,4,30,.55)}
+.pay-choose .card{max-width:420px;width:100%;text-align:center}
+.pay-choose .actions{display:grid;gap:10px;margin:12px 0}
+.pay-choose .actions .btn{width:100%}

@@ -114,7 +114,10 @@
   const roundKey = value => value?.question ? `${value.gameId}:${value.question.id}:${value.questionIndex}` : '';
   const serverTime = () => Date.now() + clockOffset;
   const remaining = () => Math.max(0, Math.ceil((Number(state?.endsAt) - serverTime()) / 1000)) || 0;
-  const revealed = () => ['reveal', 'leaderboard', 'finished'].includes(state?.phase) && Number.isInteger(state?.correctIndex) && state.correctIndex >= 0 && state.correctIndex < 4;
+  // Every answer that counts as right (a question can have more than one).
+  const rightAnswers = () => (Array.isArray(state?.correctIndexes) && state.correctIndexes.length ? state.correctIndexes : [state?.correctIndex]).filter(i => Number.isInteger(i) && i >= 0 && i < 4);
+  const isRight = index => rightAnswers().includes(index);
+  const revealed = () => ['reveal', 'leaderboard', 'finished'].includes(state?.phase) && rightAnswers().length > 0;
   const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 200 ? value : null;
   const animalPending = value => Boolean(value?.self && (value.self.animalPending || validAvatar(value.self.avatar) === null));
   const choiceUntilStart = () => state?.phase === 'lobby';
@@ -290,6 +293,7 @@
     const nameInput = element('input'); nameInput.id = 'player-name'; nameInput.name = 'name'; nameInput.type = 'text'; nameInput.maxLength = 40; nameInput.required = true; nameInput.autocomplete = 'nickname'; nameInput.dir = 'auto'; nameInput.placeholder = t('namePlaceholder'); nameInput.value = nickname; nameInput.disabled = joining;
     nameField.append(nameInput);
     const submit = element('button', 'primary', t(joining ? 'joining' : 'join')); submit.type = 'submit'; submit.disabled = joining;
+    submit.dataset.track = 'join_game'; submit.dataset.trackLabel = 'player'; // site statistics (public/stats.js)
     form.append(nameField, submit); card.append(form, element('p', 'fine-print', t('privacy'))); root.append(card);
   }
   function connection() {
@@ -342,7 +346,7 @@
   }
   function earnedFestivalBonus(person) {
     if (!revealed() || person?.festivalBonus !== 800 || person?.streak !== 8) return false;
-    return person !== state.self || Boolean(state.self.answered && state.self.answer === state.correctIndex);
+    return person !== state.self || Boolean(state.self.answered && isRight(state.self.answer));
   }
   function festivalBanner() {
     if (!earnedFestivalBonus(state.self)) return null;
@@ -365,9 +369,9 @@
   }
   function resultPop() {
     if (!confirmedResult()) return null;
-    const correct = state.self.answer === state.correctIndex;
+    const correct = isRight(state.self.answer);
     const count = correct ? (animalsTheme() ? Math.max(0, state.self.streak || 0) : litCandles(state.self.streak)) : 0;
-    const key = `${state.gameId}:${state.questionIndex}:${state.self.id}:${state.self.answer}:${state.correctIndex}:${state.self.streak}:${state.self.festivalBonus}`;
+    const key = `${state.gameId}:${state.questionIndex}:${state.self.id}:${state.self.answer}:${rightAnswers().join(',')}:${state.self.streak}:${state.self.festivalBonus}`;
     if (!resultPopCache || resultPopCache.key !== key) resultPopCache = { key, node: element('section'), startedAt: Date.now(), language: '' };
     const cached = resultPopCache, pop = cached.node;
     const elapsed = `${-Math.min(20, (Date.now() - cached.startedAt) / 1000)}s`;
@@ -413,7 +417,7 @@
   }
   function ownMoment(person) {
     if (person !== state?.self || state.phase !== 'reveal' || !revealed() || !person.answered || !Number.isInteger(person.answer)) return '';
-    if (person.answer !== state.correctIndex) return person.streak === 0 && person.reaction === 'idle' ? 'wrong' : '';
+    if (!isRight(person.answer)) return person.streak === 0 && person.reaction === 'idle' ? 'wrong' : '';
     if (person.streak === 1) return 'first';
     if (person.streak === 3) return 'three';
     if (person.streak === 5) return 'five';
@@ -567,7 +571,7 @@
       if (pop) card.append(pop);
       else {
       const result = element('div', 'result'); result.setAttribute('role', 'status');
-      const outcome = !revealed() ? 'resultPending' : !state.self.answered ? 'noAnswer' : state.self.answer === state.correctIndex ? 'correct' : 'incorrect';
+      const outcome = !revealed() ? 'resultPending' : !state.self.answered ? 'noAnswer' : isRight(state.self.answer) ? 'correct' : 'incorrect';
       const copy = element('div'); copy.append(element('strong', '', t(outcome)), element('p', '', t('next')));
       const caption = reactionCaption(state.self);
       if (caption) copy.append(element('p', 'character-caption', caption));
@@ -585,12 +589,12 @@
     for (let index = 0; index < answerCount; index++) {
       let className = 'answer';
       if (ownAnswer === index) className += ' selected'; else if (ownAnswer !== null) className += ' dimmed';
-      if (revealed() && index === state.correctIndex) className += ' correct';
+      if (revealed() && isRight(index)) className += ' correct';
       else if (revealed() && index === ownAnswer) className += ' wrong';
       const choice = button('', className, () => answer(index)); choice.dataset.answer = String(index); choice.disabled = !canAnswer(); choice.setAttribute('aria-pressed', String(ownAnswer === index));
       choice.append(element('span', 'answer-key', index + 1), quizBox({ en: question.answers?.[index], he: question.answersHe?.[index], yi: question.answersYi?.[index], fr: question.answersFr?.[index] }));
-      if (revealed() && index === state.correctIndex) { const mark = element('span', 'answer-result', '✓'); mark.setAttribute('aria-label', t('correctAnswer')); choice.append(mark); }
-      else if (ownAnswer === index) { const wrong = revealed() && ownAnswer !== state.correctIndex; const mark = element('span', 'answer-result', wrong ? '×' : '●'); mark.setAttribute('aria-label', `${t('yourAnswer')}${wrong ? ` · ${festivalText[language].incorrect}` : ''}`); choice.append(mark); }
+      if (revealed() && isRight(index)) { const mark = element('span', 'answer-result', '✓'); mark.setAttribute('aria-label', t('correctAnswer')); choice.append(mark); }
+      else if (ownAnswer === index) { const wrong = revealed() && !isRight(ownAnswer); const mark = element('span', 'answer-result', wrong ? '×' : '●'); mark.setAttribute('aria-label', `${t('yourAnswer')}${wrong ? ` · ${festivalText[language].incorrect}` : ''}`); choice.append(mark); }
       choices.append(choice);
     }
     card.append(choices);
@@ -604,7 +608,7 @@
     }
     // Ignore clock and aggregate answer-count changes: neither changes this view, and
     // keeping its DOM intact lets a revealed character finish its short reaction.
-    const displayState = state && { gameId: state.gameId, phase: state.phase, questionIndex: state.questionIndex, questionNumber: state.questionNumber, questionCount: state.questionCount, startedAt: state.startedAt, endsAt: state.endsAt, quiz: state.quiz, question: state.question, self: state.self, animalChoices: animalPending(state) ? state.animalChoices : undefined, leaderboard: ['leaderboard', 'finished'].includes(state.phase) ? state.leaderboard : undefined, playerCount: state.phase === 'lobby' ? state.playerCount : undefined, correctIndex: revealed() ? state.correctIndex : undefined };
+    const displayState = state && { gameId: state.gameId, phase: state.phase, questionIndex: state.questionIndex, questionNumber: state.questionNumber, questionCount: state.questionCount, startedAt: state.startedAt, endsAt: state.endsAt, quiz: state.quiz, question: state.question, self: state.self, animalChoices: animalPending(state) ? state.animalChoices : undefined, leaderboard: ['leaderboard', 'finished'].includes(state.phase) ? state.leaderboard : undefined, playerCount: state.phase === 'lobby' ? state.playerCount : undefined, correctIndex: revealed() ? state.correctIndex : undefined, correctIndexes: revealed() ? rightAnswers() : undefined };
     const fingerprint = JSON.stringify([language, token ? true : false, joining, connected, errorKey, serverDetail, locked, answerPending, animalClaim, animalError, animalLimit, animalGroup, displayState]);
     if (!force && fingerprint === renderKey) { tick(); return; }
     const samePicker = animalPending(state) && renderedPicker?.gameId === state.gameId;

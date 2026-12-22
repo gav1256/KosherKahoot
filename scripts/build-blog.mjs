@@ -1,11 +1,13 @@
 // Builds the KavPop! blog: content/blog/*.md -> public/blog/<slug>.html, the
-// blog index (public/blog/index.html) and public/sitemap.xml.
+// blog index (public/blog/index.html) and public/sitemap.xml, and the home page in
+// each language (scripts/build-home.mjs).
 //   node scripts/build-blog.mjs            published posts only
 //   node scripts/build-blog.mjs --drafts   also posts marked "draft: true" (preview only, don't deploy)
 // Post format (see content/blog/README.md): a front-matter block, then Markdown.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildHome, homeAlternates } from './build-home.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = 'https://kavpop.com';
@@ -86,6 +88,7 @@ ${alternates.map(a => `  <link rel="alternate" hreflang="${a.lang}" href="${a.ur
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
   <script src="/theme.js"></script>
+  <script src="/stats.js" defer></script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/brand.css">
@@ -97,7 +100,7 @@ function header(lang) {
   const t = UI[lang];
   return `<header class="top"><a class="brand kp-brand" href="/" aria-label="KavPop!"><img class="kp-icon" src="/favicon.svg" alt=""><span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span></a><nav><a href="/blog/">${t.blog}</a><a href="/plans">${t.prices}</a><a href="/">${t.home}</a></nav></header>`;
 }
-const cta = lang => `<p class="blog-cta"><a class="btn" href="/">${UI[lang].play}</a></p>`;
+const cta = lang => `<p class="blog-cta"><a class="btn" href="/" data-track="start_game" data-track-label="blog">${UI[lang].play}</a></p>`;
 
 export function build({ drafts = false } = {}) {
   const dir = join(ROOT, 'content/blog');
@@ -126,7 +129,7 @@ ${cta(p.lang)}
   </article>
 ${more.length ? `  <nav class="card blog-more"><h2>${UI[p.lang].more}</h2><ul>${more.map(o => `<li><a href="/blog/${o.slug}">${esc(o.title)}</a></li>`).join('')}</ul></nav>` : ''}
 </main>
-<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a></footer>
+<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span><a href="https://callkav.com"><span lang="he">גם שלנו</span> · <bdi dir="ltr" lang="en">Also by us: CallKav</bdi></a></footer>
 </body>
 </html>
 `);
@@ -141,7 +144,7 @@ ${header('he')}
   ${group('he', 'עברית')}${group('yi', 'יידיש')}${group('en', 'English')}${group('fr', 'Français')}
   ${posts.length ? '' : '<p class="card">בקרוב · Coming soon</p>'}
 </main>
-<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a></footer>
+<footer class="site-foot"><a href="/terms">תנאי שימוש · Terms</a><a href="/privacy">פרטיות · Privacy</a><a href="mailto:support@kavpop.com" dir="ltr">support@kavpop.com</a><span dir="ltr">© ${new Date().getFullYear()} Kav LLC</span><a href="https://callkav.com"><span lang="he">גם שלנו</span> · <bdi dir="ltr" lang="en">Also by us: CallKav</bdi></a></footer>
 </body>
 </html>
 `);
@@ -151,7 +154,7 @@ ${header('he')}
   const lastPost = posts[0]?.date || today;
   writeFileSync(join(ROOT, 'public/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${[entry(`${SITE}/`, today), entry(`${SITE}/plans`, today), entry(`${SITE}/terms`, today), entry(`${SITE}/privacy`, today), ...(posts.length ? [entry(`${SITE}/blog/`, lastPost)] : []),
+${[...homeAlternates().filter(a => a.lang !== 'x-default').map(a => entry(a.url, today, homeAlternates())), entry(`${SITE}/plans`, today), entry(`${SITE}/terms`, today), entry(`${SITE}/privacy`, today), ...(posts.length ? [entry(`${SITE}/blog/`, lastPost)] : []),
   ...posts.map(p => { const alts = twins(p).map(o => ({ lang: o.lang, url: url(o) })); return entry(url(p), p.updated || p.date, alts.length > 1 ? alts : []); })].join('\n')}
 </urlset>
 `);
@@ -159,6 +162,7 @@ ${[entry(`${SITE}/`, today), entry(`${SITE}/plans`, today), entry(`${SITE}/terms
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  buildHome();
   const posts = build({ drafts: process.argv.includes('--drafts') });
   console.log(`Built ${posts.length} post(s)${process.argv.includes('--drafts') ? ' (drafts included: preview only, do not deploy)' : ''}.`);
 }
