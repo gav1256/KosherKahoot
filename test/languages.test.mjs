@@ -15,7 +15,7 @@ test('every fixed Hebrew/English pair on the public pages has Yiddish and French
   const L = loadLang(), missing = [];
   // Calls like bi('עברית', 'English') or pair(...) or btn(href, ['עברית', 'English']).
   const pairRe = /'((?:[^'\\]|\\.)*[֐-׿](?:[^'\\]|\\.)*)',\s*(['"])((?:(?!\2)[^\\]|\\.)*)\2\s*[\])]/g;
-  for (const f of ['site.js', 'home.js', 'games.js', 'plans.js', 'login.js', 'submit.js', 'suggest.js']) {
+  for (const f of ['site.js', 'home.js', 'games.js', 'plans.js', 'login.js', 'two-step.js', 'submit.js', 'suggest.js']) {
     for (const [, he, , en] of read(f).matchAll(pairRe)) {
       if (!L.YI[he]) missing.push(`${f} yi: ${he}`);
       if (en && !L.FR[en.replace(/\\'/g, "'")]) missing.push(`${f} fr: ${en}`);

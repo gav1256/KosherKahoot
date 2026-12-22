@@ -14,7 +14,7 @@
 //   /api/stats             page-view and click beacons for the cookieless site statistics (cloud/stats.mjs)
 import { AppError, requireThat } from '../lib/store.mjs';
 import { json, readJson, errorResponse, storeImage } from './common.mjs';
-import { signValue, readSigned, readCookie, cookie, sameText } from './auth.mjs';
+import { signValue, readSigned, readCookie, cookie, sameText, hmac } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
 import { createCheckout, readCheckout, stripeReady, stripeMode, verifyWebhook } from './stripe.mjs';
 import { reportText, mimeMessage, previousMonth } from './finance.mjs';
@@ -24,7 +24,7 @@ export { PhoneLine } from './phone.mjs';
 export { Stats } from './stats.mjs';
 
 const ADMIN = 'kk_admin', USER = 'kk_user', GUEST = 'kk_guest';
-const SESSION_SECONDS = 30 * 24 * 3600, GUEST_SECONDS = 2 * 24 * 3600;
+const SESSION_SECONDS = 30 * 24 * 3600, NO_CODE_SECONDS = 12 * 3600, GUEST_SECONDS = 2 * 24 * 3600;
 let cachedSecret, defaultReady = false;
 
 const hubOf = env => env.HUB.get(env.HUB.idFromName('hub'));
@@ -52,21 +52,32 @@ async function adminCookieOk(request, env) {
   // Maintenance access for Claude (a long random Worker secret, MAINT_KEY), sent as a header.
   const key = request.headers.get('x-maint-key');
   if (env.MAINT_KEY && key) return sameText(key, env.MAINT_KEY);
-  // The site-password cookie: <expires>.<signature> (kept as it was before accounts).
+  // The site-password cookie: <expires>.<signature>, given after both sign-in steps.
   const [expires, signature] = readCookie(request, ADMIN)?.split('.') ?? [];
   if (!/^\d{10,13}$/.test(expires ?? '') || Number(expires) < Date.now() || !signature) return false;
-  const { hmac } = await import('./auth.mjs');
-  return sameText(await hmac(await secret(env), `admin.${expires}`), signature);
+  return sameText(await adminSignature(env, (await (await hubOf(env).fetch('https://hub/admin-version')).json()).version, expires), signature);
+}
+// The version goes up when the admin's second step is set up again, which ends every older admin session.
+// "admin2": cookies from before two-step sign-in ("admin.") no longer count.
+const adminSignature = async (env, version, expires) => hmac(await secret(env), `admin2.${version}.${expires}`);
+// Account cookies: turning on two-step sign-in raises sessionVersion, which ends the account's other sessions.
+const userPurpose = user => user.sessionVersion ? `user.${user.sessionVersion}` : 'user';
+async function userCookie(env, user, secure) {
+  return { 'Set-Cookie': cookie(USER, await signValue(await secret(env), userPurpose(user), user.id, SESSION_SECONDS), SESSION_SECONDS, secure) };
 }
 // Who is asking: { admin, uid, guest } (any of them can be missing).
 async function whoIs(request, env) {
   const s = await secret(env);
   const who = {};
   if (await adminCookieOk(request, env)) who.admin = true;
-  const uid = await readSigned(s, 'user', readCookie(request, USER));
+  const userValue = readCookie(request, USER), uid = /^(u[a-f0-9]{20})\./.exec(userValue ?? '')?.[1];
   if (uid) {
-    const response = await hub(env, `/users/${uid}`);
-    if (response.ok) { const { user } = await response.json(); who.uid = uid; who.email = user.email; if (user.isAdmin) who.admin = true; }
+    const response = await hub(env, `/users/${uid}`), user = response.ok ? (await response.json()).user : null;
+    if (user && await readSigned(s, userPurpose(user), userValue) === uid) {
+      who.uid = uid; who.email = user.email;
+      // Admin rights need a second step here too.
+      if (user.isAdmin && user.twoStep) who.admin = true;
+    }
   }
   const guest = await readSigned(s, 'guest', readCookie(request, GUEST));
   if (guest) who.guest = guest;
@@ -203,21 +214,39 @@ async function handle(request, env) {
   if (path === '/api/login' && method === 'POST') {
     // The site password (admin).
     const input = await readJson(request, 2048);
-    const response = await hubOf(env).fetch('https://hub/login', { method: 'POST', body: JSON.stringify({ password: input.password, ip }) });
+    const response = await hubOf(env).fetch('https://hub/login', { method: 'POST', body: JSON.stringify({ password: input.password, code: input.code, ip }) });
     if (!response.ok) return response;
-    const expires = Date.now() + SESSION_SECONDS * 1000;
-    const { hmac } = await import('./auth.mjs');
-    return json(200, { ok: true }, { 'Set-Cookie': cookie(ADMIN, `${expires}.${await hmac(await secret(env), `admin.${expires}`)}`, SESSION_SECONDS, isSecure(url)) });
+    // { step: 'code' } or { step: 'setup', secret, qr }: the password was right, now the authenticator code.
+    const result = await response.json();
+    if (!result.ok) return json(200, result);
+    const seconds = result.temporary ? NO_CODE_SECONDS : SESSION_SECONDS, expires = Date.now() + seconds * 1000;
+    return json(200, { ok: true, codes: result.codes }, { 'Set-Cookie': cookie(ADMIN, `${expires}.${await adminSignature(env, result.version, expires)}`, seconds, isSecure(url)) });
   }
   if ((path === '/api/account/signup' || path === '/api/account/signin') && method === 'POST') {
     const input = await readJson(request, 4096);
     const response = await hub(env, path.endsWith('signup') ? '/users/signup' : '/users/signin', {}, { method: 'POST', body: JSON.stringify({ email: input.email, password: input.password, name: input.name, ip }) });
     if (!response.ok) return response;
-    const { user } = await response.json();
+    const { user, check } = await response.json();
+    // Two-step sign-in: no session yet, the visitor calls and types the code (/api/account/verify).
+    if (check) return json(200, { step: 'call', check: check.id, numbers: check.numbers });
     // A new account counts for the campaign that brought the visit (the tab's landing page, from public/stats.js).
     if (path.endsWith('signup')) await countStat(env, '/signup', { landing: input.landing && typeof input.landing === 'object' ? input.landing : null });
-    const value = await signValue(await secret(env), 'user', user.id, SESSION_SECONDS);
-    return json(200, { ok: true, user: { email: user.email, name: user.name } }, { 'Set-Cookie': cookie(USER, value, SESSION_SECONDS, isSecure(url)) });
+    return json(200, { ok: true, user: { email: user.email, name: user.name } }, await userCookie(env, user, isSecure(url)));
+  }
+  if (path === '/api/account/verify' && method === 'POST') {
+    const input = await readJson(request, 1024);
+    const response = await hub(env, '/users/verify', {}, { method: 'POST', body: JSON.stringify({ check: input.check, code: input.code }) });
+    if (!response.ok) return response;
+    const { user } = await response.json();
+    return json(200, { ok: true, user: { email: user.email, name: user.name } }, await userCookie(env, user, isSecure(url)));
+  }
+  // The account's own two-step settings: status, start (password and phone), confirm (the code heard), off.
+  if (path === '/api/account/two-step' && method === 'GET') return hub(env, '/two-step', await whoIs(request, env));
+  if ((match = /^\/api\/account\/two-step\/(start|confirm|off)$/.exec(path)) && method === 'POST') {
+    const response = await hub(env, `/two-step/${match[1]}`, await whoIs(request, env), { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if (match[1] !== 'confirm' || !response.ok) return response;
+    const { codes, user } = await response.json();
+    return json(200, { ok: true, codes }, await userCookie(env, user, isSecure(url)));
   }
   if (path === '/api/logout' && method === 'POST') {
     const headers = new Headers({ 'Content-Type': 'application/json' });
@@ -300,6 +329,8 @@ async function handle(request, env) {
     }
     if ((match = /^\/api\/admin\/games\/([a-z0-9-]+)\/remove-samples$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/remove-samples`, who, { method: 'POST' });
     requireThat(who.admin, 'Sign in with the site password first.', 401);
+    if (path === '/api/admin/two-step' && method === 'GET') return hub(env, '/admin-two-step', who);
+    if (path === '/api/admin/two-step' && method === 'POST') return hub(env, '/admin-two-step', who, { method: 'POST', body: JSON.stringify(await readJson(request, 1024)) });
     if (path === '/api/admin/games' && method === 'POST') {
       const input = await readJson(request, 4096);
       return hub(env, '/games', { admin: true }, { method: 'POST', body: JSON.stringify({ slug: input.slug, title: input.title, titleHe: input.titleHe, origin }) });
