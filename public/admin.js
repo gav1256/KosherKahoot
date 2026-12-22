@@ -20,9 +20,15 @@
   // The picture settings being edited (zoom and the spot it starts on); null when there is no picture.
   let editPic = null;
   const pictureOf = () => editPic ? { ...editPic } : {};
+  // Signed out: go and sign in, then come back to the tab that was opened. Admin tabs need the site password.
+  const adminTab = tab => tab === 'new' || Boolean(special[tab]);
+  function signIn(tab) { location.replace(`/login?next=/admin${adminTab(tab) ? '&mode=site' : ''}${tab ? `#${tab}` : ''}`); }
+  // Returns false when the page is leaving for the sign-in page.
   async function load() {
     const data = await api('/api/games');
     games = data.games; isAdmin = data.admin;
+    // An old guest cookie still opens this page, so an empty list here can just mean "signed out".
+    if (!isAdmin && (adminTab(current) || (!data.signedIn && !games.length))) { signIn(current); return false; }
     const ok = games.some(g => g.slug === current) || (isAdmin && (current === 'new' || special[current]));
     if (!ok) current = games[0]?.slug ?? (isAdmin ? 'new' : '');
     subs = []; extra = {};
@@ -153,8 +159,8 @@
     if (current === '_money') window.AdminMoney.bindTips(page);
   }
   async function refresh() {
-    try { await load(); }
-    catch (error) { if (error.status === 401) { location.href = '/login?next=/admin'; return; } note = `<div class="card msg err">${esc(error.message)}</div>`; }
+    try { if (await load() === false) return; }
+    catch (error) { if (error.status === 401) { signIn(current); return; } note = `<div class="card msg err">${esc(error.message)}</div>`; }
     render();
   }
   page.addEventListener('click', async event => {
