@@ -14,10 +14,10 @@
 //   /api/stats             page-view and click beacons for the cookieless site statistics (cloud/stats.mjs)
 import { AppError, requireThat } from '../lib/store.mjs';
 import { json, readJson, errorResponse, storeImage } from './common.mjs';
+import { customerKeyReady, checkRequest, sealAnswer } from './customers.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText, hmac } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
 import { createCheckout, readCheckout, stripeReady, stripeMode, verifyWebhook } from './stripe.mjs';
-import { customerKeyReady, checkRequest, sealAnswer } from './customers.mjs';
 import { reportText, mimeMessage, previousMonth } from './finance.mjs';
 export { GameRoom } from './room.mjs';
 export { Hub } from './hub.mjs';
