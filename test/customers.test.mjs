@@ -140,6 +140,10 @@ test('the address, end to end: signed, sealed, paged, with nothing private in it
   } while (after);
   assert.equal(pages, 3);
   assert.deepEqual(seen, [1, 2, 3, 5, 6, 7].map(id));
+  // One of the owner's own accounts, marked in Admin > Accounts, is left out too.
+  sql.exec(`UPDATE users SET not_customer = 1 WHERE id = ?`, id(7));
+  assert.deepEqual((await list()).customers.map(c => c.id), [1, 3, 5, 6].map(id));
+  sql.exec(`UPDATE users SET not_customer = 0 WHERE id = ?`, id(7));
   // The deleted account is gone from the next pull.
   assert.deepEqual((await list()).customers.map(c => c.id), [1, 3, 5, 6, 7].map(id));
 });
@@ -148,5 +152,6 @@ test('the privacy page tells people about the customer records and the AI assist
   const page = fs.readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8');
   const [he, en] = [/<section class="card" lang="he">[\s\S]*?<\/section>/, /<section class="card" lang="en"[\s\S]*?<\/section>/].map(r => r.exec(page)[0]);
   assert.match(he, /רישומי הלקוחות הפנימיים/); assert.match(he, /Claude של חברת Anthropic/);
+  for (const text of [he, en]) for (const name of ['Stripe', 'PayPal', 'Google', 'Telnyx', 'Cloudflare', 'href="/games"']) assert.ok(text.includes(name), name);
   assert.match(en, /internal customer records/); assert.match(en, /Claude, by Anthropic/);
 });

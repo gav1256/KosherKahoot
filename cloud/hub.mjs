@@ -96,6 +96,8 @@ export class Hub extends DurableObject {
     // Two-step sign-in: the phone to call from (digits with country code; NULL = off), backup code hashes, and a
     // number that signs out older sessions when it goes up.
     for (const column of ['two_step_phone TEXT', 'two_step_codes TEXT', 'session_version INTEGER NOT NULL DEFAULT 0']) try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${column}`); } catch { /* already there */ }
+    // 1 = one of the owner's own accounts: left out of the customer list (cloud/customers.mjs).
+    try { this.sql.exec(`ALTER TABLE users ADD COLUMN not_customer INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     // Sign-ins (and phone set-ups) waiting for a call. Short-lived, so not part of the backup.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS call_checks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, phone TEXT NOT NULL, code TEXT, calls INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
@@ -475,7 +477,7 @@ export class Hub extends DurableObject {
     return { ok: true, codes };
   }
   listUsers() {
-    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), twoStep: Boolean(r.two_step_phone), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
+    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), twoStep: Boolean(r.two_step_phone), notCustomer: Boolean(r.not_customer), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
   }
   async updateUser(id, input) {
     const user = this.user(id);
@@ -497,12 +499,26 @@ export class Hub extends DurableObject {
     // For someone who lost their phone and their backup codes.
     if (input.twoStep === false) this.clearTwoStep(id);
     if (input.isAdmin !== undefined) this.sql.exec(`UPDATE users SET is_admin = ? WHERE id = ?`, input.isAdmin ? 1 : 0, id);
+    if (input.notCustomer !== undefined) this.sql.exec(`UPDATE users SET not_customer = ? WHERE id = ?`, input.notCustomer ? 1 : 0, id);
     if (input.password !== undefined) {
       requireThat(typeof input.password === 'string' && input.password.length >= 6 && input.password.length <= 200, 'The password needs at least 6 characters.');
       this.sql.exec(`UPDATE users SET pass = ? WHERE id = ?`, await hashPassword(input.password), id);
     }
     for (const game of this.games().filter(g => g.owner === id)) await this.pushEntitlement(game);
     return this.user(id);
+  }
+  // Deletes an account for good, with its games, their questions and pictures, and the questions sent to them.
+  // Its orders stay for the accounts and tax, without the name or email address, which are only in the users table.
+  async deleteAccount(id) {
+    const user = this.user(id);
+    requireThat(user, 'Account not found.', 404);
+    requireThat(!user.isAdmin, 'Admin accounts cannot be deleted here.', 409);
+    // Asked again each time: a game can be made in another tab while these are being deleted.
+    for (let game; (game = this.games().find(g => g.owner === id));) await this.deleteGame(game.slug);
+    this.sql.exec(`DELETE FROM call_checks WHERE user_id = ?`, id);
+    this.sql.exec(`DELETE FROM users WHERE id = ?`, id);
+    for (const kind of ['password', 'call']) this.clearStrikes(`${kind}:${id}`);
+    return { ok: true };
   }
   // minutes: phone minutes the pass brings (added to what a live pass has left).
   async grantPass(slug, players, days, minutes) {
@@ -693,9 +709,10 @@ export class Hub extends DurableObject {
     return hubFeed({ months: rows, submissions });
   }
   // One page of the private customer list (cloud/customers.mjs), in id order, so a page never shifts when accounts
-  // come and go. Admin accounts are left out. Only the columns the list needs are read.
+  // come and go. Admin accounts and
+  // the owner's own (not_customer) are left out. Only the columns the list needs are read.
   customerPage({ limit, after }) {
-    const users = [...this.sql.exec(`SELECT id, email, name, created_at, member_until FROM users WHERE is_admin = 0 AND id > ? ORDER BY id LIMIT ?`, after, limit + 1)];
+    const users = [...this.sql.exec(`SELECT id, email, name, created_at, member_until FROM users WHERE is_admin = 0 AND not_customer = 0 AND id > ? ORDER BY id LIMIT ?`, after, limit + 1)];
     const more = users.length > limit;
     if (more) users.pop();
     const orders = new Map(users.map(u => [u.id, []])), games = new Map(users.map(u => [u.id, []])), s = this.finance();
@@ -722,8 +739,10 @@ export class Hub extends DurableObject {
     if (game.code) this.ctx.storage.kv.delete(`code:${game.code}`);
     // Pictures only this game used go too (guest games especially).
     const pictures = await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' }).then(r => r.json()).then(r => r.pictures).catch(() => []);
+    // Pictures of sent questions that never made it into the game go as well.
+    const sent = [...this.sql.exec(`SELECT data FROM submissions WHERE slug = ?`, slug)].flatMap(r => JSON.parse(r.data).image?.replace(/^\/uploads\//, '') ?? []);
     this.sql.exec(`DELETE FROM submissions WHERE slug = ?`, slug);
-    for (const name of pictures ?? []) this.sql.exec(`DELETE FROM images WHERE name = ?`, name);
+    for (const name of new Set([...(pictures ?? []), ...sent])) this.sql.exec(`DELETE FROM images WHERE name = ?`, name);
     this.saveGames(games.filter(g => g.slug !== slug));
     return { ok: true };
   }
@@ -850,6 +869,12 @@ export class Hub extends DurableObject {
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'GET') { const user = this.user(m[1]); requireThat(user, 'Account not found.', 404); return json(200, { user }); }
       if (path === '/users' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, { users: this.listUsers() }); }
       if ((m = /^\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, { user: await this.updateUser(m[1], await request.json()) }); }
+      if ((m = /^\/users\/(u[a-f0-9]{20})\/delete$/.exec(path)) && method === 'POST') { requireThat(who.admin, 'Admin only.', 403); return json(200, await this.deleteAccount(m[1])); }
+      // The signed-in person deletes their own account, with their password.
+      if (path === '/account/delete' && method === 'POST') {
+        await this.confirmPassword(who.uid, (await request.json()).password);
+        return json(200, await this.deleteAccount(who.uid));
+      }
       if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return new Response(this.backupStream(), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } }); }
       if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), forSale: forSale(this.pricing()), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
       if (path === '/pricing' && method === 'PUT') {

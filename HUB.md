@@ -80,7 +80,7 @@ still carry no names or email addresses. Code: `cloud/customers.mjs` (pure parts
   `free`), `orders`, `paid_total`, `refunded_total`, `first_paid_at`, `last_paid_at`, `usage.games` and `events` (`signup`,
   `payment`, `refund`). Amounts are in shekels, converted as on the money page. `marketing_ok` and `marketing_at` are
   `null`: nobody was asked.
-- Left out: accounts marked admin, phone numbers, passwords and codes, `source` and landing pages, and what KavPop! does
+- Left out: accounts marked admin, the owner's own accounts (Admin > Accounts > My own account: not a customer), phone numbers, passwords and codes, `source` and landing pages, and what KavPop! does
   not have (`language`, `country`, `last_active_at`) or does not do (`renews_at`: nothing renews by itself).
 
 ## Adding a program

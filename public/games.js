@@ -16,6 +16,11 @@
   // The quiz's two languages: the main one, and a second one or none.
   const langOpt = (k, selected) => `<option value="${k}" ${selected ? 'selected' : ''}>${esc(L.NAMES[k][0])}</option>`;
   const secondOpts = (first, current) => `<option value="none" ${current && current !== first && current !== 'none' ? '' : 'selected'}>${esc(tx('בלי', 'None'))}</option>${L.LANGS.filter(k => k !== first).map(k => langOpt(k, k === current)).join('')}`;
+  // Deleting the account: closed until opened, and it asks for the password.
+  const deleteCard = `<details class="card" id="delete-account"><summary>${bi('מחיקת החשבון', 'Delete account')}</summary><form id="delete-form">
+    <p>${bi('החשבון, המשחקים, השאלות והתמונות יימחקו לתמיד, וגם מנוי, כרטיסים ודקות טלפון שנשארו. אי אפשר לבטל את המחיקה. רישומי תשלום נשמרים כנדרש בחוק.', 'Your account, games, questions and pictures are deleted for good, and so are any membership, passes and phone minutes you have left. This cannot be undone. Payment records are kept as the law requires.')}</p>
+    <label for="del-pw">${bi('סיסמה', 'Password')}</label><input id="del-pw" type="password" dir="ltr" autocomplete="current-password" required><div id="del-msg"></div>
+    <div class="actions" style="margin-top:12px"><button class="btn bad" type="submit">${pair('מחיקת החשבון לתמיד', 'Delete my account for good')}</button></div></form></details>`;
   let note = '';
   if (params.get('paid') === 'member') note = `<div class="card msg ok">${bi('תודה! המנוי פעיל.', 'Thank you! Your membership is on.')}</div>`;
   else if (params.get('paid') === 'minutes') note = `<div class="card msg ok">${bi('תודה! הדקות נוספו.', 'Thank you! The minutes were added.')}</div>`;
@@ -54,9 +59,22 @@
       : bi('חשבון חינם', 'Free account')}<div class="actions">${btn('/plans', member || (sale && !sale.member) ? ['מחירים', 'Prices'] : ['הצטרפות למנוי', 'Become a member'], 'alt')}</div></section>` : '';
     page.innerHTML = `${top()}<main><h1>${bi('המשחקים שלי', 'My games')}</h1>${note}<div id="msg"></div>${status}<div class="games">${cards || `<div class="card">${bi('עדיין אין משחקים', 'No games yet')}</div>`}</div>${make}<div id="two-step"></div></main>`;
     if (m.user) window.TwoStep.card(document.getElementById('two-step')).catch(() => {});
+    if (m.user) document.getElementById('two-step').insertAdjacentHTML('afterend', deleteCard);
   }
   const show = (error) => { document.getElementById('msg').innerHTML = `<div class="card msg err">${esc(error.message)}</div>`; scrollTo(0, 0); };
   page.addEventListener('submit', async event => {
+    if (event.target.id === 'delete-form') {
+      event.preventDefault();
+      const button = event.target.querySelector('[type=submit]'); button.disabled = true;
+      try {
+        await api('/api/account/delete', { password: document.getElementById('del-pw').value });
+        page.innerHTML = `${top()}<main><section class="card msg ok">${bi('החשבון נמחק.', 'Your account was deleted.')}</section><div class="actions">${btn('/', ['לדף הבית', 'Home page'])}</div></main>`; scrollTo(0, 0);
+      } catch (error) {
+        const known = { 403: ['הסיסמה לא נכונה', 'That password is not right'], 429: ['יותר מדי ניסיונות. חכו קצת ונסו שוב.', 'Too many tries. Wait a while and try again.'] }[error.status];
+        document.getElementById('del-msg').innerHTML = `<div class="msg err" role="alert">${known ? bi(...known) : esc(error.message)}</div>`; button.disabled = false;
+      }
+      return;
+    }
     if (event.target.id !== 'new') return;
     event.preventDefault();
     try { const name = document.getElementById('nm').value.trim(); const first = document.getElementById('ql1').value, second = document.getElementById('ql2').value;
