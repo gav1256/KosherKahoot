@@ -17,6 +17,7 @@ import { json, readJson, errorResponse, storeImage } from './common.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText, hmac } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
 import { createCheckout, readCheckout, stripeReady, stripeMode, verifyWebhook } from './stripe.mjs';
+import { customerKeyReady, checkRequest, sealAnswer } from './customers.mjs';
 import { reportText, mimeMessage, previousMonth } from './finance.mjs';
 export { GameRoom } from './room.mjs';
 export { Hub } from './hub.mjs';
@@ -389,6 +390,18 @@ async function handle(request, env) {
     const body = await feed.json();
     try { body.traffic = (await (await statsOf(env).fetch('https://stats/traffic')).json()).traffic; } catch (error) { console.error('stats', error?.message || error); }
     return json(200, body);
+  }
+  // The private customer list, one record per account (HUB.md, "Customer list"). It has its own key: requests are
+  // signed with HUB_CUSTOMER_KEY and the answer is encrypted with it. With no key set the address is off. Nothing
+  // about the request or the answer is logged here.
+  if (path === '/api/hub/v1/customers' && method === 'GET') {
+    const key = env.HUB_CUSTOMER_KEY;
+    requireThat(customerKeyReady(key), 'Page not found.', 404);
+    const asked = await checkRequest(key, { target: request.url.slice(origin.length), headers: request.headers });
+    requireThat(asked, 'Not allowed.', 401);
+    const page = await hubOf(env).fetch(`https://hub/hub-customers${url.search}`);
+    if (!page.ok) return page;
+    return json(200, await sealAnswer(key, asked, await page.json()), { 'Cache-Control': 'no-store' });
   }
   // A suggestion, bug report or question from anyone on the site.
   if (path === '/api/feedback' && method === 'POST') {
