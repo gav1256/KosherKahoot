@@ -15,7 +15,7 @@ const [file, flag] = process.argv.slice(2);
 if (!file) { console.error('Usage: node host/restore.mjs <backup.jsonl> [--force]'); process.exit(2); }
 const fail = (message, code = 2) => { console.error(message); process.exit(code); };
 
-// The backup is one JSON record per line (version 2). Older version 1 files are one
+// The backup is one JSON record per line (version 3; version 2 has no 'room-more'). Older version 1 files are one
 // JSON object on a single line; both are read the same way below.
 async function* lines() {
   const rl = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
@@ -34,7 +34,7 @@ async function* records() {
         yield { type: 'end', legacy: true };
         return;
       }
-      if (record.version !== 2) fail('This backup was made by a newer version. Update this server first.');
+      if (![2, 3].includes(record.version)) fail('This backup was made by a newer version. Update this server first.');
       continue;
     }
     yield record;
@@ -87,6 +87,10 @@ try {
       for (const [key, value] of r.kv) room.kv.put(key, value);
       room.close();
       restoredRooms++;
+    } else if (r.type === 'room-more') {
+      const room = new Storage(env.ROOM.file(r.slug));
+      for (const [key, value] of r.kv) room.kv.put(key, value);
+      room.close();
     }
   }
   store.db.exec('COMMIT');

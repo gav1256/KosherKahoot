@@ -114,7 +114,7 @@ export class PhoneLine extends DurableObject {
         this.kv.delete(key);
         this.kv.put(`route:${callId}`, { slug: found.slug, at: Date.now() });
         const adopt = await this.room(found.slug).fetch('https://room/internal/phone-adopt', { method: 'POST', body: JSON.stringify({ callId, from: call.from, connectionId: call.connectionId, initiatedAt: call.initiatedAt }) });
-        if (!adopt.ok) { this.kv.delete(`route:${callId}`); this.kv.put(key, call); await this.goodbye(callId, adopt.status === 402 ? 'This game has used all its phone minutes. Please join on the website. Goodbye.' : 'Sorry, that game cannot take calls right now. Goodbye.'); }
+        if (!adopt.ok) { this.kv.delete(`route:${callId}`); this.kv.put(key, call); await this.goodbye(callId, adopt.status === 402 ? 'This game has used all its phone minutes. Please join on the website. Goodbye.' : adopt.status === 429 ? 'All the phone places in this game are taken. Please join on the website. Goodbye.' : 'Sorry, that game cannot take calls right now. Goodbye.'); }
         return json(200, { routed: true });
       }
       if (found?.slug) { await this.goodbye(callId, 'This game is for web players only. Please join on the website. Goodbye.'); return json(200, { ok: true }); }
