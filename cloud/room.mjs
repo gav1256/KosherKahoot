@@ -6,7 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
-import { Telnyx, callerIdentity, phoneNumbersFrom } from '../lib/telnyx.mjs';
+import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
 const FILLER = Object.freeze({ IL: '+972 3-000-0000', US: '+1 800-000-0000', GB: '+44 20 0000 0000', CA: '+1 416-000-0000' });
 // One filler per real number's country (in the same order), so the screens look the same before and after go-live.
 const fillerNumbers = list => list.map(n => ({ country: n.country, number: FILLER[n.country] ?? '+000 000 0000' }));
@@ -16,6 +16,7 @@ const MAX_CALL_MS = 4 * 3600 * 1000;
 // Cloudflare's size limit for one value: 200 callers use about 0.5 MB, 1,000 over 2 MB.
 const MAX_PHONE_PLAYERS = 200;
 const BACKUP_PART = 40;
+import { callerIdentity } from '../lib/telnyx.mjs';
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
 import { googleTranslate } from './translate.mjs';
