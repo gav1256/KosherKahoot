@@ -38,7 +38,7 @@ window.Site = (() => {
   });
   async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
     // A sign-up or a purchase carries the tab's landing page (public/stats.js), so it counts for its campaign.
-    if ((path === '/api/account/signup' || path === '/api/buy') && body && typeof body === 'object' && window.KavStats) body = { ...body, landing: window.KavStats.landing() };
+    if (['/api/account/signup', '/api/account/signup/verify', '/api/buy'].includes(path) && body && typeof body === 'object' && window.KavStats) body = { ...body, landing: window.KavStats.landing() };
     const response = await fetch(path, { method, cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) { const error = new Error(data.error || `Error ${response.status}`); error.status = response.status; throw error; }
