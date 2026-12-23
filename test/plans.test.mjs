@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PRICING, cleanPricing, entitlement, splitUsage, phoneRates, phonesPrice, currencyFor, currenciesOf, pricingIn } from '../cloud/plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, splitUsage, phoneRates, phonesPrice, currencyFor, currenciesOf, pricingIn, MAX_CALLERS } from '../cloud/plans.mjs';
 
 const now = Date.UTC(2026, 11, 15);
 // The plans without the launch offer (tested on its own below).
@@ -108,7 +108,7 @@ test('web players are free up to 200 with any plan; plans count phone callers', 
   assert.deepEqual(of({ owner: 'guest' }), [200, 0, 'free']);
   assert.deepEqual(of({ owner: 'u1', pass: { players: 100, until: now + 1e6, seconds: 60 } }), [200, 100, 'pass']);
   assert.deepEqual(of({ owner: 'u1' }, { memberUntil: now + 1e6, phoneSeconds: 60 }), [200, 50, 'member']);
-  assert.deepEqual(of({ owner: 'admin' }), [200, null, 'admin']);
+  assert.deepEqual(of({ owner: 'admin' }), [200, MAX_CALLERS, 'admin']);
   // Prices saved before web players were free do not bring the old limit back.
   assert.equal(cleanPricing({ free: { players: 20 } }).free.webPlayers, 200);
 });
@@ -130,4 +130,11 @@ test('prices in dollars and pounds', () => {
   assert.deepEqual(currenciesOf(partial), ['ILS', 'GBP']);
   assert.equal(partial.prices.GBP.member, 20);
   assert.equal(partial.prices.GBP.passes.p100, 30);
+});
+
+test('every plan has a limit on phone callers, admin games included', () => {
+  assert.equal(MAX_CALLERS, 200);
+  assert.equal(entitlement(pricing, { owner: 'admin' }, null, now).callers, MAX_CALLERS);
+  assert.equal(entitlement(pricing, { owner: 'u1' }, { isAdmin: true }, now).callers, MAX_CALLERS);
+  assert.equal(cleanPricing({ ...DEFAULT_PRICING, member: { ...DEFAULT_PRICING.member, players: 500 } }).member.players, DEFAULT_PRICING.member.players);
 });

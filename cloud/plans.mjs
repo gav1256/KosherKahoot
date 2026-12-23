@@ -49,6 +49,8 @@ export function defaultMinutes(players) {
   return DEFAULT_PRICING.passes.find(p => p.players === players)?.minutes ?? players * 20;
 }
 export const MAX_PLAYERS = 200;
+// The most phones that may call in to one game, whatever the plan (admin games too).
+export const MAX_CALLERS = 200;
 // Which currency a visitor sees first, by country (Cloudflare's two letters). Israel, and the
 // Palestinian areas where Israeli connections are sometimes placed, see shekels; the UK pounds;
 // everyone else dollars. No country at all (a local run) keeps the base currency.
@@ -84,7 +86,7 @@ export function promoSecondsLeft(pricing, user) {
 
 export function cleanPricing(input) {
   const money = (v, fallback) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : fallback; };
-  const players = (v, fallback) => { const n = Math.trunc(Number(v)); return n >= 1 && n <= MAX_PLAYERS ? n : fallback; };
+  const players = (v, fallback, max = MAX_CALLERS) => { const n = Math.trunc(Number(v)); return n >= 1 && n <= max ? n : fallback; };
   const minutes = (v, fallback) => { const n = Math.trunc(Number(v)); return v !== undefined && v !== null && v !== '' && n >= 0 && n <= 1000000 ? n : fallback; };
   const d = DEFAULT_PRICING, saved = input && typeof input === 'object' ? input : {};
   // Prices saved before paying per phone (no `phone`) belong to the old plans: only the offer's date and cap still hold.
@@ -95,7 +97,7 @@ export function cleanPricing(input) {
   return {
     currency: BASE_CURRENCY,
     // (Older saved prices have free.players, the limit from before web players were free.)
-    free: { webPlayers: players(i.free?.webPlayers, d.free.webPlayers), phone: false },
+    free: { webPlayers: players(i.free?.webPlayers, d.free.webPlayers, MAX_PLAYERS), phone: false },
     member: { players: players(i.member?.players, d.member.players), phone: true, price: money(i.member?.price, d.member.price), days: players(i.member?.days, d.member.days), minutes: minutes(i.member?.minutes, d.member.minutes) },
     phone: { ...cleanRates(i.phone, d.phone), minutes: minutes(i.phone?.minutes, d.phone.minutes), days: Math.min(5, Math.max(1, Math.trunc(Number(i.phone?.days)) || d.phone.days)) },
     passes: cleanPasses,
@@ -113,7 +115,7 @@ export function cleanPricing(input) {
 
 // What one game may use right now.
 //   players: everyone together; web players are free up to pricing.free.webPlayers
-//   callers: how many of them may join by phone (null = no limit of its own)
+//   callers: how many of them may join by phone, up to MAX_CALLERS
 //   under: free call-in only: calls are taken while the game has fewer players than this
 //   owner: 'admin' (games made with the site password, like rosenthal) -> everything
 //   a member's game -> member limits; any game with a live pass -> the pass
@@ -123,7 +125,7 @@ export function cleanPricing(input) {
 //   During the launch offer a free account's small games take calls for free, within the
 //   account's minutes for the day, unless promoCapReached.
 export function entitlement(pricing, game, user, now = Date.now(), { promoCapReached = false } = {}) {
-  if (game.owner === 'admin') return { players: MAX_PLAYERS, callers: null, phone: true, reason: 'admin', phoneSeconds: null };
+  if (game.owner === 'admin') return { players: MAX_PLAYERS, callers: MAX_CALLERS, phone: true, reason: 'admin', phoneSeconds: null };
   const web = pricing.free.webPlayers, plan = (callers, rest) => ({ players: Math.max(web, callers), callers, phone: true, ...rest });
   const extra = Math.max(0, game.extraSeconds ?? 0);
   let best = { players: web, callers: 0, phone: false, reason: 'free', phoneSeconds: 0 };
@@ -134,7 +136,7 @@ export function entitlement(pricing, game, user, now = Date.now(), { promoCapRea
   if (game.owner !== 'guest' && user && user.memberUntil > now) best = plan(pricing.member.players, { reason: 'member', phoneSeconds: Math.max(0, user.phoneSeconds ?? 0) + extra });
   if (game.pass && game.pass.until > now && game.pass.players >= best.callers) best = plan(game.pass.players, { reason: 'pass', until: game.pass.until, phoneSeconds: game.pass.seconds == null ? null : Math.max(0, game.pass.seconds) + extra });
   if (game.hold && !game.hold.settling && game.hold.until > now && (best.under || game.hold.callers > (best.callers ?? 0))) best = plan(game.hold.callers, { reason: 'phones', until: game.hold.until, phoneSeconds: Math.max(0, game.hold.seconds) + extra });
-  if (game.owner !== 'guest' && user?.isAdmin) best = { players: MAX_PLAYERS, callers: null, phone: true, reason: 'admin', phoneSeconds: null };
+  if (game.owner !== 'guest' && user?.isAdmin) best = { players: MAX_PLAYERS, callers: MAX_CALLERS, phone: true, reason: 'admin', phoneSeconds: null };
   return best;
 }
 // Takes used phone time off what the game's current plan draws from: the pass

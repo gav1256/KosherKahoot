@@ -7,7 +7,7 @@ import { json, errorResponse, qrSvgFor, MAX_IMAGE_BYTES } from './common.mjs';
 import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee, orderInIls } from './finance.mjs';
 import { finishHold } from './stripe.mjs';
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
-import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, splitUsage, MAX_PLAYERS, BASE_CURRENCY, pricingIn, phoneRates, phonesPrice, promoActive } from './plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, splitUsage, MAX_CALLERS, BASE_CURRENCY, pricingIn, phoneRates, phonesPrice, promoActive } from './plans.mjs';
 import { cleanBusiness, cleanEntry, taxYear, taxCsv, taxPdf, deadlines, checklist, QUESTIONS, CATEGORIES, BUSINESSES, rateFor } from './tax.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 import { cleanLanding, hasCampaign } from './traffic.mjs';
@@ -514,7 +514,7 @@ export class Hub extends DurableObject {
   async grantPass(slug, players, days, minutes) {
     const games = this.games(), game = games.find(g => g.slug === slug);
     requireThat(game, 'This game does not exist.', 404);
-    requireThat(Number.isInteger(players) && players >= 1 && players <= MAX_PLAYERS, `Players must be 1 to ${MAX_PLAYERS}.`);
+    requireThat(Number.isInteger(players) && players >= 1 && players <= MAX_CALLERS, `Players must be 1 to ${MAX_CALLERS}.`);
     requireThat(Number.isInteger(days) && days >= 0 && days <= 366, 'Days must be 0 to 366.');
     minutes ??= this.pricing().passes.find(p => p.players === players)?.minutes ?? players * 20;
     requireThat(Number.isInteger(minutes) && minutes >= 0 && minutes <= 1000000, 'Minutes must be a whole number from 0 to 1,000,000.');
@@ -546,10 +546,10 @@ export class Hub extends DurableObject {
       requireThat(kind === 'phones', 'Unknown purchase.');
       const game = this.game(slug);
       requireThat(game && this.ownerOf(game) === uid, 'You can only open phones for your own game.', 403);
-      requireThat(Number.isInteger(phones) && phones >= 1 && phones <= MAX_PLAYERS, `Phones must be a whole number from 1 to ${MAX_PLAYERS}.`);
+      requireThat(Number.isInteger(phones) && phones >= 1 && phones <= MAX_CALLERS, `Phones must be a whole number from 1 to ${MAX_CALLERS}.`);
       requireThat(!game.hold, 'This game already has phones open. Finish and pay for them first.', 409);
       const e = this.entitlementOf(game);
-      requireThat(e.callers !== null && (e.under || e.callers < phones), 'This game can already take that many callers.', 409);
+      requireThat(e.under || e.callers < phones, 'This game can already take that many callers.', 409);
       // The rates of this moment go with the order: changing prices later does not change what this host pays.
       const rates = phoneRates(pricing);
       amount = phonesPrice(rates, phones); players = phones;
