@@ -2,7 +2,7 @@
 // host/server.mjs, never the live site. The server needs STRIPE_SECRET_KEY and STRIPE_API_BASE:
 //   - a stand-in for Stripe whose checkout is already paid, or
 //   - Stripe's own sandbox, with STRIPE_SANDBOX=1 here: test cards are then used, and every amount is read back from Stripe.
-//   BASE=http://localhost:8787 PHONE_TO=<a number in TELNYX_PHONE_NUMBERS> TELNYX_TEST_KEY_FILE=<private key PEM> node scripts/hold-check.mjs
+//   BASE=http://localhost:8787 PHONE_TO=<a number in TELNYX_PHONE_NUMBERS> TELNYX_TEST_KEY_FILE=<private key PEM> DEV_LOG=<output of wrangler dev, for the emailed sign-up code> node scripts/hold-check.mjs
 import { createPrivateKey, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -63,7 +63,15 @@ const open = async (slug, phones, currency) => {
 
 if (SANDBOX) ok((await stripe('/v1/balance')).livemode === false, 'the Stripe key is a test key');
 if (failures) process.exit(1);
-await site('/api/account/signup', { email: `hold${Date.now()}@example.com`, password: 'secret-123', name: 'Hold check' });
+const email = `hold${Date.now()}@example.com`, signup = await site('/api/account/signup', { email, password: 'secret-123', name: 'Hold check' });
+if (signup.body?.step === 'email') {
+  let code;
+  for (let i = 0; i < 20 && !code; i++) {
+    await new Promise(done => setTimeout(done, 250));
+    code = readFileSync(process.env.DEV_LOG, 'utf8').split(`To: ${email}\n`)[1]?.match(/Subject: (\d{6}) /)?.[1];
+  }
+  await site('/api/account/signup/verify', { check: signup.body.check, code });
+}
 const cases = [['USD', 24, 22, 13.2], ['GBP', 30, 21, 10.5], ['ILS', 60, 25, 50], ['ILS', 5, 0, 0]];
 for (const [currency, phones, calls, charge] of cases) {
   const slug = await newGame();

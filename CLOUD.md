@@ -132,6 +132,23 @@ People delete their own account at the bottom of My games (it asks for the passw
 Admin > Accounts > Delete account. Both delete the account, its games, questions and pictures for good. Its orders stay
 for the accounts and tax, without the name or email address. Accounts marked admin cannot be deleted.
 
+## Confirming email addresses
+
+A new account is made only after the person types a 6-digit code sent to their address. Accounts without a confirmed
+address see "Confirm your email" in My games; nothing is blocked for them. Admin > Accounts shows which are confirmed,
+and the customer list sends it as `email_confirmed`.
+
+The codes go from `do-not-reply@mail.kavpop.com` to the customer only (`cloud/mail.mjs`, binding `CODE_MAIL`), with
+Cloudflare Email Sending. Set up once, in the Cloudflare dashboard: Compute > Email Service > Email Sending > Onboard
+Domain > `mail.kavpop.com`. It is a subdomain on purpose: setting up `kavpop.com` itself also adds a DMARC
+`p=reject` record for it, and replies sent as support@kavpop.com from another mail service could then be refused.
+
+If Cloudflare cannot send (not set up yet, over the account's daily limit, an outage), sign-ups still work: the account is
+made without a code and stays not confirmed. The log line `code email <error code>` says why. A code works for 30
+minutes and 5 tries; one address gets at most 5 emails an hour and 10 a day.
+
+The only other email the site sends is the owner's monthly money report (`REPORT_MAIL`).
+
 ## Two-step sign-in
 
 Admin (site password): after the password comes a 6-digit code from an authenticator app.

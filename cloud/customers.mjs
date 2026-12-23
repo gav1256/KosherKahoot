@@ -57,7 +57,7 @@ export function pageOf(params) {
   return /^[A-Za-z0-9_-]{0,80}$/.test(after) ? { limit: Number(limit), after } : null;
 }
 
-// One customer. user: { id, email, name, created_at, member_until }; orders: their paid orders (status paid,
+// One customer. user: { id, email, email_confirmed_at, name, created_at, member_until }; orders: their paid orders (status paid,
 // paid-not-given or refunded); games: the games they own; s: the money page's settings, for its currency rates.
 export function customerRecord(user, { orders = [], games = [], s, now = Date.now() }) {
   const paid = orders.map(o => ({ ...o, ils: round(toIls(Number(o.amount) || 0, o.currency, s)), back: round(toIls(Number(o.refunded) || 0, o.currency, s)) }));
@@ -71,7 +71,7 @@ export function customerRecord(user, { orders = [], games = [], s, now = Date.no
     ...paid.filter(o => o.back > 0).map(o => ({ at: o.refunded_at, kind: 'refund', text: `${product(o)}, ${o.back} ILS back` }))
   ].filter(e => Number(e.at) > 0).sort((a, b) => b.at - a.at).slice(0, MAX_EVENTS).map(e => ({ ...e, at: iso(e.at) }));
   return {
-    id: user.id, name: user.name || null, email: user.email, created_at: iso(user.created_at),
+    id: user.id, name: user.name || null, email: user.email, email_confirmed: Boolean(user.email_confirmed_at), created_at: iso(user.created_at),
     // No renews_at: nothing renews by itself here, a membership or pass just ends.
     plan, status: plan === 'Free' ? 'free' : 'active',
     orders: paid.length, paid_total: sum('ils'), refunded_total: sum('back'), first_paid_at: iso(paidAt[0]), last_paid_at: iso(paidAt.at(-1)),

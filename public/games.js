@@ -72,7 +72,8 @@
     const status = m.user ? `<section class="card">${member
       ? bi(`מנוי פעיל עד ${day(m.user.memberUntil)}`, `Member until ${day(m.user.memberUntil)}`, `אבאנענט ביז ${day(m.user.memberUntil)}`, `Abonné jusqu’au ${day(m.user.memberUntil)}`)
       : bi('חשבון חינם', 'Free account')}<div class="actions">${btn('/plans', ['מחירים', 'Prices'], 'alt')}</div></section>` : '';
-    page.innerHTML = `${top()}<main><h1>${bi('המשחקים שלי', 'My games')}</h1>${note}<div id="msg"></div>${status}<div class="games">${cards || `<div class="card">${bi('עדיין אין משחקים', 'No games yet')}</div>`}</div>${make}<div id="two-step"></div></main>`;
+    page.innerHTML = `${top()}<main><h1>${bi('המשחקים שלי', 'My games')}</h1>${note}<div id="msg"></div>${status}<div id="confirm-email"></div><div class="games">${cards || `<div class="card">${bi('עדיין אין משחקים', 'No games yet')}</div>`}</div>${make}<div id="two-step"></div></main>`;
+    if (m.user?.confirmEmail) window.TwoStep.emailCard(document.getElementById('confirm-email'), m.user.email);
     if (m.user) window.TwoStep.card(document.getElementById('two-step')).catch(() => {});
     if (m.user) document.getElementById('two-step').insertAdjacentHTML('afterend', deleteCard);
   }

@@ -129,8 +129,11 @@ test('the address, end to end: signed, sealed, paged, with nothing private in it
   assert.deepEqual(all.customers.map(c => c.id), [1, 2, 3, 5, 6, 7].map(id));
   const [first] = all.customers;
   assert.deepEqual([first.name, first.email, first.orders, first.paid_total, first.refunded_total, first.usage], ['Person 1', 'person1@example.com', 3, 213, 20, { games: 2 }]);
+  // Confirmed only when the code was typed; an empty value counts as not confirmed.
+  sql.exec(`UPDATE users SET email_confirmed_at = ? WHERE id = ?`, day, id(2));
+  assert.deepEqual((await list()).customers.map(c => c.email_confirmed), [false, true, false, false, false, false]);
   // Only the agreed fields, and none of the private values that are in the tables.
-  const fields = ['id', 'name', 'email', 'created_at', 'plan', 'status', 'orders', 'paid_total', 'refunded_total', 'first_paid_at', 'last_paid_at', 'marketing_ok', 'marketing_at', 'usage', 'events'];
+  const fields = ['id', 'name', 'email', 'email_confirmed', 'created_at', 'plan', 'status', 'orders', 'paid_total', 'refunded_total', 'first_paid_at', 'last_paid_at', 'marketing_ok', 'marketing_at', 'usage', 'events'];
   for (const c of all.customers) assert.deepEqual(Object.keys(c), fields);
   const text = JSON.stringify(all);
   for (const hidden of ['972501234567', 'person4@', 'pbkdf2', 'code-hash', 'cs_private', 'private note', 'google', 'purim', 'secret-slug']) assert.ok(!text.includes(hidden), hidden);
@@ -158,5 +161,6 @@ test('the privacy page tells people about the customer records and the AI assist
   const [he, en] = [/<section class="card" lang="he">[\s\S]*?<\/section>/, /<section class="card" lang="en"[\s\S]*?<\/section>/].map(r => r.exec(page)[0]);
   assert.match(he, /רישומי הלקוחות הפנימיים/); assert.match(he, /Claude של חברת Anthropic/);
   for (const text of [he, en]) for (const name of ['Stripe', 'PayPal', 'Google', 'Telnyx', 'Cloudflare', 'href="/games"']) assert.ok(text.includes(name), name);
+  assert.match(he, /קוד כדי לוודא/); assert.match(en, /email you a code/);
   assert.match(en, /internal customer records/); assert.match(en, /Claude, by Anthropic/);
 });

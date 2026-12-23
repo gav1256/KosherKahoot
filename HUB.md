@@ -76,7 +76,8 @@ still carry no names or email addresses. Code: `cloud/customers.mjs` (pure parts
 - Answer: `{ "hub": 1, "sealed": "v1.<iv>.<ciphertext>" }`, AES-256-GCM with the key from info `customers-seal-v1` and
   additional data `"kav-hub-customers-v1\nkavpop\n" + time + "\n" + nonce`. Inside: `{ currency, customers, next }`.
 - `limit` is 1 to 200, `after` is the `next` of the page before. Order is by account id.
-- KavPop! sends: `id`, `name`, `email`, `created_at`, `plan` (`Membership`, `Game pass`, also while phones are open on a card hold, or `Free`), `status` (`active` or
+- KavPop! sends: `id`, `name`, `email`, `email_confirmed` (`true` only if the person typed a code sent to that address,
+  else `false`), `created_at`, `plan` (`Membership`, `Game pass`, also while phones are open on a card hold, or `Free`), `status` (`active` or
   `free`), `orders`, `paid_total`, `refunded_total`, `first_paid_at`, `last_paid_at`, `usage.games` and `events` (`signup`,
   `payment`, `refund`). Amounts are in shekels, converted as on the money page. `marketing_ok` and `marketing_at` are
   `null`: nobody was asked.

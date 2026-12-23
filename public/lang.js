@@ -35,6 +35,20 @@ window.KPLang = (() => {
   document.documentElement.dataset.lang2 = secondary || 'none';
 
   const YI = {
+    // confirming the email address
+    'לא הצלחנו לשלוח אימייל לכתובת הזאת. בדקו אותה ונסו שוב.': 'מיר האבן נישט געקענט שיקן קיין אימעיל צו דעם אדרעס. קוקט אים איבער און פרובירט נאכאמאל.',
+    'לא הצלחנו לשלוח את האימייל עכשיו. נסו שוב מאוחר יותר.': 'מיר האבן נישט געקענט שיקן דעם אימעיל יעצט. פרובירט שפעטער נאכאמאל.',
+    'שלחנו קוד לאימייל הזה. כתבו אותו כאן.': 'מיר האבן געשיקט א קאד צו דעם אימעיל. שרייבט אים דא.',
+    'לא הגיע? בדקו גם בתיקיית הספאם. הקוד טוב ל-30 דקות.': 'נישט אנגעקומען? קוקט אויך אין ספעם. דער קאד ארבעט 30 מינוט.',
+    'שליחה שוב': 'שיקט נאכאמאל',
+    'שלחנו שוב.': 'נאכאמאל געשיקט.',
+    'אישור האימייל': 'באשטעטיגט אייער אימעיל',
+    'אישור': 'באשטעטיגן',
+    'נשלח לכם קוד, כדי לוודא שהאימייל הזה שלכם.': 'מיר וועלן אייך שיקן א קאד, צו זיין זיכער אז דער אימעיל איז אייערער.',
+    'שלחו לי קוד': 'שיקט מיר א קאד',
+    'תודה! האימייל אושר.': 'א דאנק! דער אימעיל איז באשטעטיגט.',
+    'פתיחת החשבון': 'עפנט מיין חשבון',
+    'שינוי האימייל': 'טוישן דעם אימעיל',
     'מחיקת החשבון': 'אויסמעקן דעם חשבון', 'מחיקת החשבון לתמיד': 'אויסמעקן מיין חשבון אויף אייביג', 'החשבון נמחק.': 'דער חשבון איז אויסגעמעקט.', 'לדף הבית': 'צום הויפט־בלאט',
     'החשבון, המשחקים, השאלות והתמונות יימחקו לתמיד, וגם מנוי, כרטיסים ודקות טלפון שנשארו. אם פתוחים טלפונים במשחק, קודם מחויבים הטלפונים שהצטרפו. אי אפשר לבטל את המחיקה. רישומי תשלום נשמרים כנדרש בחוק.': 'דער חשבון, די שפילן, די פראגעס און די בילדער ווערן אויסגעמעקט אויף אייביג, און אויך אן אבאנענט, בילעטן און טעלעפאן־מינוטן וואס זענען געבליבן. אויב א שפיל האט אפענע טעלעפאנען, ווערן קודם גערעכנט די וואס זענען אריין. מען קען עס נישט צוריקציען. באצאל־רעקארדס ווערן געהאלטן ווי דאס געזעץ פארלאנגט.',
     // top bar, footer, home
@@ -104,6 +118,20 @@ window.KPLang = (() => {
     'הנוסח המחייב הוא העברי.': 'דער גילטיגער טעקסט איז דער העברעישער.',
   };
   const FR = {
+    // confirming the email address
+    'We could not send an email to this address. Check it and try again.': 'Impossible d’envoyer un e-mail à cette adresse. Vérifiez-la et réessayez.',
+    'We could not send the email right now. Try again later.': 'Impossible d’envoyer l’e-mail pour le moment. Réessayez plus tard.',
+    'We sent a code to this email address. Type it here.': 'Nous avons envoyé un code à cette adresse e-mail. Saisissez-le ici.',
+    'Nothing there? Check the spam folder too. The code works for 30 minutes.': 'Rien reçu ? Regardez aussi dans les courriers indésirables. Le code est valable 30 minutes.',
+    'Send it again': 'Renvoyer',
+    'Sent again.': 'Renvoyé.',
+    'Confirm your email': 'Confirmez votre e-mail',
+    'Confirm': 'Confirmer',
+    'We will send you a code, to make sure this email address is yours.': 'Nous vous enverrons un code, pour vérifier que cette adresse e-mail est bien la vôtre.',
+    'Send me a code': 'Envoyez-moi un code',
+    'Thank you! Your email is confirmed.': 'Merci ! Votre e-mail est confirmé.',
+    'Open my account': 'Ouvrir mon compte',
+    'Change the email': 'Changer l’e-mail',
     'Delete account': 'Supprimer le compte', 'Delete my account for good': 'Supprimer définitivement mon compte', 'Your account was deleted.': 'Votre compte a été supprimé.', 'Home page': 'Page d’accueil',
     'Your account, games, questions and pictures are deleted for good, and so are any membership, passes and phone minutes you have left. If a game has phones open, the phones that joined are charged first. This cannot be undone. Payment records are kept as the law requires.': 'Votre compte, vos jeux, vos questions et vos images sont supprimés définitivement, ainsi que l’abonnement, les pass et les minutes de téléphone restants. Si une partie a des téléphones ouverts, ceux qui ont rejoint sont d’abord débités. C’est irréversible. Les données de paiement sont conservées comme la loi l’exige.',
     'Join a game': 'Rejoindre une partie', 'The code on the screen': 'Le code à l’écran', 'No game has this code': 'Aucune partie avec ce code',

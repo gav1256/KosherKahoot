@@ -326,6 +326,7 @@ html:not([data-lang2=en]) .kp-about .en{display:none}
 /* Two-step sign-in */
 .two-step form .actions{margin-top:12px}
 .ts-code{font-size:30px;font-weight:700;letter-spacing:.12em;text-align:center}
+.ts-email{overflow-wrap:anywhere}
 .ts-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:8px 0}
 .ts-qr{width:min(240px,100%);margin:10px auto;background:#fff;border:2px solid var(--k-line);border-radius:12px;padding:6px}
 .ts-qr svg{display:block;width:100%;height:auto}

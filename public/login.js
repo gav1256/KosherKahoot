@@ -16,6 +16,13 @@
   const leave = () => { location.href = mode === 'site' && !next ? '/admin' : target; };
   function renderStep() {
     if (step.codes) { page.innerHTML = `${top()}<main><h1>${bi('כניסה', 'Sign in')}</h1><section class="card">${T.codes(step.codes)}</section></main>`; return; }
+    if (step.step === 'email') {
+      page.innerHTML = `${top()}<main><h1>${bi('אישור האימייל', 'Confirm your email')}</h1>
+        <form class="card" id="f">${T.emailHelp(step.email)}${T.codeBox(false)}<div id="m"></div>
+        <div class="actions" style="margin-top:8px"><button class="btn" type="submit">${pair('פתיחת החשבון', 'Open my account')}</button>${T.resendButton}<button class="btn alt" type="button" id="back">${pair('שינוי האימייל', 'Change the email')}</button></div></form></main>`;
+      document.getElementById('code').focus();
+      return;
+    }
     const help = backup ? `<p>${bi('כתבו אחד מקודי הגיבוי ששמרתם.', 'Type one of the backup codes you saved.')}</p>`
       : step.step === 'setup' ? `<p>${bi('פעם ראשונה: סרקו את הקוד עם אפליקציית אימות בטלפון (Google Authenticator, Microsoft Authenticator וכדומה), ואז כתבו את 6 הספרות שהיא מציגה.', 'First time: scan this with an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), then type the 6 digits it shows.')}</p>
           <div class="ts-qr">${step.qr}</div><p class="hint">${bi('אי אפשר לסרוק? כתבו את המפתח הזה באפליקציה:', 'Cannot scan? Type this key in the app:')}</p><p class="ts-key" dir="ltr">${esc(step.secret.match(/.{1,4}/g).join(' '))}</p>`
@@ -45,6 +52,8 @@
   page.addEventListener('click', event => {
     if (event.target.closest('#backup')) { backup = !backup; renderStep(); return; }
     if (event.target.closest('[data-ts-done]')) { leave(); return; }
+    if (event.target.closest('#back')) { step = null; render(); document.getElementById('nm').value = sent.name; document.getElementById('em').value = sent.email; return; }
+    const again = event.target.closest('[data-ts-resend]'); if (again) { T.resend(again, step.check, document.getElementById('m')); return; }
     const b = event.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; render(); } });
   page.addEventListener('submit', async event => {
     event.preventDefault();
@@ -53,7 +62,7 @@
     if (step) {
       const button = event.target.querySelector('[type=submit]'); button.disabled = true;
       try {
-        const result = step.step === 'call' ? await api('/api/account/verify', { check: step.check, code: v('code') }) : await api('/api/login', { ...sent, code: v('code') });
+        const result = step.step === 'email' ? await api('/api/account/signup/verify', { check: step.check, code: v('code') }) : step.step === 'call' ? await api('/api/account/verify', { check: step.check, code: v('code') }) : await api('/api/login', { ...sent, code: v('code') });
         if (result.codes) { step = result; renderStep(); } else leave();
       } catch (error) { m.innerHTML = T.err(error); button.disabled = false; }
       return;
@@ -61,11 +70,11 @@
     try {
       let result;
       if (mode === 'site') result = await api('/api/login', sent = { password: v('pw') });
-      else result = await api(mode === 'signup' ? '/api/account/signup' : '/api/account/signin', { email: v('em'), password: v('pw'), name: v('nm') });
+      else result = await api(mode === 'signup' ? '/api/account/signup' : '/api/account/signin', sent = { email: v('em'), password: v('pw'), name: v('nm'), language: window.Site.L.primary });
       if (result.step) { step = result; renderStep(); } else leave();
     } catch (error) {
       const known = { 403: mode === 'site' ? ['הסיסמה לא נכונה', 'That password is not right'] : ['האימייל או הסיסמה לא נכונים', 'The email or password is not right'], 409: ['כבר יש חשבון עם האימייל הזה', 'There is already an account with this email'] }[error.status];
-      m.innerHTML = `<div class="msg err">${known ? bi(...known) : esc(error.message)}</div>`;
+      m.innerHTML = known || ![422, 429].includes(error.status) ? `<div class="msg err">${known ? bi(...known) : esc(error.message)}</div>` : T.err(error);
     }
   });
 })();

@@ -32,7 +32,12 @@
   "keep_vars": true,
   // Monthly revenue email (cloud/finance.mjs): sent with Cloudflare Email Routing to
   // REPORT_EMAIL_TO (a secret; must be a verified destination address), on the 1st at 07:00 UTC.
-  "send_email": [{ "name": "REPORT_MAIL" }],
+  // CODE_MAIL sends the codes that confirm customers' email addresses (cloud/mail.mjs). It needs the sending domain
+  // mail.kavpop.com set up in Cloudflare Email Sending (CLOUD.md); until then sign-ups work without a code.
+  "send_email": [
+    { "name": "REPORT_MAIL" },
+    { "name": "CODE_MAIL", "allowed_sender_addresses": ["do-not-reply@mail.kavpop.com"] }
+  ],
   "triggers": { "crons": ["0 7 1 * *"] },
   "observability": { "enabled": true }
 }
