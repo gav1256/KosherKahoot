@@ -114,7 +114,7 @@ export function build({ drafts = false } = {}) {
   const out = join(ROOT, 'public/blog'); rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   for (const p of posts) {
     const alts = twins(p).map(o => ({ lang: o.lang, url: url(o) }));
-    const other = twins(p).find(o => o !== p);
+    const others = twins(p).filter(o => o !== p);
     const more = posts.filter(o => o.lang === p.lang && o !== p).slice(0, 3);
     const ld = { '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, inLanguage: p.lang, datePublished: p.date, dateModified: p.updated || p.date, url: url(p), image: `${SITE}/og.png`, author: { '@type': 'Organization', name: 'KavPop!', url: `${SITE}/` }, publisher: { '@type': 'Organization', name: 'KavPop!', logo: { '@type': 'ImageObject', url: `${SITE}/icon-192.png` } }, ...(p.keywords ? { keywords: p.keywords } : {}) };
     writeFileSync(join(out, `${p.slug}.html`), `${head({ lang: p.lang, title: `${p.title} · KavPop!`, description: p.description, url: url(p), alternates: alts.length > 1 ? alts : [], ld })}
@@ -122,7 +122,7 @@ export function build({ drafts = false } = {}) {
 ${header(p.lang)}
 <main class="blog">
   <article class="card blog-post">
-    <p class="blog-meta"><a href="/blog/">${UI[p.lang].blog}</a> · <time datetime="${p.date}">${fmtDate(p.date, p.lang)}</time>${other ? ` · <a href="/blog/${other.slug}" hreflang="${other.lang}" lang="${other.lang}">${LANG_NAMES[other.lang]}</a>` : ''}</p>
+    <p class="blog-meta"><a href="/blog/">${UI[p.lang].blog}</a> · <time datetime="${p.date}">${fmtDate(p.date, p.lang)}</time>${others.map(o => ` · <a href="/blog/${o.slug}" hreflang="${o.lang}" lang="${o.lang}">${LANG_NAMES[o.lang]}</a>`).join('')}</p>
     <h1>${esc(p.title)}</h1>
 ${markdown(p.body)}
 ${cta(p.lang)}
