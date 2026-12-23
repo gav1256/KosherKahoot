@@ -72,6 +72,12 @@ npx wrangler@4 deploy
 
 The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
 
+After a deploy that adds or changes pages, tell Bing and the other IndexNow engines:
+
+```sh
+node scripts/indexnow.mjs
+```
+
 ## Business dashboard hub feed
 
 `GET /api/hub/v1` gives the owner's business dashboard KavPop!'s monthly figures and the notes users sent from

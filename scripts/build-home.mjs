@@ -50,7 +50,7 @@ function aboutSection(lang) {
   return `  <section id="about" class="kp-about" aria-labelledby="about-title">
     <nav class="kp-langs" aria-label="Language · שפה">${langs}</nav>
     <div class="card">
-      <h2 id="about-title"><span lang="${lang}">${esc(p.aboutTitle)}</span>${enSpan(second('aboutTitle'))}</h2>
+      <h1 id="about-title"><span lang="${lang}">${esc(p.aboutTitle)}</span>${enSpan(second('aboutTitle'))}</h1>
       <p lang="${lang}">${esc(p.about)}</p>
 ${en ? `      <p class="en" lang="en" dir="ltr">${esc(en.about)}</p>\n` : ''}      <ol class="kp-steps">
 ${p.steps.map(([title, text], i) => `        <li><b lang="${lang}">${esc(title)}</b>${enSpan(second('steps', i, 0))}<span lang="${lang}">${esc(text)}</span></li>`).join('\n')}
@@ -59,7 +59,7 @@ ${p.steps.map(([title, text], i) => `        <li><b lang="${lang}">${esc(title)}
     <div class="card">
       <h2><span lang="${lang}">${esc(p.faqTitle)}</span>${enSpan(second('faqTitle'))}</h2>
 ${p.faq.map(([q, a], i) => `      <details class="kp-faq"><summary><span lang="${lang}">${esc(q)}</span>${enSpan(second('faq', i, 0))}</summary><p lang="${lang}">${esc(a)}</p>${en ? `<p class="en" lang="en" dir="ltr">${esc(en.faq[i][1])}</p>` : ''}</details>`).join('\n')}
-      <p class="kp-more"><a href="/blog/"><span lang="${lang}">${esc(p.blog)}</span>${enSpan(second('blog'))}</a> · <a href="/plans"><span lang="${lang}">${esc(p.prices)}</span>${enSpan(second('prices'))}</a></p>
+      <p class="kp-more"><a href="${p.guide[1]}"><span lang="${lang}">${esc(p.guide[0])}</span>${enSpan(second('guide', 0))}</a> · <a href="/blog/"><span lang="${lang}">${esc(p.blog)}</span>${enSpan(second('blog'))}</a> · <a href="/plans"><span lang="${lang}">${esc(p.prices)}</span>${enSpan(second('prices'))}</a></p>
     </div>
   </section>`;
 }
