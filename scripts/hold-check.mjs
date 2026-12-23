@@ -28,13 +28,13 @@ const telnyx = async (event_type, payload) => {
   const r = await fetch(`${BASE}/api/telnyx`, { method: 'POST', headers: { 'content-type': 'application/json', 'telnyx-timestamp': ts, 'telnyx-signature-ed25519': sign(null, Buffer.from(`${ts}|${body}`), priv).toString('base64') }, body });
   return r.json().catch(() => null);
 };
-// One phone calls, types the game code, and hangs up. Resolves to whether it got into the game.
-const phoneCall = async (n, code) => {
+// One phone calls, types the game code, and hangs up (or stays on the line). Resolves to whether it got into the game.
+const phoneCall = async (n, code, stay = false) => {
   const id = `v3:${randomUUID()}`;
   await telnyx('call.initiated', { call_control_id: id, direction: 'incoming', from: `+97250${String(1000000 + n)}`, to: TO, connection_id: 'c1' });
   await telnyx('call.answered', { call_control_id: id });
   const r = await telnyx('call.gather.ended', { call_control_id: id, digits: code, client_state: btoa('route') });
-  await telnyx('call.hangup', { call_control_id: id });
+  if (!stay) await telnyx('call.hangup', { call_control_id: id });
   return Boolean(r?.routed);
 };
 // What the buyer does on Stripe's page. The stand-in's checkout is paid from the start.
@@ -71,14 +71,15 @@ for (const [currency, phones, calls, charge] of cases) {
   const { code } = await gameOf(slug);
   let joined = 0;
   for (let i = 0; i < calls; i++) joined += await phoneCall(i, code);
-  // The first two call again: still the same phones.
-  for (let i = 0; i < Math.min(2, calls); i++) await phoneCall(i, code);
+  // The first two call again and stay on the line: still the same phones.
+  for (let i = 0; i < Math.min(2, calls); i++) await phoneCall(i, code, true);
   ok(joined === calls, `${calls} phones get in`, joined);
   const hold = (await gameOf(slug)).hold;
   ok(hold?.phones === calls && Math.abs(hold.amount - charge) < 0.001, `the count is ${calls} phones, ${charge} ${currency}`, hold);
   const done = await site(`/api/games/${slug}/finish-phones`, {});
   ok(done.status === 200 && Math.abs(done.body.amount - charge) < 0.001, `charged ${charge} ${currency}`, done);
-  ok((await gameOf(slug)).hold === null, 'the phones are closed');
+  const after = await gameOf(slug), minutes = calls + Math.min(2, calls);
+  ok(after.hold === null && after.phoneMinutesUsed === minutes, `the phones are closed, and all ${minutes} calls ended and counted`, after);
 }
 if (SANDBOX) {
   const intents = (await stripe(`/v1/payment_intents?limit=${cases.length}`)).data.reverse();

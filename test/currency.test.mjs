@@ -45,8 +45,8 @@ async function site(t) {
   env.STRIPE_SECRET_KEY = 'sk_live_stand-in';
   env.STRIPE_API_BASE = `http://127.0.0.1:${stripe.address().port}`;
   let cookie = '';
-  const call = async (p, { body, country } = {}) => {
-    const response = await worker.fetch(new Request(`https://kavpop.test${p}`, { method: body ? 'POST' : 'GET', redirect: 'manual', body: body && JSON.stringify(body), headers: { cookie, 'content-type': 'application/json', ...(country ? { 'cf-ipcountry': country } : {}) } }), env);
+  const call = async (p, { body, country, method = body ? 'POST' : 'GET' } = {}) => {
+    const response = await worker.fetch(new Request(`https://kavpop.test${p}`, { method, redirect: 'manual', body: body && JSON.stringify(body), headers: { cookie, 'content-type': 'application/json', ...(country ? { 'cf-ipcountry': country } : {}) } }), env);
     if (response.headers.get('set-cookie')) cookie = response.headers.get('set-cookie').split(';')[0];
     return response;
   };
@@ -206,4 +206,162 @@ test('pressing "close and pay" twice at once charges once', async t => {
   const finish = () => s.call(`/api/games/${slug}/finish-phones`, { body: {} });
   assert.deepEqual((await Promise.all([finish(), finish(), finish()])).map(r => r.status).sort(), [200, 409, 409]);
   assert.deepEqual([s.asked, s.orders()[0].amount], [[['capture', 1000]], 10]);
+});
+
+// ----- who counts as a phone, and what is free -----
+// Calls as the shared phone line hands them over, and their hang-ups.
+const phones = s => {
+  const room = async slug => (await s.env.ROOM.instance(slug)).object;
+  return {
+    room,
+    adopt: async (slug, callId, from) => (await room(slug)).fetch(new Request('https://room/internal/phone-adopt', { method: 'POST', body: JSON.stringify({ callId, from }) })),
+    // As if each call had run this long.
+    age: async (slug, minutes) => (await room(slug)).store.transact(d => { for (const id of Object.keys(d.cloud.meter ?? {})) d.cloud.meter[id] = Date.now() - minutes * 60000 + 1000; }),
+    hangUp: async (slug, callId) => {
+      const r = await room(slug);
+      r.store.transact(d => { const c = d.calls[callId], p = d.game.players.find(x => x.id === c.playerId); c.state = 'ended'; c.providerEnded = true; if (p?.currentCall === callId) { p.connected = false; p.currentCall = null; } });
+      await r.settle();
+    },
+    finish: async slug => (await s.call(`/api/games/${slug}/finish-phones`, { body: {} })).json(),
+    game: async slug => (await s.get('/api/games')).games.find(g => g.slug === slug),
+    number: i => `+97253000${String(1000 + i)}`,
+    member: (minutes, until = Date.now() + 1e9) => s.hub.sql.exec('UPDATE users SET member_until = ?, phone_seconds = ?', until, minutes * 60),
+    offer: until => s.hub.ctx.storage.kv.put('pricing', { ...s.hub.pricing(), promo: { ...s.hub.pricing().promo, until } }),
+    freeUsed: () => [[...s.hub.sql.exec('SELECT promo_day_seconds AS n FROM users')][0].n / 60, s.hub.promoUsed() / 60]
+  };
+};
+
+test('closing the phones hangs up, and a new hold does not count the callers of the last one', async t => {
+  const s = await site(t), p = phones(s), slug = await s.newGame();
+  p.offer('');
+  await s.open(slug, 60, 'ILS');
+  for (let i = 0; i < 22; i++) assert.equal((await p.adopt(slug, `a${i}`, p.number(i))).status, 200);
+  await p.age(slug, 5);
+  assert.deepEqual(await p.finish(slug), { ok: true, phones: 22, amount: 44, currency: 'ILS' });
+  const r = await p.room(slug);
+  assert.deepEqual([r.isPhoneGame, Object.keys(r.cloud.meter), r.store.data.commands.filter(c => c.action === 'hangup').length], [false, [], 22]);
+  assert.equal(s.hub.game(slug).phoneUsedSeconds, 22 * 300, 'the minutes were reported');
+  // Telnyx still tells how those calls ended; calls the game never had are refused.
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  r.telnyx.publicKey = publicKey.export({ type: 'spki', format: 'pem' });
+  const webhook = callId => {
+    const raw = JSON.stringify({ data: { id: `end-${callId}`, event_type: 'call.hangup', payload: { call_control_id: callId } } }), time = String(Math.floor(Date.now() / 1000));
+    return r.fetch(new Request('https://room/api/telnyx', { method: 'POST', body: raw, headers: { 'telnyx-timestamp': time, 'telnyx-signature-ed25519': sign(null, Buffer.from(`${time}|${raw}`), privateKey).toString('base64') } }));
+  };
+  assert.deepEqual([(await webhook('a0')).status, (await webhook('nobody')).status], [200, 404]);
+  assert.equal(r.store.data.calls.a0.providerEnded, true);
+
+  await s.open(slug, 60, 'ILS');
+  assert.equal((await p.game(slug)).hold.phones, 0);
+  // One of them calls again: one phone.
+  await p.adopt(slug, 'again', p.number(3));
+  assert.equal((await p.game(slug)).hold.phones, 1);
+  await p.finish(slug);
+  await s.open(slug, 60, 'ILS');
+  await s.hub.settleDueHolds(Date.now() + 80 * 3600000);
+  assert.deepEqual(s.asked.at(-1), ['cancel', 0], 'nobody called: nothing is charged');
+});
+
+test('a hidden number that calls again and again is one phone', async t => {
+  const s = await site(t), p = phones(s), slug = await s.newGame();
+  await s.open(slug, 30, 'ILS');
+  for (let i = 0; i < 5; i++) await p.adopt(slug, `n${i}`, p.number(i));
+  for (let i = 0; i < 40; i++) { assert.equal((await (await p.adopt(slug, `h${i}`, 'anonymous')).json()).joined, true); await p.hangUp(slug, `h${i}`); }
+  let { hold } = await p.game(slug);
+  assert.deepEqual([hold.phones, hold.free, hold.amount], [6, true, 0]);
+  // Three hidden numbers on the line together are three phones.
+  for (const id of ['x', 'y', 'z']) await p.adopt(slug, id, 'anonymous');
+  ({ hold } = await p.game(slug));
+  assert.equal(hold.phones, 8);
+});
+
+test('small games: free as promised when the phones opened, within the free minutes', async t => {
+  const s = await site(t), p = phones(s), slug = await s.newGame();
+  await s.open(slug, 30, 'ILS');
+  for (let i = 0; i < 12; i++) await p.adopt(slug, `a${i}`, p.number(i));
+  await p.age(slug, 10);
+  p.offer('2020-01-01');
+  assert.deepEqual(await p.finish(slug), { ok: true, phones: 12, amount: 0, currency: 'ILS' });
+  assert.deepEqual(p.freeUsed(), [120, 120], 'its calls came off the free minutes');
+
+  // Opened after the offer ended: paid, and the free minutes are left alone.
+  await s.open(slug, 30, 'ILS');
+  await p.adopt(slug, 'b', p.number(1));
+  assert.equal((await p.finish(slug)).amount, 25);
+  p.offer('2099-01-01');
+
+  // Past the day's 600 minutes the game is paid, and the minutes it took go back.
+  await s.open(slug, 30, 'ILS');
+  for (let i = 0; i < 15; i++) await p.adopt(slug, `c${i}`, p.number(i));
+  await p.age(slug, 35);
+  assert.equal((await p.finish(slug)).amount, 30);
+  assert.deepEqual(p.freeUsed(), [120, 120]);
+
+  // No free minutes left this month: not offered as free, and not free.
+  s.hub.ctx.storage.kv.put(`promoUsed:${new Date().toISOString().slice(0, 7)}`, 15000 * 60);
+  await s.open(slug, 30, 'ILS');
+  await p.adopt(slug, 'd', p.number(1));
+  assert.deepEqual([(await p.game(slug)).hold.free, (await p.finish(slug)).amount], [false, 25]);
+});
+
+test('members do not pay again for the callers they already have', async t => {
+  const s = await site(t), p = phones(s), slug = await s.newGame();
+  p.offer('');
+  p.member(1000);
+  assert.equal((await p.game(slug)).included, 50);
+  assert.equal((await s.call('/api/buy', { body: { kind: 'phones', slug, phones: 50, currency: 'ILS' } })).status, 409);
+  (await p.room(slug)).store.transact(d => { d.game.characterCount = 200; });
+  // 100 phones: only 50 are held and paid for.
+  const call = async (from, n) => { for (let i = 0; i < n; i++) await p.adopt(slug, `${from}-${i}`, p.number(i)); };
+  await s.open(slug, 100, 'ILS');
+  assert.equal((await p.game(slug)).hold.held, 79);
+  await call('a', 45);
+  assert.deepEqual([(await p.game(slug)).hold.included, (await p.finish(slug)).amount], [45, 0]);
+  await s.open(slug, 100, 'ILS');
+  await call('b', 70);
+  // The membership's minutes go first (1,000 - 45 left, 70 calls of 10 minutes), and it stays paid when they run out.
+  await p.age(slug, 10);
+  assert.equal((await p.finish(slug)).amount, 40);
+  assert.equal([...s.hub.sql.exec('SELECT phone_seconds AS n FROM users')][0].n, (1000 - 45 - 700) * 60);
+
+  // Phones first, then a membership: its callers are covered, and go on when the hold ends.
+  p.member(0, 0);
+  await s.open(slug, 30, 'ILS');
+  p.member(1000);
+  await s.hub.pushEntitlement(s.hub.game(slug));
+  await call('c', 25);
+  assert.equal((await p.finish(slug)).amount, 0);
+  assert.equal(Object.keys((await p.room(slug)).cloud.meter).length, 25);
+  // Out of minutes: phones can be opened for any number of callers.
+  p.member(0);
+  assert.equal(await s.open(slug, 30, 'ILS'), '/games?paid=phones');
+  assert.equal((await p.game(slug)).hold.held, 60);
+});
+
+test('a hold the games list forgot is found again; one whose game is gone is let go', async t => {
+  const s = await site(t), p = phones(s), kept = await s.newGame(), gone = await s.newGame();
+  for (const slug of [kept, gone]) await s.open(slug, 60, 'ILS');
+  for (let i = 0; i < 30; i++) await p.adopt(kept, `a${i}`, p.number(i));
+  s.hub.saveGames(s.hub.games().filter(g => g.slug !== gone).map(({ hold, ...g }) => g));
+  await s.hub.settleDueHolds();
+  assert.deepEqual([(await p.game(kept)).hold.phones, s.orders().map(o => o.status)], [30, ['held', 'released']]);
+  await s.hub.settleDueHolds(Date.now() + 13 * 3600000);
+  assert.deepEqual([s.asked, s.orders()[0].status], [[['cancel', 0], ['capture', 6000]], 'paid']);
+});
+
+test('the payment number and the phone list stay on the server; a hold paid in full never gives a pass', async t => {
+  const s = await site(t), p = phones(s), slug = await s.newGame();
+  await s.open(slug, 30, 'ILS');
+  await p.adopt(slug, 'a', p.number(1));
+  const patch = await s.call(`/api/games/${slug}`, { method: 'PATCH', body: { title: 'New' } });
+  assert.equal(patch.status, 200);
+  const shown = await patch.text() + JSON.stringify(await s.get('/api/games')) + JSON.stringify(await s.get(`/g/${slug}/api/export`));
+  assert.ok(!shown.includes('pi_1') && !shown.includes('"phones":{'), shown);
+
+  const other = await s.newGame();
+  await s.call('/api/buy', { body: { kind: 'phones', slug: other, phones: 30, currency: 'ILS' } });
+  Object.assign([...s.sales.values()].at(-1), { manual: false, status: 'succeeded', received: 6000 });
+  assert.equal((await s.call(`/pay/return?order=${s.orders().at(-1).id}`)).headers.get('location'), '/plans?paid=pending');
+  assert.deepEqual([s.orders().at(-1).status, s.hub.game(other).pass], ['paid-not-given', undefined]);
 });

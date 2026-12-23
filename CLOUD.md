@@ -31,9 +31,19 @@ one shared phone number for every game, and paid plans (Stripe and/or PayPal).
     cost is held on their card (Stripe only, `capture_method=manual`). The phones
     that connected are charged when the host presses "We are done", 12 hours after
     the last call, or when the 3 days end, whichever is first; the rest is released.
-    There is a minimum, and a ceiling by number of phones. No calls, or a game that
-    stayed inside the launch offer, costs nothing. A card hold lapses after about
-    a week, so the window can't be set above 5 days.
+    There is a minimum, and a ceiling by number of phones. A card hold lapses after
+    about a week, so the window can't be set above 5 days.
+    - Closing the phones hangs up on callers still on the line.
+    - Only phones on the line after the card was held count. Hidden numbers can't be
+      told apart, so they count by how many were on the line at once.
+    - No calls costs nothing. A small game is free if the launch offer covered it when
+      the host opened the phones, even if the offer ends before the charge. Its calls
+      use the account's free minutes for the day and the site's for the month; past
+      the day's minutes the game is paid (and the free minutes are given back).
+    - Callers a membership or pass includes are not charged, and its minutes go first.
+      A member with no minutes left is treated like a free account.
+    - An order that says "held" while its game has no hold (a restored backup, for
+      example) is found by the hourly check and settled.
   - *Membership:* 50 callers in every game and a pool of phone minutes for 30 days,
     no automatic renewal.
   - Passes are no longer sold, but the admin can give them, and old ones still work.

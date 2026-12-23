@@ -121,7 +121,9 @@ export function cleanPricing(input) {
 //   a member's game -> member limits; any game with a live pass -> the pass
 //   phoneSeconds: phone time left (null = no limit). Pass time is the game's;
 //   member time is the account's, shared by all its games; bought extra time is the game's.
-//   A live card hold (game.hold) opens the number of phones the host picked.
+//   A live card hold (game.hold) opens the number of phones the host picked, on top of the
+//   minutes of the plan the game already has (base: 'member' or 'pass').
+//   A member whose minutes ran out is treated like a free account until there are more.
 //   During the launch offer a free account's small games take calls for free, within the
 //   account's minutes for the day, unless promoCapReached.
 export function entitlement(pricing, game, user, now = Date.now(), { promoCapReached = false } = {}) {
@@ -133,12 +135,20 @@ export function entitlement(pricing, game, user, now = Date.now(), { promoCapRea
     const left = promoSecondsLeft(pricing, user);
     if (game.owner !== 'guest' && user && left > 0 && !promoCapReached) best = plan(pricing.promo.under - 1, { under: pricing.promo.under, reason: 'promo', phoneSeconds: left + extra, until: Date.parse(`${pricing.promo.until}T23:59:59+02:00`) });
   }
-  if (game.owner !== 'guest' && user && user.memberUntil > now) best = plan(pricing.member.players, { reason: 'member', phoneSeconds: Math.max(0, user.phoneSeconds ?? 0) + extra });
+  if (game.owner !== 'guest' && user && user.memberUntil > now) {
+    const seconds = Math.max(0, user.phoneSeconds ?? 0) + extra;
+    if (seconds > 0 || !best.phone) best = plan(pricing.member.players, { reason: 'member', phoneSeconds: seconds });
+  }
   if (game.pass && game.pass.until > now && game.pass.players >= best.callers) best = plan(game.pass.players, { reason: 'pass', until: game.pass.until, phoneSeconds: game.pass.seconds == null ? null : Math.max(0, game.pass.seconds) + extra });
-  if (game.hold && !game.hold.settling && game.hold.until > now && (best.under || game.hold.callers > (best.callers ?? 0))) best = plan(game.hold.callers, { reason: 'phones', until: game.hold.until, phoneSeconds: Math.max(0, game.hold.seconds) + extra });
+  if (game.hold && !game.hold.settling && game.hold.until > now && game.hold.callers > callersIncluded(best)) {
+    const base = callersIncluded(best) ? best : null, held = Math.max(0, game.hold.seconds);
+    best = plan(game.hold.callers, { reason: 'phones', base: base?.reason, until: game.hold.until, phoneSeconds: !base ? held + extra : base.phoneSeconds === null ? null : base.phoneSeconds + held });
+  }
   if (game.owner !== 'guest' && user?.isAdmin) best = { players: MAX_PLAYERS, callers: MAX_CALLERS, phone: true, reason: 'admin', phoneSeconds: null };
   return best;
 }
+// How many callers a game's plan pays for by itself (not the free offer, and not a plan out of minutes).
+export const callersIncluded = e => e.phone && !e.under && e.phoneSeconds !== 0 ? e.callers : 0;
 // Takes used phone time off what the game's current plan draws from: the pass
 // (or the member's account) first, then the game's bought extra time.
 // Returns { pass, extra, member, promo, hold } seconds to take from each.
@@ -146,9 +156,11 @@ export function splitUsage(e, game, user, seconds) {
   const out = { pass: 0, member: 0, extra: 0, promo: 0, hold: 0 };
   let left = Math.max(0, Math.ceil(seconds));
   const take = (have, key) => { const n = Math.min(left, Math.max(0, have)); out[key] += n; left -= n; };
-  if (e.reason === 'pass' && game.pass?.seconds != null) take(game.pass.seconds, 'pass');
+  const from = e.base ?? e.reason;
+  if (e.base && e.phoneSeconds === null) return out;
+  if (from === 'pass' && game.pass?.seconds != null) take(game.pass.seconds, 'pass');
+  if (from === 'member') take(user?.phoneSeconds ?? 0, 'member');
   if (e.reason === 'phones') take(game.hold.seconds, 'hold');
-  if (e.reason === 'member') take(user?.phoneSeconds ?? 0, 'member');
   if (e.reason === 'promo') take(e.phoneSeconds - Math.max(0, game.extraSeconds ?? 0), 'promo');
   take(game.extraSeconds ?? 0, 'extra');
   // Anything past zero (calls already running when time ran out) comes off the main source.

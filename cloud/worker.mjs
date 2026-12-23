@@ -209,10 +209,12 @@ async function handle(request, env) {
     if (order.kind === 'phones') {
       if (order.status === 'sent') {
         const result = await readCheckout(env, order.provider_id);
+        // Charged in full instead of held (someone captured it in Stripe): written down for the admin, no phones.
+        if (result.paid && result.customId === orderId) { await settle(env, orderId, result, order.provider_id); return redirect('/plans?paid=pending'); }
         if (!result.held || result.customId !== orderId) return redirect('/plans?paid=0');
         if (!(await openPhones(env, orderId, result))) return redirect('/plans?paid=0');
       }
-      return redirect('/games?paid=phones');
+      return redirect(order.status === 'paid-not-given' ? '/plans?paid=pending' : '/games?paid=phones');
     }
     if (order.status !== 'paid') {
       requireThat(order.provider_id, 'This order was not sent for payment.', 409);

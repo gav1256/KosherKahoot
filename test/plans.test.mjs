@@ -37,6 +37,18 @@ test('a card hold opens the phones the host picked, until it is being charged', 
   assert.deepEqual(splitUsage(e, { hold, extraSeconds: 60 }, null, 600), { pass: 0, member: 0, extra: 0, promo: 0, hold: 600 });
 });
 
+test('a card hold on top of a membership or pass adds to it', () => {
+  const now = Date.parse('2027-06-01'), member = { memberUntil: now + 1e6, phoneSeconds: 600 };
+  const hold = { callers: 100, seconds: 1000, until: now + 1e6 }, game = { owner: 'u1', hold, extraSeconds: 60 };
+  const e = entitlement(pricing, game, member, now);
+  assert.deepEqual([e.callers, e.reason, e.base, e.phoneSeconds], [100, 'phones', 'member', 1660]);
+  // The membership's own minutes go first, then the hold's, then the extra ones.
+  assert.deepEqual(splitUsage(e, game, member, 1630), { pass: 0, member: 600, extra: 30, promo: 0, hold: 1000 });
+  assert.equal(entitlement(pricing, { ...game, hold: { ...hold, callers: 40 } }, member, now).reason, 'member');
+  // Out of minutes: the hold opens the phones even for fewer callers than the membership.
+  assert.equal(entitlement(pricing, { owner: 'u1', hold: { ...hold, callers: 40 } }, { ...member, phoneSeconds: 0 }, now).reason, 'phones');
+});
+
 test('phone time left follows the plan', () => {
   assert.equal(entitlement(pricing, { owner: 'admin' }, null, now).phoneSeconds, null);
   assert.equal(entitlement(pricing, { owner: 'u1' }, { memberUntil: 0 }, now).phoneSeconds, 0);
@@ -94,8 +106,9 @@ test('launch offer: free calls in small games, a daily and a monthly cap', async
   assert.equal(e.phone, false, 'monthly cap reached');
   e = entitlement(p, { owner: 'u1' }, user, after);
   assert.deepEqual([e.players, e.phone], [200, false], 'offer over');
-  e = entitlement(p, { owner: 'u1' }, { ...user, memberUntil: during + 1e9 }, during);
-  assert.equal(e.reason, 'member', 'members keep their own minutes');
+  const member = { ...user, memberUntil: after + 1e9 };
+  assert.equal(entitlement(p, { owner: 'u1' }, { ...member, phoneSeconds: 60 }, during).reason, 'member', 'members keep their own minutes');
+  assert.deepEqual([entitlement(p, { owner: 'u1' }, member, during).phoneSeconds, entitlement(p, { owner: 'u1' }, member, after).reason], [36000, 'member'], 'out of minutes: the free offer, like everyone');
   const promoE = entitlement(p, { owner: 'u1', extraSeconds: 600 }, { ...user, promoUsedToday: 35880 }, during);
   assert.equal(promoE.phoneSeconds, 720);
   assert.deepEqual(splitUsage(promoE, { extraSeconds: 600 }, user, 300), { pass: 0, member: 0, extra: 180, promo: 120, hold: 0 });

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
 
 process.env.MAINT_KEY = 'test-maint-key';
@@ -40,6 +41,9 @@ test('online version runs on Node', async () => {
     assert.ok(phases.includes('question'), phases.join());
     assert.equal(phases.at(-1), 'reveal', phases.join());
 
+    const db = new DatabaseSync(path.join(dataDir, 'Hub', 'hub.sqlite'));
+    db.exec(`INSERT INTO orders (id, kind, amount, currency, status, created_at) VALUES ('held-1', 'phones', 60, 'ILS', 'held', 0)`);
+    db.close();
     const text = await (await fetch(url + '/api/admin/backup', { headers: H })).text();
     const records = text.trim().split('\n').map(line => JSON.parse(line));
     assert.equal(records[0].format, 'partyquiz-site-backup');
@@ -59,5 +63,9 @@ test('online version runs on Node', async () => {
     const out = restore(file, fresh);
     assert.match(out, /Restored \d+ game/);
     assert.ok(fs.readdirSync(path.join(fresh, 'GameRoom')).includes('hosttest.sqlite'));
+
+    // A card on hold is still charged or let go after a restore, so the server wakes up for it.
+    const alarm = new DatabaseSync(path.join(fresh, 'Hub', 'hub.sqlite'), { readOnly: true }).prepare(`SELECT value FROM _meta WHERE key = 'alarm'`).get();
+    assert.ok(Number(alarm?.value) > Date.now());
   } finally { server.close(); }
 });
