@@ -151,6 +151,20 @@ export class GameRoom extends DurableObject {
     } catch { /* kept in unreported; sent with the next call */ } finally { this.reporting = false; }
   }
 
+  // Before the game is deleted: hang up on everyone still on the line, count their minutes, and stop
+  // the phone code, which would otherwise save the deleted game again when Telnyx answers.
+  async stopCalls() {
+    this.telnyx.hangUpAll();
+    await this.settle();
+    await Promise.race([this.telnyx.drain().catch(() => {}), new Promise(done => setTimeout(done, 5000))]);
+    await this.telnyx.close().catch(() => {});
+  }
+  // The names of the pictures in the quiz and in the game being played.
+  pictures() {
+    const d = this.store.data, used = q => q.image ? [q.image.slice('/uploads/'.length)] : [];
+    return [...new Set([...d.quiz.questions, ...(d.game.quiz?.questions ?? [])].flatMap(used))];
+  }
+
   // ----- live screens over websockets -----
   hostState(view) {
     const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, translation: Boolean(this.translate), cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
@@ -213,17 +227,18 @@ export class GameRoom extends DurableObject {
     try {
       if (path === '/internal/init' && method === 'POST') return json(201, this.init(await request.json()));
       if (path === '/internal/destroy' && method === 'POST') {
-        const d = this.store.data, used = q => q.image ? [q.image.slice('/uploads/'.length)] : [];
-        const pictures = d ? [...new Set([...d.quiz.questions.flatMap(used), ...(d.game.quiz?.questions ?? []).flatMap(used)])] : [];
+        if (this.store.data) await this.stopCalls();
+        clearTimeout(this.pushTimer); this.pushTimer = null;
         for (const ws of this.ctx.getWebSockets()) try { ws.close(1000, 'deleted'); } catch { /* gone */ }
         await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); this.alarmAt = undefined;
         this.store = new CloudStore(this.ctx.storage.kv);
-        return json(200, { ok: true, pictures });
+        return json(200, { ok: true });
       }
       requireThat(this.store.data, 'This game does not exist.', 404);
       const origin = request.headers.get('x-kk-origin');
       if (origin && origin !== this.cloud.origin && !/^http:\/\/(localhost|127\.)/.test(origin)) this.store.transact(d => { d.cloud.origin = origin; });
 
+      if (path === '/internal/pictures') return json(200, { pictures: this.pictures() });
       if (path === '/internal/summary') return json(200, this.summary());
       // Everything this game keeps, for moving the site to another server (admin backup).
       if (path === '/internal/backup') return json(200, this.backupPart(url.searchParams.get('after')));
@@ -523,7 +538,7 @@ export class GameRoom extends DurableObject {
     for (const name of expected) {
       requireThat(pictures.has(name), 'The quiz file is missing a photo.');
       const type = imageTypes[name.split('.').pop()];
-      stored.set(name, (await storeImage(this.env, { type, data: pictures.get(name) })).url);
+      stored.set(name, (await storeImage(this.env, { type, data: pictures.get(name) }, this.cloud.slug)).url);
     }
     for (const q of quiz.questions) if (q.image) q.image = stored.get(q.image.slice('/uploads/'.length));
     return this.game.saveQuiz(quiz);
