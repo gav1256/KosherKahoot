@@ -1,10 +1,14 @@
 // What each kind of account or paid game gets, and the default prices.
 // The admin page can change prices, player limits and the member discount;
 // the saved copy lives in the Hub ('pricing').
+// Prices in the plan itself are shekels, the currency the money reports count in;
+// `prices` holds the same items in the other currencies.
+export const BASE_CURRENCY = 'ILS';
 export const DEFAULT_PRICING = {
-  currency: 'ILS',
-  // Guests and free accounts: web players only.
-  free: { players: 20, phone: false },
+  currency: BASE_CURRENCY,
+  // Web players are free in every game, with or without a plan. The players number of a
+  // membership, a pass or the launch offer is how many may join by phone.
+  free: { webPlayers: 200, phone: false },
   // Membership: bigger games with phone call-in, for one prepaid month.
   // minutes = phone minutes included (every caller-minute counts).
   member: { players: 50, phone: true, price: 69, days: 30, minutes: 1500 },
@@ -19,8 +23,13 @@ export const DEFAULT_PRICING = {
   memberDiscountPercent: 10,
   // Top-up for one game when its phone minutes run out.
   extra: { minutes: 1000, price: 45 },
-  // Launch offer, until the end of `until` (Israel time; '' = off): free games get
-  // more web players, and each free account gets phone minutes once. All free phone
+  // The shekel prices at the Bank of Israel rates of 22 Dec 2026 (3.333 per $, 4.261 per £), rounded up.
+  prices: {
+    USD: { member: 21, passes: { p50: 21, p100: 30, p150: 39, p200: 48 }, extra: 14 },
+    GBP: { member: 17, passes: { p50: 17, p100: 24, p150: 31, p200: 38 }, extra: 11 }
+  },
+  // Launch offer, until the end of `until` (Israel time; '' = off): each free account
+  // gets phone minutes once, for up to `players` callers in a game. All free phone
   // use stops for the month after monthlyCap minutes, so the cost has a ceiling.
   promo: { until: '2027-03-31', players: 50, minutes: 300, monthlyCap: 15000 }
 };
@@ -34,7 +43,27 @@ export function defaultMinutes(players) {
   return DEFAULT_PRICING.passes.find(p => p.players === players)?.minutes ?? players * 20;
 }
 export const MAX_PLAYERS = 200;
-// What can be bought right now. During the launch offer games up to its player limit
+// Which currency a visitor sees first, by country (Cloudflare's two letters). Israel, and the
+// Palestinian areas where Israeli connections are sometimes placed, see shekels; the UK pounds;
+// everyone else dollars. No country at all (a local run) keeps the base currency.
+const COUNTRY_CURRENCY = { IL: 'ILS', PS: 'ILS', GB: 'GBP', US: 'USD' };
+export function currencyFor(country) {
+  const c = String(country ?? '').trim().toUpperCase();
+  return c ? COUNTRY_CURRENCY[c] ?? 'USD' : BASE_CURRENCY;
+}
+// The currencies on sale: the base one, and each other one that has a price for every item.
+export function currenciesOf(pricing) {
+  const complete = x => x && x.member > 0 && x.extra > 0 && pricing.passes.every(p => x.passes[p.id] > 0);
+  return [BASE_CURRENCY, ...Object.keys(pricing.prices).filter(c => complete(pricing.prices[c]))];
+}
+// The same plans with their prices in one currency, or null when it is not on sale.
+export function pricingIn(pricing, currency) {
+  if (!currenciesOf(pricing).includes(currency)) return null;
+  const { prices, ...plan } = pricing, x = prices[currency];
+  if (!x) return plan;
+  return { ...plan, currency, member: { ...plan.member, price: x.member }, passes: plan.passes.map(p => ({ ...p, price: x.passes[p.id] })), extra: { ...plan.extra, price: x.extra } };
+}
+// What can be bought right now. During the launch offer games up to its number of callers
 // are free, so only bigger games are sold: no membership, no small passes, and extra
 // minutes only for games that already have a pass or membership.
 export function forSale(pricing, now = Date.now()) {
@@ -53,12 +82,15 @@ export function cleanPricing(input) {
   const minutes = (v, fallback) => { const n = Math.trunc(Number(v)); return v !== undefined && v !== null && v !== '' && n >= 0 && n <= 1000000 ? n : fallback; };
   const d = DEFAULT_PRICING, i = input && typeof input === 'object' ? input : {};
   const passes = Array.isArray(i.passes) && i.passes.length ? i.passes.slice(0, 6) : d.passes;
+  const cleanPasses = passes.map((p, index) => { const n = players(p?.players, 50); return { id: /^[a-z0-9]{1,12}$/.test(p?.id ?? '') ? p.id : `p${index + 1}`, players: n, price: money(p?.price, 0), minutes: minutes(p?.minutes, defaultMinutes(n)) }; });
   return {
-    currency: /^[A-Z]{3}$/.test(i.currency ?? '') ? i.currency : d.currency,
-    free: { players: players(i.free?.players, d.free.players), phone: false },
+    currency: BASE_CURRENCY,
+    // (Older saved prices have free.players, the limit from before web players were free.)
+    free: { webPlayers: players(i.free?.webPlayers, d.free.webPlayers), phone: false },
     member: { players: players(i.member?.players, d.member.players), phone: true, price: money(i.member?.price, d.member.price), days: players(i.member?.days, d.member.days), minutes: minutes(i.member?.minutes, d.member.minutes) },
-    passes: passes.map((p, index) => { const n = players(p?.players, 50); return { id: /^[a-z0-9]{1,12}$/.test(p?.id ?? '') ? p.id : `p${index + 1}`, players: n, price: money(p?.price, 0), minutes: minutes(p?.minutes, defaultMinutes(n)) }; }),
+    passes: cleanPasses,
     extra: { minutes: minutes(i.extra?.minutes, d.extra.minutes), price: money(i.extra?.price, d.extra.price) },
+    prices: Object.fromEntries(Object.entries(d.prices).map(([c, x]) => { const y = i.prices?.[c]; return [c, { member: money(y?.member, x.member), passes: Object.fromEntries(cleanPasses.map(p => [p.id, money(y?.passes?.[p.id], x.passes[p.id] ?? 0)])), extra: money(y?.extra, x.extra) }]; })),
     passDays: Math.min(30, Math.max(1, Math.trunc(Number(i.passDays)) || d.passDays)),
     memberDiscountPercent: Math.min(90, Math.max(0, Math.trunc(Number(i.memberDiscountPercent ?? d.memberDiscountPercent)) || 0)),
     promo: {
@@ -76,6 +108,8 @@ export function passPrice(pricing, pass, isMember) {
 }
 
 // What one game may use right now.
+//   players: everyone together; web players are free up to pricing.free.webPlayers
+//   callers: how many of them may join by phone (null = no limit of its own)
 //   owner: 'admin' (games made with the site password, like rosenthal) -> everything
 //   a member's game -> member limits; any game with a live pass -> the pass
 //   phoneSeconds: phone time left (null = no limit). Pass time is the game's;
@@ -83,17 +117,17 @@ export function passPrice(pricing, pass, isMember) {
 //   During the launch offer a free account's game also gets the account's free minutes
 //   (user.promoSeconds; null = not used yet = the full grant), unless promoCapReached.
 export function entitlement(pricing, game, user, now = Date.now(), { promoCapReached = false } = {}) {
-  if (game.owner === 'admin') return { players: MAX_PLAYERS, phone: true, reason: 'admin', phoneSeconds: null };
+  if (game.owner === 'admin') return { players: MAX_PLAYERS, callers: null, phone: true, reason: 'admin', phoneSeconds: null };
+  const web = pricing.free.webPlayers, plan = (callers, rest) => ({ players: Math.max(web, callers), callers, phone: true, ...rest });
   const extra = Math.max(0, game.extraSeconds ?? 0);
-  let best = { players: pricing.free.players, phone: false, reason: 'free', phoneSeconds: 0 };
+  let best = { players: web, callers: 0, phone: false, reason: 'free', phoneSeconds: 0 };
   if (promoActive(pricing, now)) {
-    best.players = Math.max(best.players, pricing.promo.players);
     const left = promoSecondsLeft(pricing, user);
-    if (game.owner !== 'guest' && user && left > 0 && !promoCapReached) best = { ...best, phone: true, reason: 'promo', phoneSeconds: left + extra, until: Date.parse(`${pricing.promo.until}T23:59:59+02:00`) };
+    if (game.owner !== 'guest' && user && left > 0 && !promoCapReached) best = plan(pricing.promo.players, { reason: 'promo', phoneSeconds: left + extra, until: Date.parse(`${pricing.promo.until}T23:59:59+02:00`) });
   }
-  if (game.owner !== 'guest' && user && user.memberUntil > now) best = { players: pricing.member.players, phone: true, reason: 'member', phoneSeconds: Math.max(0, user.phoneSeconds ?? 0) + extra };
-  if (game.pass && game.pass.until > now && game.pass.players >= best.players) best = { players: game.pass.players, phone: true, reason: 'pass', until: game.pass.until, phoneSeconds: game.pass.seconds == null ? null : Math.max(0, game.pass.seconds) + extra };
-  if (game.owner !== 'guest' && user?.isAdmin) best = { players: MAX_PLAYERS, phone: true, reason: 'admin', phoneSeconds: null };
+  if (game.owner !== 'guest' && user && user.memberUntil > now) best = plan(pricing.member.players, { reason: 'member', phoneSeconds: Math.max(0, user.phoneSeconds ?? 0) + extra });
+  if (game.pass && game.pass.until > now && game.pass.players >= best.callers) best = plan(game.pass.players, { reason: 'pass', until: game.pass.until, phoneSeconds: game.pass.seconds == null ? null : Math.max(0, game.pass.seconds) + extra });
+  if (game.owner !== 'guest' && user?.isAdmin) best = { players: MAX_PLAYERS, callers: null, phone: true, reason: 'admin', phoneSeconds: null };
   return best;
 }
 // Takes used phone time off what the game's current plan draws from: the pass

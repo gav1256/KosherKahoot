@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PRICING, cleanPricing, entitlement, splitUsage, passPrice } from '../cloud/plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, splitUsage, passPrice, currencyFor, currenciesOf, pricingIn } from '../cloud/plans.mjs';
 
 const now = Date.UTC(2026, 11, 15);
 // The plans without the launch offer (tested on its own below).
@@ -61,7 +61,7 @@ test('quiz languages: one or two of four, any order, default left out', async ()
   assert.throws(() => validateQuiz({ ...base, languages: ['de'] }));
 });
 
-test('launch offer: more web players, free phone minutes once, monthly cap', async () => {
+test('launch offer: free phone minutes once, monthly cap', async () => {
   const { cleanPricing, entitlement, splitUsage, promoActive } = await import('../cloud/plans.mjs');
   const p = cleanPricing({ promo: { until: '2027-03-31', players: 50, minutes: 300, monthlyCap: 15000 } });
   const during = Date.parse('2027-02-01T10:00:00Z'), after = Date.parse('2027-04-01T00:00:00+02:00');
@@ -70,15 +70,15 @@ test('launch offer: more web players, free phone minutes once, monthly cap', asy
   assert.equal(promoActive(p, after), false);
   const user = { id: 'u1', memberUntil: 0, promoSeconds: null };
   let e = entitlement(p, { owner: 'u1' }, user, during);
-  assert.deepEqual([e.players, e.phone, e.reason, e.phoneSeconds], [50, true, 'promo', 18000]);
+  assert.deepEqual([e.players, e.callers, e.phone, e.reason, e.phoneSeconds], [200, 50, true, 'promo', 18000]);
   e = entitlement(p, { owner: 'guest' }, null, during);
-  assert.deepEqual([e.players, e.phone], [50, false], 'guests: more players, no phone');
+  assert.deepEqual([e.players, e.phone], [200, false], 'guests: web players, no phone');
   e = entitlement(p, { owner: 'u1' }, { ...user, promoSeconds: 0 }, during);
-  assert.deepEqual([e.players, e.phone, e.reason], [50, false, 'free'], 'minutes used up');
+  assert.deepEqual([e.players, e.phone, e.reason], [200, false, 'free'], 'minutes used up');
   e = entitlement(p, { owner: 'u1' }, user, during, { promoCapReached: true });
   assert.equal(e.phone, false, 'monthly cap reached');
   e = entitlement(p, { owner: 'u1' }, user, after);
-  assert.deepEqual([e.players, e.phone], [20, false], 'offer over');
+  assert.deepEqual([e.players, e.phone], [200, false], 'offer over');
   e = entitlement(p, { owner: 'u1' }, { ...user, memberUntil: during + 1e9 }, during);
   assert.equal(e.reason, 'member', 'members keep their own minutes');
   const promoE = entitlement(p, { owner: 'u1', extraSeconds: 600 }, { ...user, promoSeconds: 120 }, during);
@@ -93,4 +93,34 @@ test('during the launch offer only games bigger than the free limit are sold', a
   const p = cleanPricing({ promo: { until: '2027-03-31', players: 50 } });
   assert.deepEqual(forSale(p, Date.parse('2027-01-10T00:00:00Z')), { member: false, passIds: ['p100', 'p150', 'p200'], minutesFor: ['pass', 'member'] });
   assert.deepEqual(forSale(p, Date.parse('2027-04-02T00:00:00Z')), { member: true, passIds: ['p50', 'p100', 'p150', 'p200'], minutesFor: null });
+});
+
+test('web players are free up to 200 with any plan; plans count phone callers', () => {
+  const of = (game, user = null) => { const e = entitlement(pricing, game, user, now); return [e.players, e.callers, e.reason]; };
+  assert.deepEqual(of({ owner: 'guest' }), [200, 0, 'free']);
+  assert.deepEqual(of({ owner: 'u1', pass: { players: 100, until: now + 1e6, seconds: 60 } }), [200, 100, 'pass']);
+  assert.deepEqual(of({ owner: 'u1' }, { memberUntil: now + 1e6, phoneSeconds: 60 }), [200, 50, 'member']);
+  assert.deepEqual(of({ owner: 'admin' }), [200, null, 'admin']);
+  // Prices saved before web players were free do not bring the old limit back.
+  assert.equal(cleanPricing({ free: { players: 20 } }).free.webPlayers, 200);
+});
+
+test('the currency follows the country', () => {
+  assert.deepEqual(['IL', 'PS', 'US', 'GB', 'FR', 'XX', 'T1', '', undefined].map(currencyFor), ['ILS', 'ILS', 'USD', 'GBP', 'USD', 'USD', 'USD', 'ILS', 'ILS']);
+});
+
+test('prices in dollars and pounds', () => {
+  assert.deepEqual(currenciesOf(pricing), ['ILS', 'USD', 'GBP']);
+  const usd = pricingIn(pricing, 'USD');
+  assert.equal(usd.currency, 'USD');
+  assert.deepEqual(usd.passes.map(p => p.price), [21, 30, 39, 48]);
+  assert.deepEqual([usd.member.price, usd.extra.price, usd.member.minutes], [21, 14, 1500]);
+  assert.equal(passPrice(usd, usd.passes[1], true), 27);
+  assert.equal(pricingIn(pricing, 'ILS').passes[1].price, 99);
+  assert.equal(pricingIn(pricing, 'EUR'), null);
+  // A currency with a missing price is not sold in; saved prices are kept.
+  const partial = cleanPricing({ ...pricing, prices: { USD: { ...pricing.prices.USD, extra: 0 }, GBP: { member: 20 } } });
+  assert.deepEqual(currenciesOf(partial), ['ILS', 'GBP']);
+  assert.equal(partial.prices.GBP.member, 20);
+  assert.equal(partial.prices.GBP.passes.p100, 24);
 });

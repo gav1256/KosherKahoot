@@ -33,8 +33,8 @@ function structuredData(lang) {
     { '@type': 'Organization', '@id': `${SITE}/#org`, name: 'KavPop!', legalName: 'Kav LLC', email: 'support@kavpop.com', alternateName: ['קו פופ!', 'KavPop'], url: `${SITE}/`, logo: `${SITE}/icon-192.png` },
     { '@type': 'WebSite', '@id': `${SITE}/#site`, name: 'KavPop!', alternateName: 'קו פופ!', url: `${SITE}/`, inLanguage: LANGS, publisher: { '@id': `${SITE}/#org` } },
     { '@type': 'WebApplication', name: 'KavPop!', alternateName: 'קו פופ!', url, inLanguage: lang, applicationCategory: 'GameApplication', operatingSystem: 'Any (web browser) or any phone by call', description: p.description,
-      featureList: ['Join by smartphone with a 6-digit game code', 'Join by a regular phone call, no smartphone needed', 'Up to 200 players per game', '200 animal characters', 'Hebrew, English, Yiddish and French', 'Picture questions', 'Free games for up to 20 players'],
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'ILS', description: 'Free for up to 20 web players' }, publisher: { '@id': `${SITE}/#org` } },
+      featureList: ['Join by smartphone with a 6-digit game code', 'Join by a regular phone call, no smartphone needed', 'Up to 200 players per game', '200 animal characters', 'Hebrew, English, Yiddish and French', 'Picture questions', 'Free games for up to 200 players'],
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'ILS', description: 'Free for up to 200 web players' }, publisher: { '@id': `${SITE}/#org` } },
   ] };
   const faq = { '@context': 'https://schema.org', '@type': 'FAQPage', inLanguage: lang, url, mainEntity: p.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) };
   return [graph, faq];

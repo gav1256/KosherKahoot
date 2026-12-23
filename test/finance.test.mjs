@@ -53,3 +53,20 @@ test('months, CSV and email', () => {
   const raw = mimeMessage({ from: 'reports@kavpop.com', to: 'x@example.com', ...mail });
   assert.match(raw, /multipart\/alternative/);
 });
+
+test('dollar and pound sales are counted in shekels', async () => {
+  const { orderFee, orderInIls } = await import('../cloud/finance.mjs');
+  const t = cleanFinance({ ...DEFAULT_FINANCE, fixed: [], ilsPerUsd: 3.5, usdPerGbp: 1.2, stripeFeePercent: 5, stripeFeeFixed: 1.05, feePercent: 5, feeFixed: 1.05, conversionPercent: 10 });
+  const r = monthReport('2026-12', { expenses: [], phoneSeconds: 0, orders: [
+    { kind: 'pass', players: 100, amount: 30, currency: 'USD', fee: 2, refunded: 10, provider: 'stripe' },
+    { kind: 'pass', players: 100, amount: 20, currency: 'GBP', fee: 1, refunded: 0, provider: 'paypal' },
+    { kind: 'pass', players: 100, amount: 10, currency: 'USD', fee: 1, refunded: 0, provider: 'paypal' },
+    { kind: 'pass', players: 100, amount: 100, currency: 'ILS', fee: 5, refunded: 0, provider: 'stripe' }] }, t);
+  // £1 = ₪4.2: 105 + 84 + 35 + 100; PayPal dollars need no conversion, its pounds do.
+  assert.deepEqual([r.gross, r.refunds, r.fees, r.conversion], [324, 35, 19.7, 7.98]);
+  assert.equal(r.products.pass100.amount, 289);
+  // The estimated fee is in the sale's currency: 5% + $0.30, and the same money in shekels.
+  const o = { amount: 100, currency: 'USD', provider: 'stripe', fee: null, refunded: 0 };
+  assert.equal(orderFee(o, t).fee, 5.3);
+  assert.equal(orderFee(orderInIls(o, t), t).fee, 18.55);
+});

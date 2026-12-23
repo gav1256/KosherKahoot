@@ -1,6 +1,6 @@
 // Money: monthly revenue report (admin page and the monthly email).
-// Everything is counted in the price currency (ILS); USD amounts are converted
-// with the rate in the settings. Tax lines are rough set-aside estimates for a
+// Everything is counted in shekels (ILS); dollar and pound amounts are converted
+// with the rates in the settings. Tax lines are rough set-aside estimates for a
 // US business, not tax advice: the rates are the admin's to set.
 
 export const DEFAULT_FINANCE = {
@@ -15,6 +15,8 @@ export const DEFAULT_FINANCE = {
   phoneCostPerMinute: 0.033,
   fixed: [{ name: 'Telnyx phone numbers', amount: 0, currency: 'USD' }],
   ilsPerUsd: 3.7,
+  // Dollars per £1, for sales in pounds.
+  usdPerGbp: 1.28,
   // US set-aside estimate: self-employment tax on 92.35% of profit, plus income tax.
   selfEmploymentPercent: 15.3, federalPercent: 12, statePercent: 0,
   // Other income tax on the profit, e.g. Israel for an Israeli resident (after the US credit). 0 = none.
@@ -35,6 +37,7 @@ export function cleanFinance(input) {
     phoneCostPerMinute: num(i.phoneCostPerMinute, d.phoneCostPerMinute, 100),
     fixed: fixed.slice(0, 20).map(f => ({ name: String(f?.name ?? '').trim().slice(0, 60) || 'Cost', amount: num(f?.amount, 0, 1e6), currency: f?.currency === 'USD' ? 'USD' : 'ILS' })),
     ilsPerUsd: num(i.ilsPerUsd, d.ilsPerUsd, 100) || d.ilsPerUsd,
+    usdPerGbp: num(i.usdPerGbp, d.usdPerGbp, 100) || d.usdPerGbp,
     selfEmploymentPercent: num(i.selfEmploymentPercent, d.selfEmploymentPercent, 100),
     federalPercent: num(i.federalPercent, d.federalPercent, 100),
     statePercent: num(i.statePercent, d.statePercent, 100),
@@ -55,27 +58,39 @@ export function previousMonth(now = Date.now()) { return lastMonths(2, now)[0]; 
 const round = n => Math.round(n * 100) / 100;
 // Orders from before Stripe have no provider: they were PayPal.
 export const providerOf = order => order.provider === 'stripe' ? 'stripe' : 'paypal';
-// What Stripe or PayPal kept on one order: its own figure when it sent one, else the estimate.
+// Shekels for one unit of a sale's currency (orders with none are in shekels).
+export const ilsRate = (currency, s) => currency === 'USD' ? s.ilsPerUsd : currency === 'GBP' ? s.usdPerGbp * s.ilsPerUsd : 1;
+// An order with its amount, refund and fee in shekels, for the reports.
+export function orderInIls(order, s) {
+  const rate = ilsRate(order.currency, s);
+  if (rate === 1) return order;
+  const by = v => v === null || v === undefined ? v : round(v * rate);
+  return { ...order, currency: 'ILS', amount: by(order.amount), refunded: by(order.refunded), fee: by(order.fee) };
+}
+// What Stripe or PayPal kept on one order, in the order's currency: its own figure when it
+// sent one, else the estimate (the fixed part of the estimate is set in shekels).
 export function orderFee(order, s) {
   // A fully refunded order with no fee figure (e.g. a test order) costs nothing.
   if ((order.fee === null || order.fee === undefined) && Number(order.refunded) >= Number(order.amount)) return { fee: 0, estimated: false };
   if (Number.isFinite(order.fee) && order.fee !== null) return { fee: order.fee, estimated: false };
   const stripe = providerOf(order) === 'stripe';
-  return { fee: round(order.amount * (stripe ? s.stripeFeePercent : s.feePercent) / 100 + (stripe ? s.stripeFeeFixed : s.feeFixed)), estimated: true };
+  return { fee: round(order.amount * (stripe ? s.stripeFeePercent : s.feePercent) / 100 + (stripe ? s.stripeFeeFixed : s.feeFixed) / ilsRate(order.currency, s)), estimated: true };
 }
-const toIls = (amount, currency, s) => currency === 'USD' ? amount * s.ilsPerUsd : amount;
+const toIls = (amount, currency, s) => amount * ilsRate(currency, s);
 
 // orders: rows paid in this month (status paid / paid-not-given / refunded);
 // expenses: rows for this month; phoneSeconds: caller time used this month.
 export function monthReport(month, { orders, expenses, phoneSeconds }, s) {
   let gross = 0, refunds = 0, fees = 0, feesEstimated = false, paypalKept = 0;
   const products = {};
-  for (const o of orders) {
+  for (const sold of orders) {
+    const o = orderInIls(sold, s);
     gross += o.amount;
     refunds += o.refunded ?? 0;
     const f = orderFee(o, s); fees += f.fee; feesEstimated ||= f.estimated;
-    // Only PayPal's shekel balance is converted later; Stripe converts as it pays (in its fee).
-    if (providerOf(o) === 'paypal') paypalKept += o.amount - (o.refunded ?? 0) - f.fee;
+    // Only PayPal's shekel and pound balances are converted later: Stripe converts as it pays
+    // (in its fee), and dollars need no conversion.
+    if (providerOf(o) === 'paypal' && sold.currency !== 'USD') paypalKept += o.amount - (o.refunded ?? 0) - f.fee;
     const key = productKey(o);
     products[key] = products[key] ?? { count: 0, amount: 0 };
     products[key].count++; products[key].amount += o.amount - (o.refunded ?? 0);

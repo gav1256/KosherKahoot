@@ -4,9 +4,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLanguages } from '../lib/store.mjs';
 import { json, errorResponse, qrSvgFor, MAX_IMAGE_BYTES } from './common.mjs';
-import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
+import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee, orderInIls } from './finance.mjs';
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
-import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, BASE_CURRENCY, forSale, pricingIn } from './plans.mjs';
 import { cleanBusiness, cleanEntry, taxYear, taxCsv, taxPdf, deadlines, checklist, QUESTIONS, CATEGORIES, BUSINESSES, rateFor } from './tax.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 import { cleanLanding, hasCampaign } from './traffic.mjs';
@@ -138,7 +138,7 @@ export class Hub extends DurableObject {
   }
   async pushEntitlement(game) {
     const e = this.entitlementOf(game);
-    await this.room(game.slug).fetch('https://room/internal/entitlement', { method: 'POST', body: JSON.stringify({ players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' }) }).catch(() => {});
+    await this.room(game.slug).fetch('https://room/internal/entitlement', { method: 'POST', body: JSON.stringify({ players: e.players, callers: e.callers, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' }) }).catch(() => {});
     return e;
   }
   room(slug) { return this.env.ROOM.get(this.env.ROOM.idFromName(slug)); }
@@ -208,7 +208,7 @@ export class Hub extends DurableObject {
       const response = await this.room(game.slug).fetch('https://room/internal/summary');
       const summary = response.ok ? await response.json() : {};
       const e = this.entitlementOf(game);
-      return { ...game, owner: this.ownerOf(game), ownerEmail: who.admin && game.owner && game.owner !== 'guest' && game.owner !== 'admin' ? this.user(game.owner)?.email : undefined, theme: game.theme ?? 'auto', players: e.players, phone: e.phone, phoneMinutes: e.phone && e.phoneSeconds !== null ? Math.floor(e.phoneSeconds / 60) : null, phoneMinutesUsed: Math.round((game.phoneUsedSeconds ?? 0) / 60), plan: e.reason, passUntil: e.until, code: game.code, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', playing: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, pending: pending[game.slug] ?? 0 };
+      return { ...game, owner: this.ownerOf(game), ownerEmail: who.admin && game.owner && game.owner !== 'guest' && game.owner !== 'admin' ? this.user(game.owner)?.email : undefined, theme: game.theme ?? 'auto', players: e.players, callers: e.callers, phone: e.phone, phoneMinutes: e.phone && e.phoneSeconds !== null ? Math.floor(e.phoneSeconds / 60) : null, phoneMinutesUsed: Math.round((game.phoneUsedSeconds ?? 0) / 60), plan: e.reason, passUntil: e.until, code: game.code, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', playing: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, pending: pending[game.slug] ?? 0 };
     }));
   }
 
@@ -311,7 +311,7 @@ export class Hub extends DurableObject {
     if (game.owner === 'guest') game.guestUntil = Date.now() + GUEST_HOURS * 3600000;
     this.saveGames(games);
     const e = this.entitlementOf(game);
-    return { code, players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' };
+    return { code, players: e.players, callers: e.callers, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' };
   }
   findCode(code) {
     const entry = this.ctx.storage.kv.get(`code:${code}`);
@@ -519,15 +519,16 @@ export class Hub extends DurableObject {
   }
 
   // ----- orders (Stripe or PayPal) -----
-  createOrder({ uid, kind, slug, passId, landing }) {
-    const user = this.user(uid), pricing = this.pricing();
+  createOrder({ uid, kind, slug, passId, landing, currency = BASE_CURRENCY }) {
+    const user = this.user(uid), pricing = pricingIn(this.pricing(), currency);
     requireThat(user, 'Sign in first.', 401);
+    requireThat(pricing, 'Prices are not available in this currency.');
     requireThat(this.limit(`order:${uid}`, 20, 3600000), 'Too many purchases started. Try again later.', 429);
     if (kind === 'member') { slug = null; passId = null; }
     requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
     let amount, players = null, description;
     const sale = forSale(pricing);
-    requireThat(kind !== 'member' || sale.member, 'Games up to the free limit are free right now: no membership needed.', 409);
+    requireThat(kind !== 'member' || sale.member, 'Phone games this size are free right now: no membership needed.', 409);
     if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days, ${pricing.member.minutes} phone minutes`; }
     else if (kind === 'minutes') {
       passId = null;
@@ -542,9 +543,9 @@ export class Hub extends DurableObject {
       const game = this.game(slug), pass = pricing.passes.find(p => p.id === passId);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy a pass for your own game.', 403);
       requireThat(pass, 'Unknown pass.');
-      requireThat(sale.passIds.includes(pass.id), 'Games this size are free right now.', 409);
+      requireThat(sale.passIds.includes(pass.id), 'Phone games this size are free right now.', 409);
       amount = passPrice(pricing, pass, user.memberUntil > Date.now()); players = pass.players;
-      description = `Game pass: up to ${pass.players} players and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
+      description = `Game pass: up to ${pass.players} phone callers and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
     }
     requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
     const id = crypto.randomUUID();
@@ -617,7 +618,7 @@ export class Hub extends DurableObject {
     if (!row.landing || !this.env.STATS) return;
     try {
       const stats = this.env.STATS.get(this.env.STATS.idFromName('stats'));
-      await stats.fetch('https://stats/paid', { method: 'POST', body: JSON.stringify({ landing: JSON.parse(row.landing), amount: row.amount }) });
+      await stats.fetch('https://stats/paid', { method: 'POST', body: JSON.stringify({ landing: JSON.parse(row.landing), amount: orderInIls(row, this.finance()).amount }) });
     } catch (error) { console.error('stats', error?.message || error); }
   }
   // ----- money: monthly reports, expenses, refunds -----
@@ -633,7 +634,7 @@ export class Hub extends DurableObject {
   money(month) {
     requireThat(/^\d{4}-\d{2}$/.test(month), 'Pick a month.');
     const months = lastMonths(12, Date.parse(`${month}-15T00:00:00Z`)).map(m => this.report(m));
-    return { month, settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' AND biz != 'callkav' ORDER BY created_at DESC`, month)] };
+    return { month, settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month).map(o => { const f = orderFee(o, this.finance()); return { ...o, feeCounted: f.fee, feeEstimated: f.estimated }; }), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' AND biz != 'callkav' ORDER BY created_at DESC`, month)] };
   }
   // ----- the tax pack: one tax year for the accountant -----
   taxData(year) {
@@ -680,7 +681,7 @@ export class Hub extends DurableObject {
     const firstPaid = new Map([...this.sql.exec(`SELECT user_id, MIN(paid_at) AS at FROM orders WHERE user_id IS NOT NULL AND paid_at IS NOT NULL AND status IN ('paid', 'paid-not-given', 'refunded') AND NOT (status = 'refunded' AND refunded >= amount) GROUP BY user_id`)].map(r => [r.user_id, monthOf(r.at)]));
     const rows = months.map(month => {
       const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
-      const orders = this.paidOrders(month).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
+      const orders = this.paidOrders(month).map(o => orderInIls(o, s)).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
       const activity = [...this.sql.exec(`SELECT COUNT(*) AS games, COALESCE(SUM(lobbies), 0) AS lobbies FROM activity WHERE month = ?`, month)][0] ?? {};
       const signups = [...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0;
       return feedMonth(this.report(month), { orders, activity, signups, customers: customerCounts(orders, firstPaid, month) });
@@ -840,7 +841,8 @@ export class Hub extends DurableObject {
       if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), forSale: forSale(this.pricing()), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
       if (path === '/pricing' && method === 'PUT') {
         requireThat(who.admin, 'Admin only.', 403);
-        this.ctx.storage.kv.put('pricing', cleanPricing(await request.json()));
+        // A page opened before the other currencies existed sends none: keep the saved ones.
+        this.ctx.storage.kv.put('pricing', cleanPricing({ prices: this.pricing().prices, ...(await request.json()) }));
         for (const game of this.games()) await this.pushEntitlement(game);
         return json(200, { pricing: this.pricing() });
       }

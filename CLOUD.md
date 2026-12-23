@@ -21,11 +21,15 @@ one shared phone number for every game, and paid plans (Stripe and/or PayPal).
 - **Guests:** "Play as a guest" makes a game that is deleted after a day unused.
   Questions are saved and opened as a zip (`quiz.json` + `pictures/`). Old
   `.jsonl` quiz files still open.
-- **Plans** (`cloud/plans.mjs`, editable on the admin page): free/guest games
-  have 20 players and no phone; members get 50 players and the phone line;
-  one-game passes give 50/100/150 players with phone for a few days, with a
-  member discount. Games made with the site password (like `rosenthal`) have
+- **Plans** (`cloud/plans.mjs`, editable on the admin page): every game,
+  guests included, takes up to 200 web players for free. Plans are for the phone
+  line: members get 50 callers in every game, one-game passes 50/100/150/200
+  callers for a few days, with a member discount. Games made with the site password (like `rosenthal`) have
   everything.
+- **Currencies:** visitors in Israel see shekels, in the UK pounds, everyone else
+  dollars (Cloudflare's `cf-ipcountry`), and can switch on the prices page. They pay
+  in the currency shown. Each price is set by hand per currency on the admin page. The
+  money reports count in shekels, using the rates in the Money tab's settings.
 - **Characters:** "By date" shows Greeks vs Maccabees during Hanukkah and plain
   animals the rest of the year; each game can also pick one. After 50, the same
   animals come back in new colours (up to 150).

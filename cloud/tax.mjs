@@ -114,11 +114,15 @@ export function businessDay(iso) {
 const QUARTERS = [[1, 3], [4, 5], [6, 8], [9, 12]]; // the IRS "quarters" for estimated tax are uneven
 export function quarterDue(year, q) { return businessDay([`${year}-04-15`, `${year}-06-15`, `${year}-09-15`, `${year + 1}-01-15`][q]); }
 
+// Turns an amount into dollars: shekels at the year's rate, pounds at the rate in the settings.
+const usdAt = (rate, s) => (amount, currency) => currency === 'USD' ? amount : currency === 'GBP' ? amount * s.usdPerGbp : amount / rate;
+const saleCurrency = o => ['USD', 'GBP'].includes(o.currency) ? o.currency : 'ILS';
+
 // orders: paid orders of the year; entries: expense/income rows of the year and payment rows for the year;
 // phone: [{ month, seconds }] for the year.
 export function taxYear(year, { orders, entries, phone }, s, biz, now = Date.now()) {
   const { rate, source } = rateFor(year, s);
-  const usd = (amount, currency) => currency === 'USD' ? amount : amount / rate;
+  const usd = usdAt(rate, s);
   const lastMonth = Math.min(12, year < new Date(now).getUTCFullYear() ? 12 : year > new Date(now).getUTCFullYear() ? 0 : new Date(now).getUTCMonth() + 1);
   const startIso = biz.started || biz.formed;
   const activity = [...orders.map(o => new Date(o.paid_at).getUTCMonth() + 1), ...entries.filter(e => e.kind !== 'payment').map(e => Number(e.month.slice(5)))];
@@ -138,7 +142,7 @@ export function taxYear(year, { orders, entries, phone }, s, biz, now = Date.now
 
   let feesEstimated = false;
   for (const o of orders) {
-    const m = new Date(o.paid_at).getUTCMonth() + 1, cur = o.currency === 'USD' ? 'USD' : 'ILS';
+    const m = new Date(o.paid_at).getUTCMonth() + 1, cur = saleCurrency(o);
     add('1', `KavPop! sales (${PROVIDER[providerOf(o)]})`, usd(o.amount, cur), m);
     if (o.refunded) add('2', 'KavPop! refunds', usd(o.refunded, cur), m);
     const f = orderFee(o, s); feesEstimated ||= f.estimated;
@@ -171,13 +175,13 @@ export function taxYear(year, { orders, entries, phone }, s, biz, now = Date.now
       estimates.push('fixed');
     }
   }
-  // Only PayPal's shekel balance is converted later; Stripe's fee already includes it.
-  const paypal = orders.filter(o => providerOf(o) === 'paypal');
+  // Only PayPal's shekel and pound balances are converted later; Stripe's fee already includes it.
+  const paypal = orders.filter(o => providerOf(o) === 'paypal' && o.currency !== 'USD');
   for (let m = 1; m <= 12; m++) {
     if (actual.fx.has(m) || !s.conversionPercent) continue;
-    const net = paypal.filter(o => new Date(o.paid_at).getUTCMonth() + 1 === m).reduce((t, o) => t + o.amount - (o.refunded ?? 0) - orderFee(o, s).fee, 0);
+    const net = paypal.filter(o => new Date(o.paid_at).getUTCMonth() + 1 === m).reduce((t, o) => t + usd(o.amount - (o.refunded ?? 0) - orderFee(o, s).fee, saleCurrency(o)), 0);
     if (net <= 0) continue;
-    add('27a', `PayPal currency conversion (${s.conversionPercent}%)`, usd(net * s.conversionPercent / 100, 'ILS'), m, { estimated: true });
+    add('27a', `PayPal currency conversion (${s.conversionPercent}%)`, net * s.conversionPercent / 100, m, { estimated: true });
     estimates.push('fx');
   }
 
@@ -199,7 +203,7 @@ export function taxYear(year, { orders, entries, phone }, s, biz, now = Date.now
   const paid = { us: round(payments.filter(p => p.category.startsWith('us-')).reduce((t, p) => t + p.usd, 0)), il: round(payments.filter(p => p.category.startsWith('il-')).reduce((t, p) => t + p.usd, 0)) };
 
   return {
-    year, rate, rateSource: source, months: lastMonth, sales: orders.length, feesEstimated, estimates: [...new Set(estimates)],
+    year, rate, rateSource: source, usdPerGbp: orders.some(o => o.currency === 'GBP') ? s.usdPerGbp : null, months: lastMonth, sales: orders.length, feesEstimated, estimates: [...new Set(estimates)],
     lines: Object.values(lines), grossIncome, totalExpenses, net,
     estimate: { seTax, incomeTax, total: round(seTax + incomeTax), sePercent: s.selfEmploymentPercent, federalPercent: s.federalPercent, statePercent: s.statePercent },
     quarters, payments: payments.sort((a, b) => a.day.localeCompare(b.day)), paid,
@@ -271,10 +275,11 @@ const csvCell = v => { const t = v === null || v === undefined ? '' : String(v);
 const csvRows = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 const money = n => (Math.round(n * 100) / 100).toFixed(2);
 export function taxCsv(pack, biz, { orders, entries }, s) {
-  const { rate } = pack, usd = (a, c) => c === 'USD' ? a : a / rate;
+  const { rate } = pack, usd = usdAt(rate, s);
   const head = [
     [`${biz.legalName || 'Business'} tax pack ${pack.year}`], ['Information for your accountant, not tax advice. Amounts in US dollars.'],
     ['Exchange rate', `${rate} ILS per USD (${pack.rateSource === 'irs' ? 'IRS yearly average' : pack.rateSource === 'yours' ? 'set on the admin page' : 'estimate: update when the IRS publishes this year'})`],
+    ...(orders.some(o => o.currency === 'GBP') ? [['Exchange rate, pounds', `${s.usdPerGbp} USD per GBP (set on the admin page)`]] : []),
     ['State', biz.state], ['State filing ID', biz.filingId], ['EIN', biz.ein], ['Owner', biz.owner], ['Accounting method', biz.method], [],
     ['Schedule C line', 'Name', 'Item', 'USD', 'Estimated']
   ];
@@ -288,7 +293,7 @@ export function taxCsv(pack, biz, { orders, entries }, s) {
   const quarters = [[], ['Quarter', 'Months', 'Income', 'Refunds', 'Expenses', 'Net', 'Rough tax set-aside', 'US estimate due'], ...pack.quarters.map(q => [`Q${q.q}`, q.months, money(q.income), money(q.refunds), money(q.expenses), money(q.net), money(q.setAside), q.due])];
   const tx = [[], ['Transactions'], ['Date', 'Type', 'Business', 'Category', 'Schedule C line', 'Description', 'Currency', 'Amount', 'Payment fee', 'Refunded', 'USD (net of refund)', 'Reference']];
   for (const o of [...orders].sort((a, b) => a.paid_at - b.paid_at)) {
-    const f = orderFee(o, s), cur = o.currency === 'USD' ? 'USD' : 'ILS';
+    const f = orderFee(o, s), cur = saleCurrency(o);
     tx.push([new Date(o.paid_at).toISOString().slice(0, 10), 'sale', 'KavPop!', o.kind === 'member' ? 'Membership' : o.kind === 'minutes' ? 'Extra minutes' : `Pass ${o.players ?? ''}`, '1', o.email ?? '', cur, money(o.amount), `${money(f.fee)}${f.estimated ? ' (est.)' : ''}`, money(o.refunded ?? 0), money(usd(o.amount - (o.refunded ?? 0), cur)), o.provider_id ?? o.id]);
   }
   for (const e of [...entries].sort((a, b) => String(a.day ?? a.month).localeCompare(String(b.day ?? b.month)))) {
@@ -311,7 +316,7 @@ export function taxPdf(pack, biz, { now = Date.now() } = {}) {
     ['Business', `${name} (${biz.state || 'state not set'})`], ['Type', biz.entityType], ['Owner', biz.owner || '(not entered)'],
     ['EIN', biz.ein || '(not issued yet)'], ...(biz.filingId ? [['State filing ID', biz.filingId]] : []), ['Formed', biz.formed || '(not entered)'], ['Business started', biz.started || biz.formed || '(not entered)'],
     ['Address', biz.address || '(not entered)'], ['What it does', biz.description], ['Principal business code', biz.businessCode || '(accountant to choose)'],
-    ['Accounting method', biz.method], ['Currency', `Sales are in Israeli shekels. Converted at ${pack.rate} ILS per USD (${rateNote}).`],
+    ['Accounting method', biz.method], ['Currency', `Sales in Israeli shekels are converted at ${pack.rate} ILS per USD (${rateNote}).${pack.usdPerGbp ? ` Sales in pounds are converted at ${pack.usdPerGbp} USD per GBP (rate set on the admin page).` : ''}`],
     ...(pack.months < 12 ? [['Note', `The year is not over: this covers January to month ${pack.months}.`]] : []),
     ...(biz.accountant ? [['Accountant', biz.accountant]] : []), ...(biz.notes ? [['Notes', biz.notes]] : [])
   ]);

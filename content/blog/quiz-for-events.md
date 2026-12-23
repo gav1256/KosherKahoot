@@ -34,4 +34,4 @@ Show the questions on a TV or projector and have one person press "Next". The le
 3. The game code shown large
 4. A small prize for first place
 
-Want to try it? You can start a free game for up to 20 players, no sign-up needed.
+Want to try it? You can start a free game for up to 200 players, no sign-up needed.

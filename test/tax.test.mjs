@@ -93,6 +93,16 @@ test('Stripe sales: own name, own fee estimate, no PayPal conversion', () => {
   assert.equal(p.lines.find(l => l.line === '27a').usd, 0);
 });
 
+test('sales in dollars and pounds in the tax pack', () => {
+  const t = cleanFinance({ ...DEFAULT_FINANCE, fixed: [], usdPerGbp: 1.25, conversionPercent: 10 });
+  const orders = [
+    { id: 'a', provider: 'paypal', kind: 'pass', players: 100, amount: 30, currency: 'USD', fee: 2, refunded: 0, paid_at: at(2025, 2) },
+    { id: 'b', provider: 'paypal', kind: 'pass', players: 100, amount: 24, currency: 'GBP', fee: 4, refunded: 0, paid_at: at(2025, 2) }];
+  const p = taxYear(2025, { orders, entries: [], phone: [] }, t, biz, at(2026, 6)), usd = line => p.lines.find(l => l.line === line).usd;
+  assert.deepEqual([usd('1'), usd('10'), usd('27a')], [60, 7, 2.5]);
+  assert.match(taxCsv(p, biz, { orders, entries: [] }, t), /1\.25 USD per GBP/);
+});
+
 test('the monthly report uses real phone bills instead of the estimate', () => {
   const r = monthReport('2026-12', { orders: [], expenses: [{ category: 'phone', amount: 10, currency: 'ILS' }], phoneSeconds: 6000 }, s);
   assert.equal(r.phone, 0); assert.equal(r.manual, 10); assert.ok(r.phoneBills);

@@ -344,6 +344,7 @@ export class GameRoom extends DurableObject {
       if (input.phoneSeconds === null || Number.isFinite(input.phoneSeconds)) d.cloud.phoneSeconds = input.phoneSeconds === null ? null : Math.max(0, input.phoneSeconds - (d.cloud.unreported ?? 0));
       if (typeof input.themeChoice === 'string') d.cloud.themeChoice = input.themeChoice;
       if (['hanukkah', 'animals'].includes(input.theme)) d.settings.theme = input.theme;
+      if (input.callers === null || Number.isInteger(input.callers)) d.cloud.callers = input.callers;
       if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(200, input.players));
       // Already-open lobbies take the new player limit at once (never below who is in).
       if (d.game.phase === 'lobby' && Number.isInteger(input.players)) {

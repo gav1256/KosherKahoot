@@ -84,6 +84,12 @@ window.Site = (() => {
   if (['/', '/home', '/en', '/yi', '/fr', '/games', '/games/', '/plans', '/plans/', '/login', '/terms', '/privacy', '/suggest'].includes(location.pathname)) {
     document.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('.site-foot')) document.body.insertAdjacentHTML('beforeend', footer()); });
   }
+  // Prices come in the visitor's own currency (by country); the switch on the prices page
+  // and next to the passes picks another, remembered in this browser.
+  const CURRENCY_KEY = 'kp-currency', SIGNS = { ILS: '₪', USD: '$', GBP: '£' };
+  const pricing = () => { let c = null; try { c = localStorage.getItem(CURRENCY_KEY); } catch { /* storage blocked */ } return api(`/api/pricing${c ? `?currency=${encodeURIComponent(c)}` : ''}`); };
+  const setCurrency = c => { try { localStorage.setItem(CURRENCY_KEY, c); } catch { /* storage blocked */ } };
+  const currencySwitch = (currencies, current) => currencies?.length > 1 ? `<div class="tabs seg currency" role="group" aria-label="${esc(plain('מטבע', 'Currency'))}">${currencies.map(c => `<button type="button" data-currency="${esc(c)}" class="${c === current ? 'on' : ''}" aria-pressed="${c === current}"><span dir="ltr">${esc(`${SIGNS[c] ?? ''} ${c}`.trim())}</span></button>`).join('')}</div>` : '';
   const money = (amount, currency = 'ILS') => new Intl.NumberFormat(L.primary === 'fr' ? 'fr-FR' : L.primary === 'en' ? 'en-IL' : 'he-IL', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
   const navLink = (href, he, en, yi, fr) => `<a href="${esc(href)}">${pair(he, en, yi, fr)}</a>`;
   // − / + buttons next to a zoom slider: step it and let the page react as if dragged.
@@ -118,5 +124,5 @@ window.Site = (() => {
     const { url } = await api('/api/buy', provider ? { ...item, provider } : item);
     location.href = url;
   }
-  return { esc, bi, pair, plain, tx, L, api, top, agree, logo, navLink, me, money, buy, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
+  return { esc, bi, pair, plain, tx, L, api, top, agree, logo, navLink, me, money, pricing, setCurrency, currencySwitch, buy, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
 })();

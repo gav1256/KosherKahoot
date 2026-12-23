@@ -9,7 +9,7 @@ KavPop! is operated by Kav LLC, a Wyoming (USA) limited liability company. Conta
 - Up to 200 players per game; every player picks one of 200 animal characters.
 - Points for correct and fast answers, streak bonuses, and a live leaderboard.
 - Questions can have pictures; quizzes can be written in Hebrew, English, Yiddish and French, and saved or opened as a zip file.
-- Free games for up to 20 web players, playable as a guest without signing up. Paid passes and a membership add more players and phone dial-in.
+- Free games for up to 200 web players, playable as a guest without signing up. Paid passes and a membership are for players who join by phone call.
 - Good for family parties, bar and bat mitzvahs, schools, synagogues and community events, company events and holidays.
 
 ## Pages

@@ -42,6 +42,7 @@ window.KPLang = (() => {
     'משחק אורח נמחק אחרי יום. שמרו את השאלות כקובץ zip ופתחו אותו בפעם הבאה.': 'א גאסט־שפיל ווערט אויסגעמעקט נאך א טאג. היט אפ די פראגעס אלס zip און עפנט עס די קומענדיגע מאל.',
     'תנאי שימוש': 'באנוץ־תנאים', 'פרטיות': 'פריוואטקייט', 'הצעות': 'פארשלאגן', 'שפה': 'שפראך', 'שפה ראשית': 'הויפט־שפראך', 'שפה שנייה': 'צווייטע שפראך', 'בלי': 'קיינע',
     'כל המשחקים': 'אלע שפילן',
+    'מטבע': 'וואלוטע', 'עוד מתקשרים בטלפון': 'מער טעלעפאן־רופער', 'משחק אחד עם טלפון': 'איין שפיל מיט טעלעפאן',
     // my games
     'תודה! המנוי פעיל.': 'א דאנק! דער אבאנעמענט איז אקטיוו.', 'תודה! הדקות נוספו.': 'א דאנק! די מינוטן זענען צוגעלייגט.', 'תודה! הכרטיס למשחק פעיל.': 'א דאנק! דער שפיל־בילעט איז אקטיוו.',
     'עוד שחקנים וטלפון': 'מער שפילער און טעלעפאן', 'לפי התאריך': 'לויטן דאטום', 'חנוכה: יוונים מול חשמונאים': 'חנוכה: יוונים קעגן חשמונאים', 'חיות, בלי קבוצות': 'חיות, אן גרופעס',
@@ -97,8 +98,9 @@ window.KPLang = (() => {
     'Join': 'Entrer', 'Host a game': 'Animer une partie', 'My games': 'Mes parties', 'Create an account': 'Créer un compte',
     'Play as a guest, no sign-up': 'Jouer en invité, sans inscription', 'My guest game': 'Ma partie invité', 'Prices': 'Tarifs', 'Sign out': 'Déconnexion', 'Also by us: CallKav': 'Aussi chez nous : CallKav', 'Sign in': 'Connexion', 'My game': 'Ma partie',
     'A guest game is deleted after a day. Save your questions as a zip file and open it next time.': 'Une partie invité est supprimée après un jour. Enregistrez vos questions en fichier zip et rouvrez-le la prochaine fois.',
-    'Terms': 'Conditions d’utilisation', 'Privacy': 'Confidentialité', 'Suggestions': 'Suggestions', 'Language': 'Langue', 'Main language': 'Langue principale', 'Second language': 'Deuxième langue', 'None': 'Aucune',
+    'Currency': 'Devise', 'Terms': 'Conditions d’utilisation', 'Privacy': 'Confidentialité', 'Suggestions': 'Suggestions', 'Language': 'Langue', 'Main language': 'Langue principale', 'Second language': 'Deuxième langue', 'None': 'Aucune',
     'All games': 'Toutes les parties',
+    'More phone callers': 'Plus d’appelants par téléphone', 'One game with phone': 'Une partie avec téléphone',
     'Thank you! Your membership is on.': 'Merci ! Votre abonnement est actif.', 'Thank you! The minutes were added.': 'Merci ! Les minutes ont été ajoutées.', 'Thank you! The game pass is on.': 'Merci ! Le pass de partie est actif.',
     'More players and phone': 'Plus de joueurs et téléphone', 'By date': 'Selon la date', 'Hanukkah: Greeks vs Maccabees': 'Hanoukka : Grecs contre Maccabées', 'Animals, no teams': 'Animaux, sans équipes',
     'Unlimited': 'Illimité', 'Free': 'Gratuit', 'Free · launch offer': 'Gratuit · offre de lancement', 'A bigger game': 'Une partie plus grande', 'Card · Apple Pay · Google Pay': 'Carte · Apple Pay · Google Pay', 'How would you like to pay?': 'Comment voulez-vous payer ?', 'Cancel': 'Annuler', 'Member': 'Abonné', 'Game pass': 'Pass de partie',

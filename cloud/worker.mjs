@@ -17,6 +17,7 @@ import { json, readJson, errorResponse, storeImage } from './common.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText, hmac } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
 import { createCheckout, readCheckout, stripeReady, stripeMode, verifyWebhook } from './stripe.mjs';
+import { BASE_CURRENCY, currenciesOf, currencyFor, pricingIn } from './plans.mjs';
 import { reportText, mimeMessage, previousMonth } from './finance.mjs';
 export { GameRoom } from './room.mjs';
 export { Hub } from './hub.mjs';
@@ -297,7 +298,12 @@ async function handle(request, env) {
   if ((match = /^\/api\/games\/([a-z0-9-]+)\/delete$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/delete`, await whoIs(request, env), { method: 'POST' });
 
   // ----- prices and paying -----
-  if (path === '/api/pricing' && method === 'GET') return hub(env, '/pricing');
+  if (path === '/api/pricing' && method === 'GET') {
+    // In the currency asked for (the prices page's switch), else the one of the visitor's country.
+    const { pricing, forSale } = await (await hub(env, '/pricing')).json(), currencies = currenciesOf(pricing);
+    const currency = [url.searchParams.get('currency'), currencyFor(request.headers.get('cf-ipcountry'))].find(c => currencies.includes(c)) ?? BASE_CURRENCY;
+    return json(200, { pricing: pricingIn(pricing, currency), forSale, currencies });
+  }
   if (path === '/api/buy' && method === 'POST') {
     const who = await whoIs(request, env);
     requireThat(who.uid, 'Make an account or sign in first.', 401);
@@ -305,7 +311,7 @@ async function handle(request, env) {
     requireThat(ways.length, payWays(env, { admin: true }).length ? 'Payments are in test mode. Only the site admin can try them for now.' : 'Payments are not set up yet. Ask the site admin.', payWays(env, { admin: true }).length ? 403 : 503);
     const way = input.provider === undefined ? ways[0] : ways.find(w => w.id === input.provider);
     requireThat(way, 'This way to pay is not available.', 400);
-    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId, landing: input.landing }) });
+    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId, currency: input.currency, landing: input.landing }) });
     if (!created.ok) return created;
     const order = await created.json();
     const urls = { returnUrl: `${origin}/pay/return?order=${order.id}`, cancelUrl: `${origin}/pay/cancel?order=${order.id}` };
