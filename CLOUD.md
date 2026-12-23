@@ -93,6 +93,12 @@ npx wrangler@4 secret put HUB_CUSTOMER_KEY
 
 To turn the list off again: `npx wrangler@4 secret delete HUB_CUSTOMER_KEY`.
 
+## Deleting an account
+
+People delete their own account at the bottom of My games (it asks for the password). For someone who writes in, use
+Admin > Accounts > Delete account. Both delete the account, its games, questions and pictures for good. Its orders stay
+for the accounts and tax, without the name or email address. Accounts marked admin cannot be deleted.
+
 ## Two-step sign-in
 
 Admin (site password): after the password comes a 6-digit code from an authenticator app.

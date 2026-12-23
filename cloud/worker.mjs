@@ -249,6 +249,11 @@ async function handle(request, env) {
     const { codes, user } = await response.json();
     return json(200, { ok: true, codes }, await userCookie(env, user, isSecure(url)));
   }
+  // Deletes the signed-in account and its games for good; asks for the password again.
+  if (path === '/api/account/delete' && method === 'POST') {
+    const response = await hub(env, '/account/delete', await whoIs(request, env), { method: 'POST', body: JSON.stringify(await readJson(request, 1024)) });
+    return response.ok ? json(200, { ok: true }, { 'Set-Cookie': cookie(USER, '', 0, isSecure(url)) }) : response;
+  }
   if (path === '/api/logout' && method === 'POST') {
     const headers = new Headers({ 'Content-Type': 'application/json' });
     for (const name of [ADMIN, USER]) headers.append('Set-Cookie', cookie(name, '', 0, isSecure(url)));
@@ -346,6 +351,7 @@ async function handle(request, env) {
     }
     if (path === '/api/admin/users' && method === 'GET') return hub(env, '/users', who);
     if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})\/delete$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}/delete`, who, { method: 'POST' });
     if (path === '/api/admin/pricing' && method === 'GET') return hub(env, '/pricing', who);
     if (path === '/api/admin/pricing' && method === 'PUT') return hub(env, '/pricing', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
     if (path === '/api/admin/orders' && method === 'GET') return hub(env, '/orders', who);
