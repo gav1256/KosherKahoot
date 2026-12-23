@@ -95,6 +95,8 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, slug TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER, author TEXT, data TEXT NOT NULL)`);
     try { this.sql.exec(`ALTER TABLE submissions ADD COLUMN question_id TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (name TEXT NOT NULL, idx INTEGER NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (name, idx))`);
+    // The game a picture was uploaded for. NULL: uploaded before 24 Dec 2026 (see assignOldPictures).
+    try { this.sql.exec(`ALTER TABLE images ADD COLUMN slug TEXT`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', pass TEXT NOT NULL, created_at INTEGER NOT NULL, member_until INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0)`);
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     // Launch-offer phone time left (NULL = not used yet, the full grant).
@@ -204,6 +206,11 @@ export class Hub extends DurableObject {
     const record = { slug, title: en, titleHe: he, createdAt: Date.now(), owner, theme, ...(owner === 'guest' ? { guestUntil: Date.now() + GUEST_HOURS * 3600000 } : {}) };
     const response = await this.room(slug).fetch('https://room/internal/init', { method: 'POST', body: JSON.stringify({ slug, title: en, titleHe: he, origin, quiz: startQuiz }) });
     if (!response.ok && response.status !== 409) throw new AppError((await response.json().catch(() => ({}))).error || 'Could not create the game.', response.status);
+    // The account can be deleted while the game is being set up.
+    if (owner !== 'admin' && owner !== 'guest' && !this.user(owner)) {
+      await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' });
+      throw new AppError('Sign in again.', 401);
+    }
     this.saveGames([...this.games(), record]);
     await this.pushEntitlement(record);
     if (owner === 'guest') await this.scheduleAlarm();
@@ -526,9 +533,12 @@ export class Hub extends DurableObject {
     requireThat(!user.isAdmin, 'Admin accounts cannot be deleted here.', 409);
     // Cards on hold are charged or released before anything goes, so if Stripe doesn't answer the account is still whole.
     for (const game of this.games().filter(g => g.owner === id && g.hold)) await this.settleHold(game.slug);
-    // Asked again each time: a game can be made in another tab while these are being deleted.
+    // Asked again each time: a game can be made in another tab while these are being deleted (createGame checks too).
     for (let game; (game = this.games().find(g => g.owner === id));) await this.deleteGame(game.slug);
     this.sql.exec(`DELETE FROM call_checks WHERE user_id = ?`, id);
+    // The month's sign-up count stays right without the account (hubFeed).
+    const month = `deletedSignups:${monthOf(user.createdAt)}`;
+    this.ctx.storage.kv.put(month, (this.ctx.storage.kv.get(month) ?? 0) + 1);
     this.sql.exec(`DELETE FROM users WHERE id = ?`, id);
     for (const kind of ['password', 'call']) this.clearStrikes(`${kind}:${id}`);
     return { ok: true };
@@ -846,7 +856,7 @@ export class Hub extends DurableObject {
       const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
       const orders = this.paidOrders(month).map(o => orderInIls(o, s)).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
       const activity = [...this.sql.exec(`SELECT COUNT(*) AS games, COALESCE(SUM(lobbies), 0) AS lobbies FROM activity WHERE month = ?`, month)][0] ?? {};
-      const signups = [...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0;
+      const signups = ([...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0) + (this.ctx.storage.kv.get(`deletedSignups:${month}`) ?? 0);
       return feedMonth(this.report(month), { orders, activity, signups, customers: customerCounts(orders, firstPaid, month) });
     }).filter((r, i, all) => r.gross || r.sessions || r.signups || all.slice(0, i).some(x => x.gross || x.sessions || x.signups));
     const since = Date.UTC(new Date().getUTCFullYear() - 1, 0, 1);
@@ -879,19 +889,38 @@ export class Hub extends DurableObject {
   }
   listOrders() { return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id ORDER BY o.created_at DESC LIMIT 300`)]; }
 
+  // Pictures from before each one was saved with its game: give each to the one game that uses it. A picture
+  // that several games name stays without a game, so deleting one of them cannot take it from the others.
+  async assignOldPictures() {
+    if (this.ctx.storage.kv.get('pictures-v1')) return;
+    const users = new Map(), add = (name, slug) => users.set(name, (users.get(name) ?? new Set()).add(slug));
+    for (const { slug } of this.games()) {
+      const response = await this.room(slug).fetch('https://room/internal/pictures');
+      // Without every game's list a shared picture could look like one game's own.
+      if (!response.ok && response.status !== 404) throw new AppError('A game did not answer. Please try again.', 502);
+      if (response.ok) for (const name of (await response.json()).pictures) add(name, slug);
+    }
+    for (const row of this.sql.exec(`SELECT slug, data FROM submissions`)) {
+      const { image } = JSON.parse(row.data);
+      if (image) add(image.replace(/^\/uploads\//, ''), row.slug);
+    }
+    for (const [name, slugs] of users) if (slugs.size === 1) this.sql.exec(`UPDATE images SET slug = ? WHERE name = ? AND slug IS NULL`, [...slugs][0], name);
+    this.ctx.storage.kv.put('pictures-v1', true);
+  }
   async deleteGame(slug) {
-    const games = this.games(), game = games.find(g => g.slug === slug);
-    requireThat(game, 'This game does not exist.', 404);
+    requireThat(this.game(slug), 'This game does not exist.', 404);
     requireThat(slug !== DEFAULT_GAME.slug, 'The first game cannot be deleted here.', 409);
     // Phones that joined are paid for before the count goes with the game.
-    if (game.hold) { await this.settleHold(slug); return this.deleteGame(slug); }
-    if (game.code) this.ctx.storage.kv.delete(`code:${game.code}`);
-    // Pictures only this game used go too (guest games especially).
-    const pictures = await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' }).then(r => r.json()).then(r => r.pictures).catch(() => []);
-    // Pictures of sent questions that never made it into the game go as well.
-    const sent = [...this.sql.exec(`SELECT data FROM submissions WHERE slug = ?`, slug)].flatMap(r => JSON.parse(r.data).image?.replace(/^\/uploads\//, '') ?? []);
+    if (this.game(slug).hold) { await this.settleHold(slug); return this.deleteGame(slug); }
+    await this.assignOldPictures();
+    const response = await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' });
+    requireThat(response.ok, 'The game could not be deleted. Please try again.', 502);
+    // Read only now: other games may have been made or paid for while the room was being emptied.
+    const games = this.games(), code = games.find(g => g.slug === slug)?.code;
+    if (code) this.ctx.storage.kv.delete(`code:${code}`);
     this.sql.exec(`DELETE FROM submissions WHERE slug = ?`, slug);
-    for (const name of new Set([...(pictures ?? []), ...sent])) this.sql.exec(`DELETE FROM images WHERE name = ?`, name);
+    // Every picture uploaded for this game, also ones no longer in it, and no other game's.
+    this.sql.exec(`DELETE FROM images WHERE slug = ?`, slug);
     this.saveGames(games.filter(g => g.slug !== slug));
     return { ok: true };
   }
@@ -949,10 +978,11 @@ export class Hub extends DurableObject {
     });
   }
 
-  putImage(name, type, bytes) {
+  putImage(name, type, bytes, slug) {
+    requireThat(this.game(slug), 'This game does not exist.', 404);
     requireThat(/^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(name) && bytes.length > 0 && bytes.length <= MAX_IMAGE_BYTES, 'Invalid image.');
     for (let i = 0, idx = 0; i < bytes.length; i += CHUNK, idx++) {
-      this.sql.exec(`INSERT OR REPLACE INTO images (name, idx, type, data) VALUES (?, ?, ?, ?)`, name, idx, type, bytes.subarray(i, i + CHUNK));
+      this.sql.exec(`INSERT OR REPLACE INTO images (name, idx, type, data, slug) VALUES (?, ?, ?, ?, ?)`, name, idx, type, bytes.subarray(i, i + CHUNK), slug);
     }
   }
   getImage(name) {
@@ -1141,7 +1171,7 @@ export class Hub extends DurableObject {
         return json(200, await this.decide(match[1], match[2], await request.json().catch(() => ({})), who));
       }
       if ((match = /^\/images\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path))) {
-        if (method === 'PUT') { this.putImage(match[1], request.headers.get('content-type') || 'application/octet-stream', new Uint8Array(await request.arrayBuffer())); return json(201, { ok: true }); }
+        if (method === 'PUT') { this.putImage(match[1], request.headers.get('content-type') || 'application/octet-stream', new Uint8Array(await request.arrayBuffer()), url.searchParams.get('game')); return json(201, { ok: true }); }
         const image = this.getImage(match[1]);
         requireThat(image, 'Image not found.', 404);
         return new Response(image.bytes, { headers: { 'Content-Type': image.type, 'Cache-Control': 'public, max-age=31536000, immutable' } });
