@@ -123,8 +123,8 @@
   const day = t => t ? new Date(t).toLocaleDateString('he-IL') : '—';
   function usersPage() {
     return `<div class="card"><h2>${bi('חשבונות', 'Accounts')}</h2>${extra.users.length ? extra.users.map(u => `<div class="user-row"><div><strong dir="ltr">${esc(u.email)}</strong>${u.name ? ` · ${esc(u.name)}` : ''}</div>
-      <div class="hint">${esc(`${u.games} משחקים · ${u.memberUntil > Date.now() ? `מנוי עד ${day(u.memberUntil)} · ${u.phoneMinutes ?? 0} דקות` : 'חינם'}${u.isAdmin ? ' · מנהל' : ''}${u.twoStep ? ' · כניסה בשני שלבים' : ''}`)} · ${esc(`${u.games} games · ${u.memberUntil > Date.now() ? `member · ${u.phoneMinutes ?? 0} min` : 'free'}`)}</div>
-      <div class="actions">${button('member30', u.id, '+30 ימי מנוי', '+30 member days', 'small ok')}${u.memberUntil > Date.now() ? button('member0', u.id, 'ביטול מנוי', 'End membership', 'small bad') : ''}${button('setpass', u.id, 'סיסמה חדשה', 'New password', 'small alt')}${u.twoStep ? button('twostep0', u.id, 'כיבוי כניסה בשני שלבים', 'Turn off two-step sign-in', 'small alt') : ''}</div></div>`).join('') : bi('עדיין אין חשבונות', 'No accounts yet')}</div>`;
+      <div class="hint">${esc(`${u.games} משחקים · ${u.memberUntil > Date.now() ? `מנוי עד ${day(u.memberUntil)} · ${u.phoneMinutes ?? 0} דקות` : 'חינם'}${u.isAdmin ? ' · מנהל' : ''}${u.twoStep ? ' · כניסה בשני שלבים' : ''}${u.notCustomer ? ' · לא ברשימת הלקוחות' : ''}`)} · ${esc(`${u.games} games · ${u.memberUntil > Date.now() ? `member · ${u.phoneMinutes ?? 0} min` : 'free'}${u.notCustomer ? ' · not in the customer list' : ''}`)}</div>
+      <div class="actions">${button('member30', u.id, '+30 ימי מנוי', '+30 member days', 'small ok')}${u.memberUntil > Date.now() ? button('member0', u.id, 'ביטול מנוי', 'End membership', 'small bad') : ''}${button('setpass', u.id, 'סיסמה חדשה', 'New password', 'small alt')}${u.twoStep ? button('twostep0', u.id, 'כיבוי כניסה בשני שלבים', 'Turn off two-step sign-in', 'small alt') : ''}${u.notCustomer ? button('customer1', u.id, 'החזרה לרשימת הלקוחות', 'Put back in customer list', 'small alt') : button('customer0', u.id, 'חשבון שלי: לא לקוח', 'My own account: not a customer', 'small alt')}${u.isAdmin ? '' : button('deluser', u.id, 'מחיקת החשבון', 'Delete account', 'small bad')}</div></div>`).join('') : bi('עדיין אין חשבונות', 'No accounts yet')}</div>`;
   }
   function pricesPage() {
     const p = extra.pricing, n = (id, v, step = '1') => `<input id="${id}" type="number" min="0" step="${step}" value="${esc(v)}" style="width:110px" dir="ltr">`;
@@ -188,11 +188,20 @@
     if (action === 'remove-pic') { editPic = null; document.getElementById('epic')?.remove(); return; }
     if (action === 'edit') { editing = id; const q = subs.find(x => x.id === id)?.question; editPic = q?.image ? { image: q.image, zoom: q.zoom ?? 3, focusX: q.focusX ?? 50, focusY: q.focusY ?? 50 } : null; render(); return; }
     if (action === 'cancel') { editing = null; render(); return; }
-    if (['member30', 'member0', 'setpass', 'twostep0', 'line-online', 'line-pc'].includes(action)) {
+    if (['member30', 'member0', 'setpass', 'twostep0', 'customer0', 'customer1', 'deluser', 'line-online', 'line-pc'].includes(action)) {
       try {
         if (action === 'member30') await api(`/api/admin/users/${id}`, { addPhoneMinutes: extra.pricing?.member?.minutes ?? 0, memberDays: 30 });
         if (action === 'member0' && confirm('לבטל את המנוי? · End the membership?')) await api(`/api/admin/users/${id}`, { memberDays: 0 });
         if (action === 'twostep0' && confirm('לכבות את הכניסה בשני שלבים בחשבון הזה? · Turn off two-step sign-in for this account?')) await api(`/api/admin/users/${id}`, { twoStep: false });
+        if (action === 'customer0' || action === 'customer1') await api(`/api/admin/users/${id}`, { notCustomer: action === 'customer0' });
+        if (action === 'deluser') {
+          // Cannot be undone, so the email address has to be typed.
+          const email = extra.users.find(u => u.id === id)?.email, typed = prompt(`למחיקת החשבון וכל המשחקים שלו לתמיד, כתבו את האימייל שלו · To delete this account and all its games for good, type its email address:\n${email}`);
+          if (typed !== null) {
+            if (typed.trim().toLowerCase() !== email) throw new Error('האימייל לא תואם, החשבון לא נמחק · The email does not match. Nothing was deleted.');
+            await api(`/api/admin/users/${id}/delete`, {}); note = `<div class="card msg ok">${bi('החשבון נמחק', 'Account deleted')}</div>`;
+          }
+        }
         if (action === 'setpass') { const pw = prompt('סיסמה חדשה (לפחות 6 תווים) · New password (6+ characters)'); if (pw) { await api(`/api/admin/users/${id}`, { password: pw }); note = `<div class="card msg ok">${bi('הסיסמה נקבעה', 'Password set')}</div>`; } }
         if (action === 'line-online' || action === 'line-pc') { el.disabled = true; await api('/api/admin/phone-line', { target: action === 'line-online' ? 'online' : 'pc' }); }
       } catch (error) { note = `<div class="card msg err">${esc(error.message)}</div>`; }

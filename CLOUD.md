@@ -89,6 +89,12 @@ npx wrangler@4 deploy
 
 The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
 
+After a deploy that adds or changes pages, tell Bing and the other IndexNow engines:
+
+```sh
+node scripts/indexnow.mjs
+```
+
 ## Business dashboard hub feed
 
 `GET /api/hub/v1` gives the owner's business dashboard KavPop!'s monthly figures and the notes users sent from
@@ -97,6 +103,24 @@ The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
 ```sh
 npx wrangler@4 secret put HUB_TOKEN
 ```
+
+### Customer list
+
+`GET /api/hub/v1/customers` gives the same dashboard one record per account, encrypted (format: [HUB.md](HUB.md)).
+It answers 404 until its own key is set. Deploy first and check that https://kavpop.com/privacy shows "Customer
+records and use of AI", then make the key in Kav Hub (Customers > Connect and import) and set it:
+
+```sh
+npx wrangler@4 secret put HUB_CUSTOMER_KEY
+```
+
+To turn the list off again: `npx wrangler@4 secret delete HUB_CUSTOMER_KEY`.
+
+## Deleting an account
+
+People delete their own account at the bottom of My games (it asks for the password). For someone who writes in, use
+Admin > Accounts > Delete account. Both delete the account, its games, questions and pictures for good. Its orders stay
+for the accounts and tax, without the name or email address. Accounts marked admin cannot be deleted.
 
 ## Two-step sign-in
 

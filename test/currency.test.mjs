@@ -156,3 +156,26 @@ test('paying per phone: charged by itself 12 hours after the last call, or when 
   await s.call(`/api/games/${used}/finish-phones`, { body: {} });
   assert.equal(s.orders().at(-1).status, 'hold-lost');
 });
+
+test('deleting an account settles its card holds first, and lets a late one go', async t => {
+  const s = await site(t), first = await s.newGame(), second = await s.newGame();
+  await s.open(second, 30, 'USD');
+  await s.join(second, [...s.web(20), ...s.callers(0, 20)]);
+  // A checkout page still open when the account goes.
+  assert.equal((await s.call('/api/buy', { body: { kind: 'phones', slug: first, phones: 30, currency: 'USD' } })).status, 200);
+  const late = s.orders().at(-1).id, remove = () => s.call('/api/account/delete', { body: { password: 'secret-123' } });
+
+  // Stripe is down: nothing is deleted.
+  s.stripe.down = true;
+  assert.equal((await remove()).status, 502);
+  assert.equal((await s.get('/api/games')).games.length, 2);
+  s.stripe.down = false;
+  assert.equal((await remove()).status, 200);
+  assert.deepEqual([s.orders()[0].status, s.orders()[0].amount], ['paid', 12]);
+
+  const sale = [...s.sales.values()].at(-1);
+  assert.equal(sale.order, late);
+  await s.hub.markHeld(late, { amount: sale.amount / 100, currency: 'USD', paymentId: 'pi_2' });
+  assert.equal(sale.status, 'canceled');
+  assert.equal(s.orders().find(o => o.id === late).status, 'released');
+});

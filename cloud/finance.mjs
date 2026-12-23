@@ -47,6 +47,9 @@ export function cleanFinance(input) {
   };
 }
 
+// The conversion every report uses (also the customer list, cloud/customers.mjs).
+export { toIls };
+
 export const monthOf = t => new Date(t).toISOString().slice(0, 7);
 export function lastMonths(count, now = Date.now()) {
   const d = new Date(now), out = [];

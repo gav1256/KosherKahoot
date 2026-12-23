@@ -35,6 +35,8 @@ window.KPLang = (() => {
   document.documentElement.dataset.lang2 = secondary || 'none';
 
   const YI = {
+    'מחיקת החשבון': 'אויסמעקן דעם חשבון', 'מחיקת החשבון לתמיד': 'אויסמעקן מיין חשבון אויף אייביג', 'החשבון נמחק.': 'דער חשבון איז אויסגעמעקט.', 'לדף הבית': 'צום הויפט־בלאט',
+    'החשבון, המשחקים, השאלות והתמונות יימחקו לתמיד, וגם מנוי, כרטיסים ודקות טלפון שנשארו. אם פתוחים טלפונים במשחק, קודם מחויבים הטלפונים שהצטרפו. אי אפשר לבטל את המחיקה. רישומי תשלום נשמרים כנדרש בחוק.': 'דער חשבון, די שפילן, די פראגעס און די בילדער ווערן אויסגעמעקט אויף אייביג, און אויך אן אבאנענט, בילעטן און טעלעפאן־מינוטן וואס זענען געבליבן. אויב א שפיל האט אפענע טעלעפאנען, ווערן קודם גערעכנט די וואס זענען אריין. מען קען עס נישט צוריקציען. באצאל־רעקארדס ווערן געהאלטן ווי דאס געזעץ פארלאנגט.',
     // top bar, footer, home
     'הצטרפות למשחק': 'אריינגיין אין א שפיל', 'הקוד שעל המסך': 'דער קאד אויפן סקרין', 'לא מצאנו משחק עם הקוד הזה': 'מיר האבן נישט געפונען קיין שפיל מיט דעם קאד',
     'כניסה למשחק': 'גייט אריין', 'להנחות משחק': 'פירן א שפיל', 'המשחקים שלי': 'מיינע שפילן', 'פתיחת חשבון': 'עפנט א חשבון',
@@ -101,6 +103,8 @@ window.KPLang = (() => {
     'הנוסח המחייב הוא העברי.': 'דער גילטיגער טעקסט איז דער העברעישער.',
   };
   const FR = {
+    'Delete account': 'Supprimer le compte', 'Delete my account for good': 'Supprimer définitivement mon compte', 'Your account was deleted.': 'Votre compte a été supprimé.', 'Home page': 'Page d’accueil',
+    'Your account, games, questions and pictures are deleted for good, and so are any membership, passes and phone minutes you have left. If a game has phones open, the phones that joined are charged first. This cannot be undone. Payment records are kept as the law requires.': 'Votre compte, vos jeux, vos questions et vos images sont supprimés définitivement, ainsi que l’abonnement, les pass et les minutes de téléphone restants. Si une partie a des téléphones ouverts, ceux qui ont rejoint sont d’abord débités. C’est irréversible. Les données de paiement sont conservées comme la loi l’exige.',
     'Join a game': 'Rejoindre une partie', 'The code on the screen': 'Le code à l’écran', 'No game has this code': 'Aucune partie avec ce code',
     'Join': 'Entrer', 'Host a game': 'Animer une partie', 'My games': 'Mes parties', 'Create an account': 'Créer un compte',
     'Play as a guest, no sign-up': 'Jouer en invité, sans inscription', 'My guest game': 'Ma partie invité', 'Prices': 'Tarifs', 'Sign out': 'Déconnexion', 'Also by us: CallKav': 'Aussi chez nous : CallKav', 'Sign in': 'Connexion', 'My game': 'Ma partie',

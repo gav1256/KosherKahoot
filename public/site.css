@@ -178,8 +178,8 @@ h1 .bi .en{color:var(--k-on-page-muted)}
 /* Home, my games, prices, admin pages (platform) */
 #acct{display:contents}
 .home{max-width:720px}
-.code-card h1{color:var(--ink)}
-.code-card h1 .en{color:var(--muted)}
+.code-card h2{color:var(--ink);font-size:clamp(32px,5vw,44px);line-height:1.05;margin:0 0 10px}
+.code-card h2 .en{color:var(--muted)}
 .code-input{font-size:54px;font-weight:800;text-align:center;letter-spacing:.18em;padding:10px;margin:4px 0 8px}
 .btn.wide{grid-column:1/-1;font-size:26px;padding:12px}
 .buy{margin:8px 0}
@@ -193,8 +193,8 @@ h1 .bi .en{color:var(--k-on-page-muted)}
 .user-row:first-of-type{border-top:0}
 /* Home: about + FAQ (static in home.html, for visitors and search engines). */
 .kp-about{max-width:980px;margin:0 auto;padding:0 max(16px,3vw) 48px}
-.kp-about h2{display:flex;flex-direction:column;margin:0 0 10px;font-size:28px;line-height:1.15}
-.kp-about h2 .en{font-size:17px;color:var(--k-muted);font-weight:600}
+.kp-about h1,.kp-about h2{display:flex;flex-direction:column;margin:0 0 10px;font-size:28px;line-height:1.15}
+.kp-about h1 .en,.kp-about h2 .en{font-size:17px;color:var(--k-muted);font-weight:600}
 .kp-about p{font-size:18px;line-height:1.55;margin:0 0 8px}
 .kp-about p.en{font-size:16px;color:var(--k-muted)}
 .kp-steps{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;counter-reset:s}
