@@ -1,5 +1,5 @@
-// Prices and checkout in the visitor's currency, through the whole online server
-// with a stand-in for Stripe.
+// Prices, paying per phone and membership in the visitor's currency, through the whole
+// online server with a stand-in for Stripe.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,20 +7,33 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-test('visitors see and pay in the currency of their country', async t => {
+async function site(t) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kavpop-currency-'));
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
-  const sessions = new Map();
+  // Checkout sessions and payment intents share one record: { amount, currency, order, manual, status, received }.
+  const sales = new Map(), asked = [];
+  const intent = (id, s) => ({ id: `pi_${id}`, status: s.status, amount_received: s.received ?? 0, latest_charge: { balance_transaction: s.received ? { currency: 'usd', fee: 117, exchange_rate: s.currency === 'usd' ? null : 1.25, fee_details: [{ description: 'conversion' }] } : null } });
   const stripe = http.createServer(async (request, response) => {
     let raw = ''; for await (const chunk of request) raw += chunk;
-    const reply = data => { response.setHeader('content-type', 'application/json'); response.end(JSON.stringify(data)); };
-    if (request.method === 'POST') {
-      const form = new URLSearchParams(raw), id = `cs_${sessions.size + 1}`;
-      sessions.set(id, { currency: form.get('line_items[0][price_data][currency]'), amount: Number(form.get('line_items[0][price_data][unit_amount]')), order: form.get('client_reference_id') });
-      return reply({ id, url: `https://stripe.test/${id}` });
+    const reply = (data, status = 200) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(data)); };
+    const form = new URLSearchParams(raw), url = new URL(request.url, 'http://stripe'), action = /payment_intents\/pi_(\d+)(?:\/(capture|cancel))?/.exec(url.pathname);
+    if (action) {
+      const s = sales.get(action[1]);
+      asked.push([action[2] ?? 'read', Number(form.get('amount_to_capture'))]);
+      if (stripe.down) return reply({ error: { code: 'api_error' } }, 500);
+      if (action[2] && s.status !== 'requires_capture') return reply({ error: { code: 'payment_intent_unexpected_state' } }, 400);
+      if (action[2] === 'capture') { s.status = 'succeeded'; s.received = Number(form.get('amount_to_capture')); }
+      if (action[2] === 'cancel') s.status = 'canceled';
+      return reply(intent(action[1], s));
     }
-    const s = sessions.get(/sessions\/(cs_\d+)/.exec(request.url)[1]);
-    reply({ status: 'complete', payment_status: 'paid', currency: s.currency, amount_total: s.amount, client_reference_id: s.order, payment_intent: { id: 'pi_1', latest_charge: { balance_transaction: { currency: 'usd', fee: 117, exchange_rate: s.currency === 'usd' ? null : 1.25, fee_details: [{ description: 'conversion' }] } } } });
+    if (request.method === 'POST') {
+      const id = String(sales.size + 1), manual = form.get('payment_intent_data[capture_method]') === 'manual';
+      const amount = Number(form.get('line_items[0][price_data][unit_amount]'));
+      sales.set(id, { currency: form.get('line_items[0][price_data][currency]'), amount, order: form.get('client_reference_id'), manual, status: manual ? 'requires_capture' : 'succeeded', received: manual ? 0 : amount });
+      return reply({ id: `cs_${id}`, url: `https://stripe.test/${id}` });
+    }
+    const id = /sessions\/cs_(\d+)/.exec(url.pathname)[1], s = sales.get(id);
+    reply({ status: 'complete', payment_status: s.manual ? 'unpaid' : 'paid', currency: s.currency, amount_total: s.amount, client_reference_id: s.order, payment_intent: intent(id, s) });
   });
   await new Promise(resolve => stripe.listen(0, '127.0.0.1', resolve));
   t.after(() => stripe.close());
@@ -36,27 +49,110 @@ test('visitors see and pay in the currency of their country', async t => {
     if (response.headers.get('set-cookie')) cookie = response.headers.get('set-cookie').split(';')[0];
     return response;
   };
-  const prices = async (p, country) => { const { pricing } = await (await call(p, { country })).json(); return [pricing.currency, pricing.passes[1].price]; };
-  assert.deepEqual(await prices('/api/pricing', 'IL'), ['ILS', 99]);
-  assert.deepEqual(await prices('/api/pricing', 'US'), ['USD', 30]);
-  assert.deepEqual(await prices('/api/pricing', 'GB'), ['GBP', 24]);
-  assert.deepEqual(await prices('/api/pricing?currency=ILS', 'US'), ['ILS', 99]);
-  assert.deepEqual(await prices('/api/pricing?currency=EUR', 'US'), ['USD', 30]);
-
-  assert.equal((await call('/api/account/signup', { body: { email: 'us-buyer@example.com', password: 'secret-123', name: 'Dov' } })).status, 200);
-  const { slug } = await (await call('/api/games', { body: { title: 'Party' } })).json();
-  const buy = currency => call('/api/buy', { body: { kind: 'pass', slug, passId: 'p100', currency } });
-  assert.equal((await buy('EUR')).status, 400);
-  assert.equal((await buy('USD')).status, 200);
-  assert.equal((await buy('GBP')).status, 200);
-  assert.deepEqual([...sessions.values()].map(s => [s.currency, s.amount]), [['usd', 3000], ['gbp', 2400]]);
-  for (const s of sessions.values()) assert.equal((await call(`/pay/return?order=${s.order}`)).headers.get('location'), `/games?paid=${slug}`);
-  const { games } = await (await call('/api/games')).json();
-  assert.deepEqual([games[0].players, games[0].callers, games[0].plan], [200, 100, 'pass']);
-
+  const get = async p => (await call(p)).json();
+  assert.equal((await call('/api/account/signup', { body: { email: 'buyer@example.com', password: 'secret-123', name: 'Dov' } })).status, 200);
+  const newGame = async () => (await (await call('/api/games', { body: { title: 'Party' } })).json()).slug;
+  const room = async slug => (await env.ROOM.instance(slug)).object;
+  // Players as the phone line and the join page would add them.
+  const join = async (slug, identities) => { const r = await room(slug); r.store.transact(d => { for (const identity of identities) d.game.players.push({ id: identity, identity, name: identity, score: 0, connected: true }); }); r.countPhones(); };
+  const callers = (from, n) => Array.from({ length: n }, (_, i) => `phone:${from + i}`);
+  const web = n => Array.from({ length: n }, (_, i) => `web:${i}`);
   const hub = await env.HUB.instance('hub');
+  const orders = () => [...hub.object.sql.exec(`SELECT * FROM orders ORDER BY created_at, rowid`)];
+  const open = async (slug, phones, currency) => {
+    const response = await call('/api/buy', { body: { kind: 'phones', slug, phones, currency } });
+    assert.equal(response.status, 200, await response.clone().text());
+    return (await call(`/pay/return?order=${orders().at(-1).id}`)).headers.get('location');
+  };
+  return { call, get, newGame, join, callers, web, hub: hub.object, hubCall: hub, orders, open, sales, asked, stripe };
+}
+
+test('visitors see and pay in the currency of their country', async t => {
+  const s = await site(t);
+  const prices = async (p, country) => { const { pricing } = await (await s.call(p, { country })).json(); return [pricing.currency, pricing.phone.each, pricing.phone.min]; };
+  assert.deepEqual(await prices('/api/pricing', 'IL'), ['ILS', 2, 25]);
+  assert.deepEqual(await prices('/api/pricing', 'US'), ['USD', 0.6, 8]);
+  assert.deepEqual(await prices('/api/pricing', 'GB'), ['GBP', 0.5, 6]);
+  assert.deepEqual(await prices('/api/pricing?currency=ILS', 'US'), ['ILS', 2, 25]);
+  assert.deepEqual(await prices('/api/pricing?currency=EUR', 'US'), ['USD', 0.6, 8]);
+
+  const buy = currency => s.call('/api/buy', { body: { kind: 'member', currency } });
+  assert.equal((await buy('EUR')).status, 400);
+  for (const currency of ['USD', 'GBP']) {
+    assert.equal((await buy(currency)).status, 200);
+    assert.equal((await s.call(`/pay/return?order=${s.orders().at(-1).id}`)).headers.get('location'), '/games?paid=member');
+  }
+  assert.deepEqual([...s.sales.values()].map(x => [x.currency, x.amount]), [['usd', 3000], ['gbp', 2400]]);
   const month = new Date().toISOString().slice(0, 7);
-  const money = await (await hub.handle(new Request(`https://hub/money?month=${month}`, { headers: { 'x-kk-who': '{"admin":true}' } }))).json();
+  const money = await (await s.hubCall.handle(new Request(`https://hub/money?month=${month}`, { headers: { 'x-kk-who': '{"admin":true}' } }))).json();
   assert.deepEqual(money.orders.map(o => [o.currency, o.amount, o.fee]).sort(), [['GBP', 24, 0.94], ['USD', 30, 1.17]]);
   assert.equal(money.report.gross, Math.round((30 * 3.7 + 24 * 1.28 * 3.7) * 100) / 100);
+});
+
+test('paying per phone: held first, then charged for the phones that joined', async t => {
+  const s = await site(t), slug = await s.newGame();
+  assert.equal((await s.get('/api/games')).games[0].under, 20);
+  assert.equal(await s.open(slug, 40, 'USD'), '/games?paid=phones');
+  assert.deepEqual([s.sales.get('1').amount, s.sales.get('1').manual], [2400, true]);
+  let g = (await s.get('/api/games')).games[0];
+  assert.deepEqual([g.plan, g.callers, g.phoneMinutes, g.hold.phones, g.hold.amount, g.hold.paymentId], ['phones', 40, 800, 0, 0, undefined]);
+  // Coming back to the page twice changes nothing; a second hold is refused.
+  assert.equal((await s.call(`/pay/return?order=${s.orders()[0].id}`)).headers.get('location'), '/games?paid=phones');
+  assert.equal((await s.call('/api/buy', { body: { kind: 'phones', slug, phones: 60, currency: 'USD' } })).status, 409);
+
+  // 15 phones, then a new round with 5 of them again and 5 others: 20 different phones.
+  await s.join(slug, [...s.web(10), ...s.callers(0, 15)]);
+  await s.join(slug, s.callers(10, 10));
+  g = (await s.get('/api/games')).games[0];
+  assert.deepEqual([g.hold.phones, g.hold.amount, g.hold.free], [20, 12, false]);
+
+  // Stripe is down: the phones close, and the retry asks for the same amount.
+  s.stripe.down = true;
+  assert.equal((await s.call(`/api/games/${slug}/finish-phones`, { body: {} })).status, 502);
+  assert.equal((await s.get('/api/games')).games[0].hold.settling, true);
+  s.stripe.down = false;
+  await s.hub.settleDueHolds();
+  assert.deepEqual(s.asked, [['capture', 1200], ['capture', 1200]]);
+  const order = s.orders()[0];
+  assert.deepEqual([order.status, order.amount, order.players, order.fee], ['paid', 12, 20, 1.17]);
+  g = (await s.get('/api/games')).games[0];
+  assert.deepEqual([g.hold, g.plan, g.lastCharge.amount], [null, 'promo', 12]);
+  assert.equal((await s.call(`/api/games/${slug}/finish-phones`, { body: {} })).status, 409);
+});
+
+test('paying per phone: nothing is charged for a small game, no phones, or a lost game', async t => {
+  const s = await site(t), small = await s.newGame();
+  await s.open(small, 30, 'ILS');
+  await s.join(small, [...s.web(9), ...s.callers(0, 10)]);
+  assert.deepEqual(await (await s.call(`/api/games/${small}/finish-phones`, { body: {} })).json(), { ok: true, phones: 10, amount: 0, currency: 'ILS' });
+  const quiet = await s.newGame();
+  await s.open(quiet, 30, 'ILS');
+  await s.join(quiet, s.web(60));
+  assert.equal((await (await s.call(`/api/games/${quiet}/finish-phones`, { body: {} })).json()).amount, 0);
+  // Deleting a game charges for its phones first.
+  const gone = await s.newGame();
+  await s.open(gone, 30, 'ILS');
+  await s.join(gone, [...s.web(20), ...s.callers(0, 5)]);
+  assert.equal((await s.call(`/api/games/${gone}/delete`, { body: {} })).status, 200);
+  assert.deepEqual(s.orders().map(o => [o.status, o.amount]), [['released', 60], ['released', 60], ['paid', 25]]);
+  assert.deepEqual(s.asked, [['cancel', 0], ['cancel', 0], ['capture', 2500]]);
+});
+
+test('paying per phone: charged by itself 12 hours after the last call, or when the days are over', async t => {
+  const s = await site(t), used = await s.newGame(), unused = await s.newGame(), hour = 3600000;
+  await s.open(used, 50, 'GBP');
+  await s.open(unused, 50, 'GBP');
+  await s.join(used, [...s.web(20), ...s.callers(0, 30)]);
+  await s.hub.settleDueHolds(Date.now() + 11 * hour);
+  assert.equal(s.asked.length, 0);
+  await s.hub.settleDueHolds(Date.now() + 13 * hour);
+  assert.deepEqual(s.asked, [['capture', 1500]]);
+  await s.hub.settleDueHolds(Date.now() + 73 * hour);
+  assert.deepEqual(s.asked.at(-1), ['cancel', 0]);
+  // A hold that Stripe already let go is recorded, not charged.
+  await s.open(used, 50, 'GBP');
+  await s.join(used, [...s.web(20), ...s.callers(100, 30)]);
+  s.sales.get('3').status = 'canceled';
+  await s.call(`/api/games/${used}/finish-phones`, { body: {} });
+  assert.equal(s.orders().at(-1).status, 'hold-lost');
 });

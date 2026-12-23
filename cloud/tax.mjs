@@ -294,7 +294,7 @@ export function taxCsv(pack, biz, { orders, entries }, s) {
   const tx = [[], ['Transactions'], ['Date', 'Type', 'Business', 'Category', 'Schedule C line', 'Description', 'Currency', 'Amount', 'Payment fee', 'Refunded', 'USD (net of refund)', 'Reference']];
   for (const o of [...orders].sort((a, b) => a.paid_at - b.paid_at)) {
     const f = orderFee(o, s), cur = saleCurrency(o);
-    tx.push([new Date(o.paid_at).toISOString().slice(0, 10), 'sale', 'KavPop!', o.kind === 'member' ? 'Membership' : o.kind === 'minutes' ? 'Extra minutes' : `Pass ${o.players ?? ''}`, '1', o.email ?? '', cur, money(o.amount), `${money(f.fee)}${f.estimated ? ' (est.)' : ''}`, money(o.refunded ?? 0), money(usd(o.amount - (o.refunded ?? 0), cur)), o.provider_id ?? o.id]);
+    tx.push([new Date(o.paid_at).toISOString().slice(0, 10), 'sale', 'KavPop!', o.kind === 'member' ? 'Membership' : o.kind === 'minutes' ? 'Extra minutes' : o.kind === 'phones' ? `${o.players} phones` : `Pass ${o.players ?? ''}`, '1', o.email ?? '', cur, money(o.amount), `${money(f.fee)}${f.estimated ? ' (est.)' : ''}`, money(o.refunded ?? 0), money(usd(o.amount - (o.refunded ?? 0), cur)), o.provider_id ?? o.id]);
   }
   for (const e of [...entries].sort((a, b) => String(a.day ?? a.month).localeCompare(String(b.day ?? b.month)))) {
     const c = categoryOf(e.category);

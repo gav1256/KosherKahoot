@@ -153,3 +153,15 @@ test('Phone: the plan limits callers, not web players; a caller who is in can ca
   f.web.join({ name: 'Eli' }, 'two');
   assert.equal(f.store.data.game.players.length, 4);
 });
+
+test('Phone: free call-in stops before the game reaches the free size', async t => {
+  const f = fixture(t); f.game.action('lobby');
+  f.store.transact(d => { d.cloud = { callers: 19, callersUnder: 4 }; });
+  f.web.join({ name: 'Dana' }, 'one'); f.web.join({ name: 'Eli' }, 'two');
+  assert.equal(f.connect(call(0), phone(0)).joined, true);
+  assert.equal(f.connect(call(1), phone(1)).joined, false);
+  await f.bridge.flush?.();
+  assert.match(JSON.stringify([f.store.data.commands, f.requests]), /free only in games with under 4 players/);
+  f.web.join({ name: 'Fay' }, 'three');
+  assert.equal(f.store.data.game.players.length, 4);
+});

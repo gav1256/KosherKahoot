@@ -1212,3 +1212,6 @@ html,body{max-width:100%;overflow-x:hidden}
 
 /* Answer boxes: labels and answers are centred, each in its own language's direction, clear of the rounded border (gav, Dec 2026). */
 .answer-language-label,.answer-language-inputs input[type=text]{text-align:center}
+/* A quiet line for the host under the game controls (free calls full, membership) */
+.host-offer{margin:10px 0 0;padding:9px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.5}
+.host-offer a{font-weight:650;text-underline-offset:3px;white-space:nowrap}

@@ -118,6 +118,11 @@ function paymentsInfo(env, who) {
   const pay = payWays(env, who);
   return { payments: pay[0]?.mode ?? null, pay };
 }
+// The card is held for phones: opens them (cloud/hub.mjs, markHeld).
+async function openPhones(env, orderId, result) {
+  const response = await hub(env, `/orders/${orderId}/held`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, paymentId: result.paymentId }) });
+  return response.ok && (await response.json()).ok;
+}
 // Gives what was bought once a payment provider says the money is in.
 async function settle(env, orderId, result, providerId) {
   const marked = await hub(env, `/orders/${orderId}/paid`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, providerId, fee: result.fee }) });
@@ -150,8 +155,9 @@ async function handle(request, env) {
     if (!/^[a-f0-9-]{36}$/.test(orderId) || typeof sessionId !== 'string') return json(200, { ignored: true });
     const { order } = await (await hub(env, `/orders/${orderId}`)).json().catch(() => ({}));
     if (!order || order.provider !== 'stripe' || order.provider_id !== sessionId) return json(200, { ignored: true });
-    if (order.status === 'paid' || order.status === 'paid-not-given') return json(200, { ok: true });
+    if (['paid', 'paid-not-given', 'held', 'released', 'hold-lost'].includes(order.status)) return json(200, { ok: true });
     const result = await readCheckout(env, sessionId);
+    if (order.kind === 'phones' && result.held && result.customId === orderId) return json(200, { ok: await openPhones(env, orderId, result) });
     if (!result.paid || result.customId !== orderId) return json(200, { paid: false });
     await settle(env, orderId, result, sessionId);
     return json(200, { ok: true });
@@ -198,6 +204,14 @@ async function handle(request, env) {
     const who = await whoIs(request, env);
     const { order } = await (await hub(env, `/orders/${orderId}`)).json();
     requireThat(order && order.user_id === who.uid, 'Sign in with the account that paid, then open this page again.', 403);
+    if (order.kind === 'phones') {
+      if (order.status === 'sent') {
+        const result = await readCheckout(env, order.provider_id);
+        if (!result.held || result.customId !== orderId) return redirect('/plans?paid=0');
+        if (!(await openPhones(env, orderId, result))) return redirect('/plans?paid=0');
+      }
+      return redirect('/games?paid=phones');
+    }
     if (order.status !== 'paid') {
       requireThat(order.provider_id, 'This order was not sent for payment.', 409);
       const stripe = order.provider === 'stripe';
@@ -298,25 +312,28 @@ async function handle(request, env) {
   if ((match = /^\/api\/games\/([a-z0-9-]+)\/delete$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/delete`, await whoIs(request, env), { method: 'POST' });
 
   // ----- prices and paying -----
+  if ((match = /^\/api\/games\/([a-z0-9-]+)\/finish-phones$/.exec(path)) && method === 'POST') return hub(env, `/games/${match[1]}/finish-phones`, await whoIs(request, env), { method: 'POST' });
   if (path === '/api/pricing' && method === 'GET') {
     // In the currency asked for (the prices page's switch), else the one of the visitor's country.
-    const { pricing, forSale } = await (await hub(env, '/pricing')).json(), currencies = currenciesOf(pricing);
+    const { pricing } = await (await hub(env, '/pricing')).json(), currencies = currenciesOf(pricing);
     const currency = [url.searchParams.get('currency'), currencyFor(request.headers.get('cf-ipcountry'))].find(c => currencies.includes(c)) ?? BASE_CURRENCY;
-    return json(200, { pricing: pricingIn(pricing, currency), forSale, currencies });
+    return json(200, { pricing: pricingIn(pricing, currency), currencies });
   }
   if (path === '/api/buy' && method === 'POST') {
     const who = await whoIs(request, env);
     requireThat(who.uid, 'Make an account or sign in first.', 401);
-    const input = await readJson(request, 2048), ways = payWays(env, who);
+    const input = await readJson(request, 2048), phones = input.kind === 'phones';
+    // Only Stripe can hold an amount and charge part of it later.
+    const ways = payWays(env, who).filter(w => !phones || w.id === 'stripe');
     requireThat(ways.length, payWays(env, { admin: true }).length ? 'Payments are in test mode. Only the site admin can try them for now.' : 'Payments are not set up yet. Ask the site admin.', payWays(env, { admin: true }).length ? 403 : 503);
     const way = input.provider === undefined ? ways[0] : ways.find(w => w.id === input.provider);
     requireThat(way, 'This way to pay is not available.', 400);
-    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, passId: input.passId, currency: input.currency, landing: input.landing }) });
+    const created = await hub(env, '/orders', who, { method: 'POST', body: JSON.stringify({ kind: input.kind, slug: input.slug, phones: input.phones, currency: input.currency, landing: input.landing }) });
     if (!created.ok) return created;
     const order = await created.json();
     const urls = { returnUrl: `${origin}/pay/return?order=${order.id}`, cancelUrl: `${origin}/pay/cancel?order=${order.id}` };
     if (way.id === 'stripe') {
-      const pay = await createCheckout(env, { orderId: order.id, amount: order.amount, currency: order.currency, description: order.description, email: order.email, ...urls });
+      const pay = await createCheckout(env, { orderId: order.id, amount: order.amount, currency: order.currency, description: order.description, email: order.email, hold: order.hold, ...urls });
       await hub(env, `/orders/${order.id}/provider`, who, { method: 'POST', body: JSON.stringify({ providerId: pay.sessionId, provider: 'stripe' }) });
       return json(200, { url: pay.url });
     }

@@ -12,24 +12,36 @@
   const themes = { auto: ['לפי התאריך', 'By date'], hanukkah: ['חנוכה: יוונים מול חשמונאים', 'Hanukkah: Greeks vs Maccabees'], animals: ['חיות, בלי קבוצות', 'Animals, no teams'] };
   const num = n => Number(n ?? 0).toLocaleString('en-US');
   const day = d => new Date(d).toLocaleDateString(L.locale(L.primary));
-  const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], promo: ['חינם · מבצע השקה', 'Free · launch offer'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'] };
+  const planNames = { admin: ['ללא הגבלה', 'Unlimited'], free: ['חינם', 'Free'], promo: ['חינם · מבצע השקה', 'Free · launch offer'], member: ['מנוי', 'Member'], pass: ['כרטיס משחק', 'Game pass'], phones: ['תשלום לפי טלפון', 'Pay per phone'] };
   // The quiz's two languages: the main one, and a second one or none.
   const langOpt = (k, selected) => `<option value="${k}" ${selected ? 'selected' : ''}>${esc(L.NAMES[k][0])}</option>`;
   const secondOpts = (first, current) => `<option value="none" ${current && current !== first && current !== 'none' ? '' : 'selected'}>${esc(tx('בלי', 'None'))}</option>${L.LANGS.filter(k => k !== first).map(k => langOpt(k, k === current)).join('')}`;
   let note = '';
   if (params.get('paid') === 'member') note = `<div class="card msg ok">${bi('תודה! המנוי פעיל.', 'Thank you! Your membership is on.')}</div>`;
   else if (params.get('paid') === 'minutes') note = `<div class="card msg ok">${bi('תודה! הדקות נוספו.', 'Thank you! The minutes were added.')}</div>`;
+  else if (params.get('paid') === 'phones') note = `<div class="card msg ok">${bi('הטלפונים פתוחים. עוד לא חויבתם.', 'The phones are open. You have not been charged yet.')}</div>`;
   else if (params.get('paid')) note = `<div class="card msg ok">${bi('תודה! הכרטיס למשחק פעיל.', 'Thank you! The game pass is on.')}</div>`;
 
-  let currency; // the one the prices on the page are in
+  let pricing, currency; // the one the prices on the page are in
+  // Phones open now: how many joined, what that costs so far, and the button that ends it.
+  const holdBox = g => { const h = g.hold, sum = money(h.amount, h.currency);
+    return `<p><b>${bi(`${h.phones} מתוך ${h.callers} טלפונים הצטרפו`, `${h.phones} of ${h.callers} phones joined`, `${h.phones} פון ${h.callers} טעלעפאנען זענען אריין`, `${h.phones} téléphones sur ${h.callers} ont rejoint`)}</b></p>
+      <p>${h.free && h.phones ? bi('המשחק קטן, אז עד עכשיו זה חינם.', 'It is a small game, so it is free so far.') : bi(`לתשלום עד עכשיו: ${sum}`, `To pay so far: ${sum}`, `צו צאלן ביז יעצט: ${sum}`, `À payer pour l’instant : ${sum}`)}</p>
+      <p class="hint">${h.settling ? bi('הטלפונים נסגרו והחיוב בדרך.', 'The phones are closed and the charge is on its way.') : bi(`נתפסו ${money(h.held, h.currency)} בכרטיס. החיוב נעשה לבד 12 שעות אחרי השיחה האחרונה, או לכל המאוחר ב-${day(h.until)}.`, `${money(h.held, h.currency)} is held on your card. You are charged automatically 12 hours after the last call, or on ${day(h.until)} at the latest.`, `${money(h.held, h.currency)} ווערט געהאלטן אויפן קארטל. עס ווערט גערעכנט אליין 12 שעה נאכן לעצטן רוף, אדער דעם ${day(h.until)} שפעטסטנס.`, `${money(h.held, h.currency)} sont bloqués sur votre carte. Le débit se fait automatiquement 12 heures après le dernier appel, ou le ${day(h.until)} au plus tard.`)}</p>
+      <div class="actions">${button(`data-finish="${esc(g.slug)}"`, ['סיימנו, לסגור ולחייב', 'We are done: close and pay'])}</div>`; };
   async function render() {
-    const [data, m, { pricing, forSale: sale, currencies }] = await Promise.all([api('/api/games'), me(), window.Site.pricing()]);
-    currency = pricing.currency;
+    const [data, m, { pricing: fresh, currencies }] = await Promise.all([api('/api/games'), me(), window.Site.pricing()]);
+    pricing = fresh; currency = pricing.currency;
     const member = m.user?.member;
     const cards = data.games.map(g => {
       const base = `/g/${g.slug}`, plan = planNames[g.plan] ?? planNames.free;
       const passes = g.owner !== 'guest' && g.owner !== 'admin' && g.plan !== 'admin' && m.user
-        ? `<details class="buy" data-slug="${esc(g.slug)}"><summary>${bi('עוד מתקשרים בטלפון', 'More phone callers')}</summary>${window.Site.currencySwitch(currencies, currency)}<div class="actions">${pricing.passes.filter(p => !sale || sale.passIds.includes(p.id)).map(p => { const price = money(member ? p.price * (100 - pricing.memberDiscountPercent) / 100 : p.price, pricing.currency); return button(`data-buy="${esc(p.id)}" data-slug="${esc(g.slug)}"${track('buy', `pass-${p.id}`)}`, [`עד ${p.players} מתקשרים · ${num(p.minutes)} דק׳ · ${price}`, `Up to ${p.players} callers · ${num(p.minutes)} min · ${price}`, `ביז ${p.players} רופער · ${num(p.minutes)} מינ׳ · ${price}`, `Jusqu’à ${p.players} appelants · ${num(p.minutes)} min · ${price}`], 'alt'); }).join('')}</div><p class="hint">${bi(`הכרטיס פעיל ${pricing.passDays} ימים${member ? ` · ${pricing.memberDiscountPercent}% הנחת מנוי` : ''}`, `The pass lasts ${pricing.passDays} days${member ? ` · ${pricing.memberDiscountPercent}% member discount` : ''}`, `דער בילעט גילט ${pricing.passDays} טעג${member ? ` · ${pricing.memberDiscountPercent}% הנחה פאר אבאנענטן` : ''}`, `Le pass dure ${pricing.passDays} jours${member ? ` · ${pricing.memberDiscountPercent} % de remise abonné` : ''}`)}</p>${g.phone && g.phoneMinutes !== null && (!sale?.minutesFor || sale.minutesFor.includes(g.plan)) ? `<div class="actions">${button(`data-buy="minutes" data-slug="${esc(g.slug)}"${track('buy', 'minutes')}`, [`${num(pricing.extra.minutes)} דקות טלפון נוספות · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} more phone minutes · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} נאך טעלעפאן־מינוטן · ${money(pricing.extra.price, pricing.currency)}`, `${num(pricing.extra.minutes)} minutes de téléphone en plus · ${money(pricing.extra.price, pricing.currency)}`], 'alt')}</div>` : ''}${window.Site.agree('pay')}</details>` : '';
+        ? `<details class="buy" data-slug="${esc(g.slug)}" ${g.hold ? 'open' : ''}><summary>${bi('שיחות טלפון במשחק', 'Phone calls in this game')}</summary>${g.hold ? holdBox(g) : `${window.Site.currencySwitch(currencies, currency)}
+          ${pricing.promo && g.under ? `<p>${bi(`עד שיש במשחק ${g.under} שחקנים, השיחות חינם. למשחק גדול יותר בוחרים כמה טלפונים יתקשרו.`, `Calls are free while the game has under ${g.under} players. For a bigger game, choose how many phones will call in.`, `רופן איז אומזיסט ווי לאנג די שפיל האט ווייניגער ווי ${g.under} שפילער. פאר א גרעסערע שפיל, קלייבט וויפיל טעלעפאנען וועלן אריינרופן.`, `Les appels sont gratuits tant que la partie a moins de ${g.under} joueurs. Pour une partie plus grande, choisissez combien de téléphones appelleront.`)}</p>` : ''}
+          ${window.Site.phonesPicker(pricing)}
+          <p class="hint">${bi(`משלמים רק על טלפונים שהצטרפו: ${money(pricing.phone.each, currency)} לטלפון, לפחות ${money(pricing.phone.min, currency)}. הסכום נתפס עכשיו בכרטיס ומחויב אחרי המשחק. פתוח ל-${pricing.phone.days} ימים, אז כדאי לעשות את זה סמוך למשחק.`, `You only pay for phones that join: ${money(pricing.phone.each, currency)} each, at least ${money(pricing.phone.min, currency)}. The amount is held on your card now and charged after the game. Open for ${pricing.phone.days} days, so do this close to the game.`, `מען צאלט נאר פאר טעלעפאנען וואס קומען אריין: ${money(pricing.phone.each, currency)} יעדער, ווייניגסטנס ${money(pricing.phone.min, currency)}. די סומע ווערט יעצט געהאלטן אויפן קארטל און גערעכנט נאך די שפיל. אפן פאר ${pricing.phone.days} טעג, טוט עס נאנט צו די שפיל.`, `Vous ne payez que les téléphones qui rejoignent : ${money(pricing.phone.each, currency)} chacun, au moins ${money(pricing.phone.min, currency)}. Le montant est bloqué maintenant sur votre carte et débité après la partie. Ouvert ${pricing.phone.days} jours : faites-le peu avant la partie.`)}</p>
+          <div class="actions">${button(`data-buy="phones" data-slug="${esc(g.slug)}"${track('buy', 'phones')}`, ['פתיחת הטלפונים', 'Open the phones'])}</div>`}
+          ${g.phone && g.phoneMinutes !== null && ['phones', 'pass', 'member'].includes(g.plan) ? `<div class="actions">${button(`data-buy="minutes" data-slug="${esc(g.slug)}"${track('buy', 'minutes')}`, [`${num(pricing.extra.minutes)} דקות טלפון נוספות · ${money(pricing.extra.price, currency)}`, `${num(pricing.extra.minutes)} more phone minutes · ${money(pricing.extra.price, currency)}`, `${num(pricing.extra.minutes)} נאך טעלעפאן־מינוטן · ${money(pricing.extra.price, currency)}`, `${num(pricing.extra.minutes)} minutes de téléphone en plus · ${money(pricing.extra.price, currency)}`], 'alt')}</div>` : ''}${window.Site.agree('pay')}</details>` : '';
       return `<section class="card game">
         <h2>${bi(g.titleHe, g.title)}</h2>
         <div class="meta">${bi(`${g.questionCount} שאלות · עד ${g.players} שחקנים · ${g.phone ? (g.phoneMinutes === null ? 'אפשר להתקשר' : `עד ${g.callers} מתקשרים, ${num(g.phoneMinutes)} דקות טלפון נשארו`) : 'רק באתר'} · ${plan[0]}${g.code ? ` · קוד ${g.code}` : ''}`, `${g.questionCount} questions · up to ${g.players} players · ${g.phone ? (g.phoneMinutes === null ? 'phone call-in' : `up to ${g.callers} callers, ${num(g.phoneMinutes)} phone minutes left`) : 'web only'} · ${plan[1]}${g.code ? ` · code ${g.code}` : ''}`,
@@ -53,7 +65,7 @@
       : `<section class="card">${bi('כדי לשמור משחקים, פתחו חשבון.', 'Make an account to keep your games.')}<div class="actions">${btn('/login?mode=signup', ['פתיחת חשבון', 'Create an account'])}${btn('/login', ['כניסה', 'Sign in'], 'alt')}</div></section>`;
     const status = m.user ? `<section class="card">${member
       ? bi(`מנוי פעיל עד ${day(m.user.memberUntil)}`, `Member until ${day(m.user.memberUntil)}`, `אבאנענט ביז ${day(m.user.memberUntil)}`, `Abonné jusqu’au ${day(m.user.memberUntil)}`)
-      : bi('חשבון חינם', 'Free account')}<div class="actions">${btn('/plans', member || (sale && !sale.member) ? ['מחירים', 'Prices'] : ['הצטרפות למנוי', 'Become a member'], 'alt')}</div></section>` : '';
+      : bi('חשבון חינם', 'Free account')}<div class="actions">${btn('/plans', ['מחירים', 'Prices'], 'alt')}</div></section>` : '';
     page.innerHTML = `${top()}<main><h1>${bi('המשחקים שלי', 'My games')}</h1>${note}<div id="msg"></div>${status}<div class="games">${cards || `<div class="card">${bi('עדיין אין משחקים', 'No games yet')}</div>`}</div>${make}<div id="two-step"></div></main>`;
     if (m.user) window.TwoStep.card(document.getElementById('two-step')).catch(() => {});
   }
@@ -70,6 +82,7 @@
     const slug = event.target.dataset.theme; if (!slug) return;
     try { await api(`/api/games/${slug}`, { theme: event.target.value }, 'PATCH'); } catch (error) { show(error); }
   });
+  window.Site.bindPhones(page, () => pricing);
   page.addEventListener('click', async event => {
     const pick = event.target.closest('[data-currency]');
     if (pick) {
@@ -81,7 +94,14 @@
     const del = event.target.closest('[data-delete]'), buy = event.target.closest('[data-buy]');
     try {
       if (del && confirm(plain('למחוק את המשחק וכל השאלות שלו?', 'Delete this game and all its questions?'))) { await api(`/api/games/${del.dataset.delete}/delete`, {}); await render(); }
-      if (buy) await window.Site.buy(buy.dataset.buy === 'minutes' ? { kind: 'minutes', slug: buy.dataset.slug, currency } : { kind: 'pass', slug: buy.dataset.slug, passId: buy.dataset.buy, currency });
+      const finish = event.target.closest('[data-finish]');
+      if (finish && confirm(plain('לסגור את הטלפונים ולחייב עכשיו? מתקשרים חדשים לא יוכלו להצטרף.', 'Close the phones and pay now? New callers will not be able to join.'))) {
+        finish.disabled = true;
+        const r = await api(`/api/games/${finish.dataset.finish}/finish-phones`, {}), sum = money(r.amount, r.currency);
+        note = `<div class="card msg ok">${r.amount ? bi(`${r.phones} טלפונים הצטרפו. חויבתם ב-${sum}, והשאר השתחרר.`, `${r.phones} phones joined. You paid ${sum}, and the rest was released.`, `${r.phones} טעלעפאנען זענען אריין. איר האט באצאלט ${sum}, און די רעשט איז פריי.`, `${r.phones} téléphones ont rejoint. Vous avez payé ${sum}, le reste est débloqué.`) : bi('לא חויבתם. הסכום בכרטיס השתחרר.', 'You were not charged. The hold on your card was released.')}</div>`;
+        await render(); scrollTo(0, 0);
+      }
+      if (buy) await window.Site.buy(buy.dataset.buy === 'minutes' ? { kind: 'minutes', slug: buy.dataset.slug, currency } : { kind: 'phones', slug: buy.dataset.slug, phones: Number(buy.closest('details').querySelector('[data-phones]').value), currency });
     } catch (error) { show(error); }
   });
   try { await render(); } catch (error) { page.innerHTML = `${top()}<main><div class="card msg err">${esc(error.message)}</div></main>`; }

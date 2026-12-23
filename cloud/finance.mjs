@@ -123,9 +123,10 @@ export function monthReport(month, { orders, expenses, phoneSeconds }, s) {
 export function productKey(o) {
   if (o.kind === 'member') return 'member';
   if (o.kind === 'minutes') return 'minutes';
+  if (o.kind === 'phones') return 'phones';
   return `pass${o.players ?? ''}`;
 }
-export const PRODUCT_NAMES = { member: 'Membership', minutes: 'Extra minutes', pass50: 'Pass 50', pass100: 'Pass 100', pass150: 'Pass 150', pass200: 'Pass 200' };
+export const PRODUCT_NAMES = { member: 'Membership', minutes: 'Extra minutes', phones: 'Phones', pass50: 'Pass 50', pass100: 'Pass 100', pass150: 'Pass 150', pass200: 'Pass 200' };
 
 const csvCell = v => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"` : t; };
 export function ordersCsv(orders, s) {

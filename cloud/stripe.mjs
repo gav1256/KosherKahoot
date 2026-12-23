@@ -26,7 +26,9 @@ async function call(env, method, path, body, idempotencyKey) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     console.error('Stripe error', response.status, JSON.stringify(data?.error ?? data).slice(0, 600));
-    throw new AppError('The card payment page could not be opened. Please try again.', 502);
+    const error = new AppError('The card payment did not go through. Please try again.', 502);
+    error.stripeCode = data?.error?.code;
+    throw error;
   }
   return data;
 }
@@ -36,16 +38,18 @@ const ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', '
 const minor = (amount, currency) => ZERO_DECIMAL.has(currency) ? Math.round(amount) : Math.round(amount * 100);
 const major = (value, currency) => ZERO_DECIMAL.has(currency.toUpperCase()) ? value : value / 100;
 
-export async function createCheckout(env, { orderId, amount, currency, description, email, returnUrl, cancelUrl }) {
+export async function createCheckout(env, { orderId, amount, currency, description, email, returnUrl, cancelUrl, hold = false }) {
   if (!stripeReady(env)) throw new AppError('Card payments are not set up yet. Ask the site admin.', 503);
   const session = await call(env, 'POST', '/v1/checkout/sessions', {
     mode: 'payment',
     client_reference_id: orderId,
     customer_email: email || undefined,
-    submit_type: 'pay',
+    submit_type: hold ? 'book' : 'pay',
+    // A hold can only be placed on a card (Apple Pay and Google Pay are cards too).
+    ...(hold ? { payment_method_types: ['card'] } : {}),
     line_items: [{ quantity: 1, price_data: { currency: currency.toLowerCase(), unit_amount: minor(amount, currency), product_data: { name: description.slice(0, 250) } } }],
     metadata: { order_id: orderId },
-    payment_intent_data: { metadata: { order_id: orderId }, description: description.slice(0, 250) },
+    payment_intent_data: { ...(hold ? { capture_method: 'manual' } : {}), metadata: { order_id: orderId }, description: description.slice(0, 250) },
     success_url: returnUrl,
     cancel_url: cancelUrl
   }, `kavpop-${orderId}`);
@@ -67,13 +71,16 @@ export function stripeFee(bt, saleAmount, saleCurrency, conversionPercent = 1) {
   return Math.round(fee * 100) / 100;
 }
 
-// Returns { paid, amount, currency, customId, fee } for a Checkout Session.
+// Returns { paid, held, amount, currency, customId, paymentId, fee } for a Checkout Session.
 export async function readCheckout(env, sessionId) {
   const s = await call(env, 'GET', `/v1/checkout/sessions/${encodeURIComponent(sessionId)}?expand[]=payment_intent.latest_charge.balance_transaction`);
   const currency = String(s.currency ?? '').toUpperCase();
   const amount = Number.isFinite(s.amount_total) ? major(s.amount_total, currency) : NaN;
   const bt = s.payment_intent?.latest_charge?.balance_transaction;
+  const intent = typeof s.payment_intent === 'object' ? s.payment_intent : null;
   return {
+    // The card is held (createCheckout with hold); nothing is charged yet.
+    held: s.status === 'complete' && intent?.status === 'requires_capture',
     paid: s.status === 'complete' && s.payment_status === 'paid',
     // Still open or expired: the buyer left the page without paying.
     unpaid: s.status === 'open' || s.status === 'expired',
@@ -82,6 +89,26 @@ export async function readCheckout(env, sessionId) {
     paymentId: typeof s.payment_intent === 'object' ? s.payment_intent?.id : s.payment_intent,
     fee: stripeFee(bt, amount, currency)
   };
+}
+
+// After the game: charge `amount` of the hold and let the rest go, or release it all (0).
+// Safe to repeat. Returns { charged, fee }; charged 0 means nothing was taken.
+export async function finishHold(env, { paymentId, orderId, amount, currency }) {
+  const path = `/v1/payment_intents/${encodeURIComponent(paymentId)}`, expand = 'expand[]=latest_charge.balance_transaction';
+  let intent;
+  try {
+    intent = amount > 0
+      ? await call(env, 'POST', `${path}/capture?${expand}`, { amount_to_capture: minor(amount, currency) }, `kavpop-capture-${orderId}`)
+      : await call(env, 'POST', `${path}/cancel`, { cancellation_reason: 'abandoned' }, `kavpop-release-${orderId}`);
+  } catch (error) {
+    // Already charged or released (an answer lost on the way, or done in Stripe itself).
+    if (error.stripeCode !== 'payment_intent_unexpected_state') throw error;
+    intent = await call(env, 'GET', `${path}?${expand}`);
+  }
+  if (intent.status === 'canceled') return { charged: 0, fee: null };
+  if (intent.status !== 'succeeded') throw new AppError('The card could not be charged yet.', 502);
+  const charged = major(intent.amount_received, currency);
+  return { charged, fee: stripeFee(intent.latest_charge?.balance_transaction, charged, currency) };
 }
 
 // Checks the Stripe-Signature header of a webhook (HMAC-SHA256 of "t.body").

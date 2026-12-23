@@ -23,7 +23,7 @@ Usually 10 to 20 are enough. With 20 seconds per question plus the reveal, a 15-
 Multiple choice with 2 to 4 answers is the easiest format to join in: tap or press a number and you're done. Make the wrong answers funny but believable.
 
 ## 4. Everyone plays, even without a smartphone
-Many events have guests without a smartphone, or who don't want to install an app. With KavPop! players join from a phone browser with a 6-digit code, or by a regular phone call, answering with keys 1 to 4 (phone dial-in comes with the paid passes).
+Many events have guests without a smartphone, or who don't want to install an app. With KavPop! players join from a phone browser with a 6-digit code, or by a regular phone call, answering with keys 1 to 4 (free in small games, and in bigger ones you pay only for phones that join).
 
 ## 5. One big screen, one host
 Show the questions on a TV or projector and have one person press "Next". The leaderboard between questions builds the excitement, and streaks of right answers add a little extra competition.

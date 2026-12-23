@@ -6,7 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
-import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
+import { isCaller, Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
 const FILLER = Object.freeze({ IL: '+972 3-000-0000', US: '+1 800-000-0000', GB: '+44 20 0000 0000', CA: '+1 416-000-0000' });
 // One filler per real number's country (in the same order), so the screens look the same before and after go-live.
 const fillerNumbers = list => list.map(n => ({ country: n.country, number: FILLER[n.country] ?? '+000 000 0000' }));
@@ -95,6 +95,18 @@ export class GameRoom extends DurableObject {
   }
 
   phoneMinutesLeft() { const left = this.phoneSecondsLeft(); return left === null ? null : Math.floor(left / 60); }
+  // ----- phones paid for one by one -----
+  // Remembers each different phone that joined since the card was held, and the most players
+  // there were in a game with callers. The hub asks for it when it charges the card.
+  countPhones(call = false) {
+    const d = this.store.data, count = d?.cloud?.phones;
+    if (!count) return;
+    const players = d.game.players.filter(p => !p.identity.startsWith('demo:'));
+    const fresh = players.filter(p => isCaller(p) && !count.ids.includes(p.identity)).map(p => p.identity);
+    const most = players.some(isCaller) ? Math.max(count.players, players.length) : count.players;
+    if (!fresh.length && most === count.players && !call) return;
+    this.store.transact(x => { const c = x.cloud.phones; c.ids.push(...fresh); c.players = most; if (call || fresh.length) c.lastAt = Date.now(); });
+  }
   // ----- phone minutes -----
   // phoneSeconds: what the plan has left (null = no limit). Calls still running
   // count against it, so a full line cannot start more calls than it has time for.
@@ -142,6 +154,8 @@ export class GameRoom extends DurableObject {
   // ----- live screens over websockets -----
   hostState(view) {
     const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, translation: Boolean(this.translate), cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
+    // For the host's own prompts only (never on the board or a player's screen).
+    if (view === 'host') Object.assign(state.cloud, { plan: this.cloud.plan ?? '', callersUnder: this.cloud.callersUnder ?? null });
     if (view === 'host') for (const player of state.game.players) {
       const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
     }
@@ -214,6 +228,7 @@ export class GameRoom extends DurableObject {
       if (path === '/internal/edit-question' && method === 'POST') { const { id, question } = await request.json(); return json(200, this.editQuestion(id, question)); }
       if (path === '/internal/add-question' && method === 'POST') return json(200, this.addQuestion(await request.json()));
       if (path === '/internal/update' && method === 'POST') return json(200, this.updateInfo(await request.json()));
+      if (path === '/internal/phones') { this.countPhones(); const c = this.cloud.phones?.hold === url.searchParams.get('hold') ? this.cloud.phones : null; return json(200, { phones: c?.ids.length ?? 0, players: c?.players ?? 0, lastAt: c?.lastAt ?? 0 }); }
       if (path === '/internal/entitlement' && method === 'POST') return json(200, this.applyPlan(await request.json()));
       if (path === '/internal/phone-adopt' && method === 'POST') {
         requireThat(this.isPhoneGame, 'This game has no phone line.', 409);
@@ -222,6 +237,7 @@ export class GameRoom extends DurableObject {
         requireThat(this.phoneSecondsLeft() !== 0, 'This game has used all its phone minutes.', 402);
         const result = this.telnyx.adopt(input);
         if (!result.duplicate) this.store.transact(d => { (d.cloud.meter ??= {})[input.callId] = Date.now(); });
+        this.countPhones(true);
         this.advance(); this.background(); this.push(); this.schedule();
         return json(200, result);
       }
@@ -244,6 +260,7 @@ export class GameRoom extends DurableObject {
         requireThat(raw.length <= 256 * 1024, 'Request is too large.', 413);
         const headers = Object.fromEntries(request.headers);
         const result = this.telnyx.receive(Buffer.from(raw), headers);
+        this.countPhones(true);
         this.advance(); this.background(); this.push(); this.schedule();
         await this.settle();
         return json(200, result);
@@ -254,7 +271,7 @@ export class GameRoom extends DurableObject {
         this.web.limit('public', 60000);
         this.advance();
         let response;
-        if (method === 'POST' && path === '/api/web/join') response = json(201, this.web.join(await readJson(request, 4096)));
+        if (method === 'POST' && path === '/api/web/join') { response = json(201, this.web.join(await readJson(request, 4096))); this.countPhones(); }
         else if (method === 'GET' && path === '/api/web/state') response = json(200, this.web.state(bearerToken(request.headers.get('authorization'))));
         else if (method === 'POST' && path === '/api/web/answer') {
           const token = bearerToken(request.headers.get('authorization')), input = await readJson(request, 4096);
@@ -345,6 +362,10 @@ export class GameRoom extends DurableObject {
       if (typeof input.themeChoice === 'string') d.cloud.themeChoice = input.themeChoice;
       if (['hanukkah', 'animals'].includes(input.theme)) d.settings.theme = input.theme;
       if (input.callers === null || Number.isInteger(input.callers)) d.cloud.callers = input.callers;
+      if (typeof input.plan === 'string') d.cloud.plan = input.plan;
+      if (input.under === null || Number.isInteger(input.under)) d.cloud.callersUnder = input.under;
+      // Phones paid for one by one: count the ones that join from here on (the hold's order id).
+      if (typeof input.hold === 'string' && d.cloud.phones?.hold !== input.hold) d.cloud.phones = { hold: input.hold, ids: [], players: 0, lastAt: 0 };
       if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(200, input.players));
       // Already-open lobbies take the new player limit at once (never below who is in).
       if (d.game.phase === 'lobby' && Number.isInteger(input.players)) {
@@ -354,6 +375,7 @@ export class GameRoom extends DurableObject {
         if (d.game.players.every(p => !Number.isInteger(p.avatar) || ids.has(p.avatar))) d.game.characterCount = next;
       }
     });
+    this.countPhones();
     if (wasPhone !== this.isPhoneGame) this.boot();
     this.push();
     return this.summary();

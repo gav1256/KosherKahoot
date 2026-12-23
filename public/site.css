@@ -330,3 +330,10 @@ html:not([data-lang2=en]) .kp-about .en{display:none}
 .ts-qr svg{display:block;width:100%;height:auto}
 .ts-key{font-family:ui-monospace,Consolas,monospace;font-size:18px;font-weight:700;text-align:center;overflow-wrap:anywhere}
 .ts-codes{list-style:none;padding:0;margin:8px 0 14px;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-family:ui-monospace,Consolas,monospace;font-size:19px;text-align:center}
+/* Choosing how many phones will call in (prices page, My games) */
+.phones-pick{display:block;margin:10px 0;font-weight:700}
+.phones-pick input[type=range]{width:100%;min-height:44px;accent-color:var(--k-ink);cursor:pointer}
+.phones-price{display:block;font-size:20px}
+.card.lead{margin-bottom:18px}.card.lead h2{margin-top:0}.card.lead p{margin:8px 0 0}
+.steps{margin:10px 0;padding-inline-start:22px;display:grid;gap:6px}
+.tabs.seg.currency{margin-bottom:14px}

@@ -465,11 +465,29 @@
     return `<div class="control-buttons">${secondary}${extra}${main}</div>${note?`<p class="start-animal-note">${h(note)}</p>`:''}`;
   }
   function nextLabel(phase,last) { return phase === 'question' ? 'Show results' : phase === 'reveal' ? 'Show leaderboard' : last ? 'Finish game' : 'Next question'; }
+  // Two quiet lines for the host, in the studio only: the free calls are full (lobby), and
+  // the membership (after a game with calls). Players and the board never get them.
+  let hostPrices = null;
+  function hostOffer() {
+    const {plan,callersUnder:under} = state.cloud ?? {}, phase = state.game.phase;
+    const full = phase === 'lobby' && plan === 'promo' && under && state.game.players.length >= under-1;
+    const member = phase === 'finished' && ['promo','phones'].includes(plan);
+    if (!full && !member) return '';
+    if (!hostPrices) {
+      let saved = ''; try { saved = localStorage.getItem('kp-currency') || ''; } catch { /* storage blocked */ }
+      hostPrices = fetch(`${location.origin}/api/pricing${saved ? `?currency=${encodeURIComponent(saved)}` : ''}`).then(r => r.ok ? r.json() : Promise.reject()).then(r => { hostPrices = r.pricing; updateStudio(); }).catch(() => {});
+    }
+    const p = hostPrices?.phone ? hostPrices : null; if (!p) return '';
+    const money = n => new Intl.NumberFormat('en-US',{style:'currency',currency:p.currency,currencyDisplay:'narrowSymbol',trailingZeroDisplay:'stripIfInteger'}).format(n);
+    return full
+      ? `<p class="host-offer">${h('Free calls are for games under {n} players, so new callers can’t join now. To let more in: {each} for each phone that joins, at least {min}.',{n:under,each:money(p.phone.each),min:money(p.phone.min)})} <a href="/games" target="_blank" rel="noopener">${h('Open more phones')} &#8599;</a></p>`
+      : `<p class="host-offer">${h('Host often? Membership is {price} for {days} days with {minutes} phone minutes. One payment, no automatic renewal.',{price:money(p.member.price),days:p.member.days,minutes:p.member.minutes.toLocaleString('en-US')})} <a href="/plans" target="_blank" rel="noopener">${h('See membership')} &#8599;</a></p>`;
+  }
   function updateStudio() {
     $('#phase-pill').textContent = t(phaseLabels[state.game.phase]);
     const newLobby = $('.heading-actions [data-action="lobby"]'); newLobby.disabled = busy || liveGame(); newLobby.title = t(liveGame() ? 'End the current game before opening a new lobby' : 'Open a fresh lobby');
     $('#phone-warning').hidden = !(state.status.commandFailures > 0); $('#phone-warning').textContent = t('A phone command failed or could not be confirmed. Check the terminal and Telnyx configuration, then place a test call before hosting.');
-    setHTML($('#preview'),previewBody()); setHTML($('#host-controls'),controls());
+    setHTML($('#preview'),previewBody()); setHTML($('#host-controls'),controls()+(cloudMode?hostOffer():''));
     const current = Math.max(0,state.game.questionIndex + (['idle','lobby'].includes(state.game.phase) ? 1 : 0)); const next = state.quiz.questions[current];
     setHTML($('#next-question'),next ? `<div class="card next-question"><span class="question-number">${String(current+1).padStart(2,'0')}</span><div class="question-copy"><div class="eyebrow">${h(['idle','lobby'].includes(state.game.phase) ? 'FIRST UP' : 'ON THE BOARD')} - ${h('QUESTION {number} OF {total}',{number:current+1,total:state.quiz.questions.length})}</div><h3>${paired(next.text,next.textHe)}</h3><div class="question-meta"><span>${icon('clock')}${h('{seconds} seconds',{seconds:next.seconds})}</span><span>${icon('image')}${h(next.image ? 'Image reveal' : 'Multiple choice')}</span></div></div><button class="icon-button" data-edit-question="${current}" title="${h('Edit this question')}" aria-label="${h('Edit this question')}">${icon('edit')}</button></div>` : '');
     const players = state.game.players; $('#player-count').textContent = number(players.length); $('#player-caption').textContent = players.length ? t('{count} connected - everyone is welcome.',{count:players.filter(p=>p.connected).length}) : t('The more, the merrier.');
@@ -481,7 +499,7 @@
       roster.innerHTML=players.length?players.map(player=>`<div class="player-row" data-player="${e(player.id)}"><span class="player-portrait">${playerCharacter(player)}</span><div style="min-width:0"><span class="player-name">${isolate(player.hostName || player.name)}</span>${animalStatusHTML(player)}<div class="player-detail">${h(player.answered&&state.game.phase==='question'?'Answer locked in':player.connected?'On the line':'Disconnected')}${player.score?` - ${h('{score} pts',{score:number(player.score)})}`:''} ${streakBadge(player.streak,player)}</div>${reactionFor(player)!=='idle'?`<span class="reaction-caption reaction-caption-${reactionFor(player)}">${e(reactionText(reactionFor(player)))}</span>`:''}${festivalBonusHTML(player)}</div><button class="icon-button" data-rename="${e(player.id)}" title="${h('Rename {name}',{name:player.hostName || player.name})}" aria-label="${h('Rename {name}',{name:player.hostName || player.name})}">${icon('edit')}</button></div>`).join(''):`<div class="empty"><div class="empty-icon">${icon('users')}</div><h3>${h('Saving a spot for everyone')}</h3><p>${h('Call in or join a demo below. Players will appear right here.')}</p></div>`;
     }
 
-    setHTML($('#join-card'), `<div class="join-label">${icon('phone')} ${h('JOIN THE FUN')}</div><div class="phone-number">${state.settings.phoneNumber ? phoneNumbersHTML(state.settings) : h('A phone call away.')}</div><p>${state.settings.phoneNumber ? h('Call this number and stay on the line. Answer with keys 1-4.') : h('Connect a phone number to let your guests dial in.')} ${state.settings.joinCode ? h('Enter {code}# to join.',{code:state.settings.joinCode}) : ''}</p>${cloudMode && state.settings.phoneNumber && Number.isFinite(state.cloud?.phoneMinutesLeft) ? `<p class="hint">${state.cloud.phoneMinutesLeft > 0 ? h('{n} phone minutes left',{n:state.cloud.phoneMinutesLeft.toLocaleString('en-US')}) : h('No phone minutes left. Callers are turned away; buy more on My games.')}</p>` : ''}${!state.settings.phoneNumber ? (cloudMode ? `<a href="/plans" target="_blank" rel="noopener">${h('Phone call-in comes with a membership or a game pass')} &#8599;</a>` : `<a href="#setup" data-nav="setup">${h('Set up phone play')} &#8599;</a>`) : ''}` + shareJoinHTML(false,!['idle','lobby'].includes(state.game.phase)));
+    setHTML($('#join-card'), `<div class="join-label">${icon('phone')} ${h('JOIN THE FUN')}</div><div class="phone-number">${state.settings.phoneNumber ? phoneNumbersHTML(state.settings) : h('A phone call away.')}</div><p>${state.settings.phoneNumber ? h('Call this number and stay on the line. Answer with keys 1-4.') : h('Connect a phone number to let your guests dial in.')} ${state.settings.joinCode ? h('Enter {code}# to join.',{code:state.settings.joinCode}) : ''}</p>${cloudMode && state.settings.phoneNumber && Number.isFinite(state.cloud?.phoneMinutesLeft) ? `<p class="hint">${state.cloud.phoneMinutesLeft > 0 ? h('{n} phone minutes left',{n:state.cloud.phoneMinutesLeft.toLocaleString('en-US')}) : h('No phone minutes left. Callers are turned away; buy more on My games.')}</p>` : ''}${!state.settings.phoneNumber ? (cloudMode ? `<a href="/plans" target="_blank" rel="noopener">${h('See how players can join by phone')} &#8599;</a>` : `<a href="#setup" data-nav="setup">${h('Set up phone play')} &#8599;</a>`) : ''}` + shareJoinHTML(false,!['idle','lobby'].includes(state.game.phase)));
     updateDemo(); updateEventUI(); updateAnimalUI(); updateTimer();
   }
 

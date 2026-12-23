@@ -26,6 +26,6 @@ Phone players and smartphone players play together in the same game, with no dif
 ## What to check beforehand
 - **Reception:** a normal call needs reasonable signal in the hall.
 - **A quick test:** call once before the event and make sure it works from your own phone.
-- **The right pass:** phone dial-in is part of the paid passes. The free game is for up to 200 players in the browser.
+- **The price:** up to 200 players in the browser are free. Phone dial-in is free in small games, and in bigger ones you pay only for the phones that join.
 
 A phone quiz is a simple way to make sure nobody is left out.

@@ -1,25 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PRICING, cleanPricing, entitlement, splitUsage, passPrice, currencyFor, currenciesOf, pricingIn } from '../cloud/plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, entitlement, splitUsage, phoneRates, phonesPrice, currencyFor, currenciesOf, pricingIn } from '../cloud/plans.mjs';
 
 const now = Date.UTC(2026, 11, 15);
 // The plans without the launch offer (tested on its own below).
 const pricing = cleanPricing({ ...DEFAULT_PRICING, promo: { ...DEFAULT_PRICING.promo, until: '' } });
 
-test('default prices include phone minutes and a 10% member discount', () => {
-  assert.deepEqual(pricing.passes.map(p => [p.players, p.price, p.minutes]), [[50, 69, 1000], [100, 99, 2000], [150, 129, 3000], [200, 159, 4000]]);
-  assert.equal(pricing.member.minutes, 1500);
+test('default prices', () => {
+  assert.deepEqual(pricing.passes.map(p => [p.players, p.price, p.minutes]), [[50, 79, 1000], [100, 129, 2000], [150, 149, 3000], [200, 189, 4000]]);
+  assert.deepEqual([pricing.member.price, pricing.member.minutes, pricing.member.days], [99, 2000, 30]);
+  assert.deepEqual(pricing.phone, { each: 2, min: 25, minutes: 20, days: 3 });
   assert.deepEqual(pricing.extra, { minutes: 1000, price: 45 });
-  assert.equal(passPrice(pricing, pricing.passes[3], true), 143.1);
 });
 
-test('older saved prices without minutes get the defaults', () => {
-  const old = cleanPricing({ currency: 'ILS', member: { players: 50, price: 49, days: 30 }, passes: [{ id: 'p50', players: 50, price: 39 }, { id: 'px', players: 70, price: 80 }], memberDiscountPercent: 30 });
-  assert.equal(old.member.minutes, 1500);
-  assert.equal(old.passes[0].minutes, 1000);
-  assert.equal(old.passes[1].minutes, 1400);
-  assert.deepEqual(old.extra, { minutes: 1000, price: 45 });
+test('prices saved for the old plans give way to today\'s; only the offer\'s date and cap stay', () => {
+  const old = cleanPricing({ currency: 'ILS', free: { players: 20 }, member: { players: 50, price: 69, days: 30, minutes: 1500 }, passes: [{ id: 'p50', players: 50, price: 39 }], extra: { minutes: 1000, price: 45 }, promo: { until: '2027-05-01', players: 50, minutes: 300, monthlyCap: 9000 } });
+  assert.deepEqual(old, { ...pricing, promo: { until: '2027-05-01', under: 20, dayMinutes: 600, monthlyCap: 9000 } });
+  assert.equal(cleanPricing({ ...pricing, phone: { ...pricing.phone, each: 3 } }).phone.each, 3);
   assert.equal(cleanPricing({ ...pricing, member: { ...pricing.member, minutes: 0 } }).member.minutes, 0);
+});
+
+test('paying per phone: a minimum, a price for each, and a ceiling by size', () => {
+  const ils = phoneRates(pricing), price = n => phonesPrice(ils, n);
+  assert.deepEqual([0, 1, 12, 13, 30, 39, 40, 50, 51, 65, 100, 101, 150, 151, 200].map(price), [0, 25, 25, 26, 60, 78, 79, 79, 102, 129, 129, 149, 149, 189, 189]);
+  for (const currency of ['ILS', 'USD', 'GBP']) {
+    const rates = phoneRates(pricingIn(pricing, currency));
+    for (let n = 1; n <= 200; n++) assert.ok(phonesPrice(rates, n) >= phonesPrice(rates, n - 1), `${currency} ${n}`);
+  }
+});
+
+test('a card hold opens the phones the host picked, until it is being charged', () => {
+  const hold = { callers: 30, seconds: 36000, until: now + 1e6 };
+  const e = entitlement(pricing, { owner: 'u1', hold, extraSeconds: 60 }, { memberUntil: 0 }, now);
+  assert.deepEqual([e.players, e.callers, e.reason, e.phoneSeconds, e.under], [200, 30, 'phones', 36060, undefined]);
+  assert.equal(entitlement(pricing, { owner: 'u1', hold: { ...hold, settling: true } }, { memberUntil: 0 }, now).phone, false);
+  assert.deepEqual(splitUsage(e, { hold, extraSeconds: 60 }, null, 600), { pass: 0, member: 0, extra: 0, promo: 0, hold: 600 });
 });
 
 test('phone time left follows the plan', () => {
@@ -39,11 +54,11 @@ test('phone time left follows the plan', () => {
 test('used time comes off the pass or membership first, then extra minutes', () => {
   const game = { owner: 'u1', pass: { players: 100, until: now + 1e6, seconds: 120 }, extraSeconds: 600 };
   const e = entitlement(pricing, game, null, now);
-  assert.deepEqual(splitUsage(e, game, null, 300), { pass: 120, member: 0, extra: 180, promo: 0 });
-  assert.deepEqual(splitUsage(e, game, null, 900), { pass: 300, member: 0, extra: 600, promo: 0 });
+  assert.deepEqual(splitUsage(e, game, null, 300), { pass: 120, member: 0, extra: 180, promo: 0, hold: 0 });
+  assert.deepEqual(splitUsage(e, game, null, 900), { pass: 300, member: 0, extra: 600, promo: 0, hold: 0 });
   const user = { memberUntil: now + 1e6, phoneSeconds: 60 };
   const mg = { owner: 'u1' };
-  assert.deepEqual(splitUsage(entitlement(pricing, mg, user, now), mg, user, 180), { pass: 0, member: 180, extra: 0, promo: 0 });
+  assert.deepEqual(splitUsage(entitlement(pricing, mg, user, now), mg, user, 180), { pass: 0, member: 180, extra: 0, promo: 0, hold: 0 });
 });
 
 test('quiz languages: one or two of four, any order, default left out', async () => {
@@ -61,19 +76,19 @@ test('quiz languages: one or two of four, any order, default left out', async ()
   assert.throws(() => validateQuiz({ ...base, languages: ['de'] }));
 });
 
-test('launch offer: free phone minutes once, monthly cap', async () => {
+test('launch offer: free calls in small games, a daily and a monthly cap', async () => {
   const { cleanPricing, entitlement, splitUsage, promoActive } = await import('../cloud/plans.mjs');
-  const p = cleanPricing({ promo: { until: '2027-03-31', players: 50, minutes: 300, monthlyCap: 15000 } });
+  const p = cleanPricing({ promo: { until: '2027-03-31', monthlyCap: 15000 } });
   const during = Date.parse('2027-02-01T10:00:00Z'), after = Date.parse('2027-04-01T00:00:00+02:00');
   assert.equal(promoActive(p, during), true);
   assert.equal(promoActive(p, Date.parse('2027-03-31T23:00:00+02:00')), true, 'last day counts (Israel time)');
   assert.equal(promoActive(p, after), false);
-  const user = { id: 'u1', memberUntil: 0, promoSeconds: null };
+  const user = { id: 'u1', memberUntil: 0, promoUsedToday: 0 };
   let e = entitlement(p, { owner: 'u1' }, user, during);
-  assert.deepEqual([e.players, e.callers, e.phone, e.reason, e.phoneSeconds], [200, 50, true, 'promo', 18000]);
+  assert.deepEqual([e.players, e.callers, e.phone, e.reason, e.phoneSeconds, e.under], [200, 19, true, 'promo', 36000, 20]);
   e = entitlement(p, { owner: 'guest' }, null, during);
   assert.deepEqual([e.players, e.phone], [200, false], 'guests: web players, no phone');
-  e = entitlement(p, { owner: 'u1' }, { ...user, promoSeconds: 0 }, during);
+  e = entitlement(p, { owner: 'u1' }, { ...user, promoUsedToday: 36000 }, during);
   assert.deepEqual([e.players, e.phone, e.reason], [200, false, 'free'], 'minutes used up');
   e = entitlement(p, { owner: 'u1' }, user, during, { promoCapReached: true });
   assert.equal(e.phone, false, 'monthly cap reached');
@@ -81,18 +96,11 @@ test('launch offer: free phone minutes once, monthly cap', async () => {
   assert.deepEqual([e.players, e.phone], [200, false], 'offer over');
   e = entitlement(p, { owner: 'u1' }, { ...user, memberUntil: during + 1e9 }, during);
   assert.equal(e.reason, 'member', 'members keep their own minutes');
-  const promoE = entitlement(p, { owner: 'u1', extraSeconds: 600 }, { ...user, promoSeconds: 120 }, during);
+  const promoE = entitlement(p, { owner: 'u1', extraSeconds: 600 }, { ...user, promoUsedToday: 35880 }, during);
   assert.equal(promoE.phoneSeconds, 720);
-  assert.deepEqual(splitUsage(promoE, { extraSeconds: 600 }, user, 300), { pass: 0, member: 0, extra: 180, promo: 120 });
+  assert.deepEqual(splitUsage(promoE, { extraSeconds: 600 }, user, 300), { pass: 0, member: 0, extra: 180, promo: 120, hold: 0 });
   assert.equal(cleanPricing({ promo: { until: '' } }).promo.until, '', 'empty date turns it off');
   assert.equal(promoActive(cleanPricing({ promo: { until: '' } }), during), false);
-});
-
-test('during the launch offer only games bigger than the free limit are sold', async () => {
-  const { cleanPricing, forSale } = await import('../cloud/plans.mjs');
-  const p = cleanPricing({ promo: { until: '2027-03-31', players: 50 } });
-  assert.deepEqual(forSale(p, Date.parse('2027-01-10T00:00:00Z')), { member: false, passIds: ['p100', 'p150', 'p200'], minutesFor: ['pass', 'member'] });
-  assert.deepEqual(forSale(p, Date.parse('2027-04-02T00:00:00Z')), { member: true, passIds: ['p50', 'p100', 'p150', 'p200'], minutesFor: null });
 });
 
 test('web players are free up to 200 with any plan; plans count phone callers', () => {
@@ -113,14 +121,13 @@ test('prices in dollars and pounds', () => {
   assert.deepEqual(currenciesOf(pricing), ['ILS', 'USD', 'GBP']);
   const usd = pricingIn(pricing, 'USD');
   assert.equal(usd.currency, 'USD');
-  assert.deepEqual(usd.passes.map(p => p.price), [21, 30, 39, 48]);
-  assert.deepEqual([usd.member.price, usd.extra.price, usd.member.minutes], [21, 14, 1500]);
-  assert.equal(passPrice(usd, usd.passes[1], true), 27);
-  assert.equal(pricingIn(pricing, 'ILS').passes[1].price, 99);
+  assert.deepEqual(usd.passes.map(p => p.price), [24, 39, 45, 57]);
+  assert.deepEqual([usd.member.price, usd.extra.price, usd.phone.each, usd.phone.min, usd.phone.minutes], [30, 14, 0.6, 8, 20]);
+  assert.equal(pricingIn(pricing, 'ILS').passes[1].price, 129);
   assert.equal(pricingIn(pricing, 'EUR'), null);
   // A currency with a missing price is not sold in; saved prices are kept.
   const partial = cleanPricing({ ...pricing, prices: { USD: { ...pricing.prices.USD, extra: 0 }, GBP: { member: 20 } } });
   assert.deepEqual(currenciesOf(partial), ['ILS', 'GBP']);
   assert.equal(partial.prices.GBP.member, 20);
-  assert.equal(partial.prices.GBP.passes.p100, 24);
+  assert.equal(partial.prices.GBP.passes.p100, 30);
 });
