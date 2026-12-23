@@ -274,6 +274,18 @@ test('a hidden number that calls again and again is one phone', async t => {
   for (const id of ['x', 'y', 'z']) await p.adopt(slug, id, 'anonymous');
   ({ hold } = await p.game(slug));
   assert.equal(hold.phones, 8);
+
+  // Those who left do not fill the game either: by phone or on the web, others still get in and get a character.
+  const r = await p.room(slug), full = r.store.data.game.players.length;
+  r.store.transact(d => { Object.assign(d.game, { id: 'g1', phase: 'lobby', quiz: d.quiz }); d.game.characterCount = full; });
+  assert.equal((await (await p.adopt(slug, 'late', p.number(50))).json()).joined, true);
+  r.web.join({ name: 'Rivka' });
+  const { players } = r.store.data.game;
+  assert.equal(players.length, full);
+  assert.deepEqual(['x', 'y', 'z', 'n0', 'late'].map(id => players.some(x => x.currentCall === id)), Array(5).fill(true));
+  // Full of people who are still here: nobody else gets in.
+  r.store.transact(d => { d.game.players = d.game.players.filter(x => x.connected); d.game.characterCount = d.game.players.length; });
+  assert.throws(() => r.web.join({ name: 'Too late' }), /full/);
 });
 
 test('small games: free as promised when the phones opened, within the free minutes', async t => {
