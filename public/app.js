@@ -46,14 +46,14 @@
 
   const reactionSeen = new Map();
   function avatarFor(player) {
-    return Number.isInteger(player.avatar)&&player.avatar>=0&&player.avatar<200?player.avatar:null;
+    return Number.isInteger(player.avatar)&&player.avatar>=0&&player.avatar<globalThis.PartyCharacters.max?player.avatar:null;
   }
   function reactionFor(player) { return ['reveal','leaderboard','finished'].includes(state?.game.phase)&&['fast','happy','sad','wrong'].includes(player.reaction)?player.reaction:'idle'; }
   function reactionText(reaction) { return t(({fast:'Fast and correct!',happy:'Correct answer!',sad:'Streak ended. Ready for a comeback?',wrong:'Not this time - next one!',idle:'Ready for the next question.'})[reaction]||'Ready for the next question.'); }
   const festivalSeen=new Map();
   function effectDelay(key) {
     if(!festivalSeen.has(key))festivalSeen.set(key,Date.now());
-    if(festivalSeen.size>500)festivalSeen.delete(festivalSeen.keys().next().value);
+    if(festivalSeen.size>5000)festivalSeen.delete(festivalSeen.keys().next().value);
     return -Math.min(60,(Date.now()-festivalSeen.get(key))/1000);
   }
   function festivalMoment(player) {
@@ -116,7 +116,7 @@
       const key=`${state?.game.id}:${state?.game.questionIndex}:${player.id||player.name}:${reaction}`;
       if(!reactionSeen.has(key))reactionSeen.set(key,Date.now());
       delay=-Math.min(60,(Date.now()-reactionSeen.get(key))/1000);
-      if(reactionSeen.size>500)reactionSeen.delete(reactionSeen.keys().next().value);
+      if(reactionSeen.size>5000)reactionSeen.delete(reactionSeen.keys().next().value);
     }
     const moment=festivalMoment(player);
     return `<span class="character-presentation motion-variant-${motionVariant(player)} ${moment?moment.type==='eight'?'festival-eight-hop':'festival-first-light':''}" style="--character-delay:${delay}s;--festival-delay:${moment?.delay||0}s">${globalThis.PartyCharacters.html(avatarFor(player),reaction,player.streak||0)}</span>`;
@@ -236,7 +236,7 @@
   function rememberDemo(id) { demoPlayer = id; if (id) demoPlayers.add(id); try { localStorage.setItem('partyline-demo-player', id); localStorage.setItem('partyline-demo-players', JSON.stringify([...demoPlayers])); } catch { /* Storage is optional. */ } }
   function isDemoPlayer(player) { return player.demo===true||demoPlayers.has(player.id); }
 
-  function availableAnimals() { return [...new Set((state?.animalChoices?.available||[]).filter(id=>Number.isInteger(id)&&id>=0&&id<200))]; }
+  function availableAnimals() { return [...new Set((state?.animalChoices?.available||[]).filter(id=>Number.isInteger(id)&&id>=0&&id<globalThis.PartyCharacters.max))]; }
   function animalWindow() { const seconds=state?.settings.animalChoiceSeconds??state?.animalChoices?.selectionSeconds;return Number.isInteger(seconds)&&seconds>=20&&seconds<=60?seconds:30; }
   function animalStatusHTML(player,compact=false) {
     const avatar=avatarFor(player);
@@ -287,7 +287,7 @@
   function animalChoiceGroups(available=availableAnimals(),showAll=false) {
     const count=state?.animalChoices?.count||50,teamOf=id=>Math.floor((id%50)/25);
     const groups=state?.animalChoices?.theme==='animals'
-      ? [{key:'animals',title:'Animals',first:1,last:count,available}]
+      ? [{key:'animals',title:'Animals',first:count<=200?1:null,last:count,available}]
       : [{key:'greek',title:'Greek Soldiers',first:count===50?1:null,last:25,available:available.filter(id=>teamOf(id)===0)},{key:'hashmonayim',title:'Hashmonayim',first:count===50?26:null,last:50,available:available.filter(id=>teamOf(id)===1)}];
     groups.forEach(group=>{group.ids=showAll?[...group.available]:group.available.slice(0,6);});
     if(!showAll){let remaining=12-groups.reduce((total,group)=>total+group.ids.length,0);for(const group of groups){const extra=group.available.slice(group.ids.length,group.ids.length+remaining);group.ids.push(...extra);remaining-=extra.length;}}

@@ -33,7 +33,8 @@ export function promoActive(pricing, now = Date.now()) {
 export function defaultMinutes(players) {
   return DEFAULT_PRICING.passes.find(p => p.players === players)?.minutes ?? players * 20;
 }
-export const MAX_PLAYERS = 200;
+// The most players one game can hold: 200 animals in 5 colours (MAX_CHARACTERS in lib/animals.mjs).
+export const MAX_PLAYERS = 1000;
 // What can be bought right now. During the launch offer games up to its player limit
 // are free, so only bigger games are sold: no membership, no small passes, and extra
 // minutes only for games that already have a pass or membership.

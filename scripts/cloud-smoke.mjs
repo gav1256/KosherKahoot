@@ -29,7 +29,7 @@ async function telnyx(event_type, payload, id = crypto.randomUUID()) {
 const admin = client(), alice = client(), bob = client(), guest = client(), player = client();
 const A = { 'x-maint-key': process.env.MAINT_KEY };
 let r = await admin('/api/games', undefined, 'GET', A);
-ok(r.body.games?.some(g => g.slug === 'rosenthal' && g.owner === 'admin' && g.players === 200 && g.phone), 'admin sees rosenthal with 200 players and phone', r.body);
+ok(r.body.games?.some(g => g.slug === 'rosenthal' && g.owner === 'admin' && g.players === 1000 && g.phone), 'admin sees rosenthal with 1000 players and phone', r.body);
 
 r = await alice('/api/account/signup', { email: `alice${RUN}@example.com`, password: 'secret12', name: 'Alice' });
 ok(r.status === 200, 'alice signs up', r.body);

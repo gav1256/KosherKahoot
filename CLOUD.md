@@ -60,7 +60,14 @@ one shared phone number for every game, and paid plans (Stripe and/or PayPal).
   `v3` migration in `wrangler.jsonc`; a normal `wrangler deploy` creates it.
 - `public/cloud.js` lets the existing host, board and phone pages work under
   `/g/<game>/` and receive live updates over one websocket instead of polling.
-- Everything fits the Workers free plan (Durable Objects with SQLite storage).
+- Small games fit the Workers free plan (Durable Objects with SQLite storage). Its
+  limit is 100,000 requests a day for the whole site, and a game sends about one
+  request per player per question plus one per 20 live-connection messages: a
+  game with 1,000 players and 40 questions uses most of a day. Selling games of
+  more than 200 players needs the Workers Paid plan.
+- A game holds up to 1,000 players: 200 animals, then the same ones in four more
+  colours (`scripts/recolor-animals.py` draws them). `MAX_CHARACTERS` in
+  `lib/animals.mjs` and `MAX_PLAYERS` in `cloud/plans.mjs` are that limit.
 
 ## Deploy
 

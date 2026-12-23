@@ -26,7 +26,8 @@ export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.store = new CloudStore(ctx.storage.kv);
-    this.pushTimer = null;
+    this.pushTimer = null; this.pushedStep = null; this.pushUrgent = false;
+    this.alarmAt = undefined;
     if (this.store.data) this.boot();
   }
 
@@ -39,6 +40,8 @@ export class GameRoom extends DurableObject {
   boot() {
     const env = this.env, phone = this.isPhoneGame;
     this.game = new Game(this.store, { recover: false });
+    // Past games on the host screen: the final scores only (the export has every round).
+    this.game.historyView = () => this.store.data.history.map(({ rounds, ...game }) => game);
     // The game's plan (characterCount) limits players online, not a fixed web cap.
     this.web = new WebPlayers(this.store, this.game, { maxPlayers: MAX_CHARACTERS });
     const baseLimit = this.web.limit.bind(this.web);
@@ -64,7 +67,7 @@ export class GameRoom extends DurableObject {
 
   advance() { this.game.tick(); this.telnyx.announce(); }
   background() {
-    void this.telnyx.drain().catch(() => {}).finally(() => this.schedule());
+    void this.telnyx.drain().then(() => this.telnyx.pruneCommands()).catch(() => {}).finally(() => this.schedule());
   }
 
   // ----- timers: one alarm at the next moment something must happen -----
@@ -81,11 +84,15 @@ export class GameRoom extends DurableObject {
   }
   schedule() {
     if (!this.store.data) return;
-    const at = this.nextDeadline();
+    const next = this.nextDeadline(), at = next === null ? null : Math.max(next + 20, Date.now() + 20);
+    // Setting an alarm is a paid write, so an unchanged one is left alone.
+    if (at === this.alarmAt) return;
+    this.alarmAt = at;
     if (at === null) void this.ctx.storage.deleteAlarm();
-    else void this.ctx.storage.setAlarm(Math.max(at + 20, Date.now() + 20));
+    else void this.ctx.storage.setAlarm(at);
   }
   async alarm() {
+    this.alarmAt = undefined;
     if (!this.store.data) return;
     try { this.advance(); } catch { /* the next request or alarm retries */ }
     this.background();
@@ -142,9 +149,10 @@ export class GameRoom extends DurableObject {
   // ----- live screens over websockets -----
   hostState(view) {
     const state = { ...this.game.state({ phoneNumber: this.shownNumbers[0]?.number ?? '', phoneNumbers: this.shownNumbers }, this.telnyx.status(this.demoEnabled)), share: this.web.share(), paid: { configured: false, unlocked: true }, translation: Boolean(this.translate), cloud: { slug: this.cloud.slug, title: this.cloud.title, titleHe: this.cloud.titleHe, code: this.cloud.code ?? '', phone: this.isPhoneGame, players: this.store.data.settings.characterCount ?? 50, theme: this.store.data.settings.theme ?? 'hanukkah', themeChoice: this.cloud.themeChoice ?? 'auto', phoneMinutesLeft: this.phoneMinutesLeft() } };
-    if (view === 'host') for (const player of state.game.players) {
-      const hostName = this.telnyx.hostName(player.id); if (hostName !== undefined) player.hostName = hostName;
-    }
+    if (view === 'host') {
+      const names = this.telnyx.hostNames();
+      for (const player of state.game.players) if (names.has(player.id)) player.hostName = names.get(player.id).number;
+    } else state.history = [];
     return state;
   }
   viewFor(info) {
@@ -167,11 +175,17 @@ export class GameRoom extends DurableObject {
   }
   pushNow() {
     clearTimeout(this.pushTimer); this.pushTimer = null;
+    this.pushedStep = this.step; this.pushUrgent = false;
     for (const ws of this.ctx.getWebSockets()) this.sendTo(ws);
   }
+  get step() { const g = this.store.data?.game; return g ? `${g.id}:${g.phase}:${g.questionIndex}` : ''; }
+  // Small changes (someone joined or answered) are gathered: with 1,000 open screens
+  // they go out once a second. A new question or result goes out at once.
   push() {
-    if (this.pushTimer) return;
-    this.pushTimer = setTimeout(() => this.pushNow(), 100);
+    const urgent = this.step !== this.pushedStep;
+    if (this.pushTimer && (this.pushUrgent || !urgent)) return;
+    clearTimeout(this.pushTimer); this.pushUrgent = urgent;
+    this.pushTimer = setTimeout(() => this.pushNow(), urgent ? 100 : Math.max(100, this.ctx.getWebSockets().length));
   }
   async webSocketMessage(ws, message) {
     if (!this.store.data) return;
@@ -197,7 +211,7 @@ export class GameRoom extends DurableObject {
         const d = this.store.data, used = q => q.image ? [q.image.slice('/uploads/'.length)] : [];
         const pictures = d ? [...new Set([...d.quiz.questions.flatMap(used), ...(d.game.quiz?.questions ?? []).flatMap(used)])] : [];
         for (const ws of this.ctx.getWebSockets()) try { ws.close(1000, 'deleted'); } catch { /* gone */ }
-        await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll();
+        await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); this.alarmAt = undefined;
         this.store = new CloudStore(this.ctx.storage.kv);
         return json(200, { ok: true, pictures });
       }
@@ -258,10 +272,10 @@ export class GameRoom extends DurableObject {
         else if (method === 'GET' && path === '/api/web/state') response = json(200, this.web.state(bearerToken(request.headers.get('authorization'))));
         else if (method === 'POST' && path === '/api/web/answer') {
           const token = bearerToken(request.headers.get('authorization')), input = await readJson(request, 4096);
-          this.web.answer(token, input); response = json(200, { ok: true });
+          this.web.answer(token, input); response = json(200, { ok: true, state: this.web.state(token) });
         } else if (method === 'POST' && path === '/api/web/animal') {
           const token = bearerToken(request.headers.get('authorization')), input = await readJson(request, 4096);
-          this.web.animal(token, input); response = json(200, { ok: true });
+          this.web.animal(token, input); response = json(200, { ok: true, state: this.web.state(token) });
         } else throw new AppError('Route not found.', 404);
         this.after(method);
         return response;
@@ -344,7 +358,7 @@ export class GameRoom extends DurableObject {
       if (input.phoneSeconds === null || Number.isFinite(input.phoneSeconds)) d.cloud.phoneSeconds = input.phoneSeconds === null ? null : Math.max(0, input.phoneSeconds - (d.cloud.unreported ?? 0));
       if (typeof input.themeChoice === 'string') d.cloud.themeChoice = input.themeChoice;
       if (['hanukkah', 'animals'].includes(input.theme)) d.settings.theme = input.theme;
-      if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(200, input.players));
+      if (Number.isInteger(input.players)) d.settings.characterCount = Math.max(1, Math.min(MAX_CHARACTERS, input.players));
       // Already-open lobbies take the new player limit at once (never below who is in).
       if (d.game.phase === 'lobby' && Number.isInteger(input.players)) {
         const next = Math.max(d.game.players.length, d.settings.characterCount);

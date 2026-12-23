@@ -118,7 +118,7 @@
   const rightAnswers = () => (Array.isArray(state?.correctIndexes) && state.correctIndexes.length ? state.correctIndexes : [state?.correctIndex]).filter(i => Number.isInteger(i) && i >= 0 && i < 4);
   const isRight = index => rightAnswers().includes(index);
   const revealed = () => ['reveal', 'leaderboard', 'finished'].includes(state?.phase) && rightAnswers().length > 0;
-  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < 200 ? value : null;
+  const validAvatar = value => Number.isInteger(value) && value >= 0 && value < (window.PartyCharacters?.max ?? 200) ? value : null;
   const animalPending = value => Boolean(value?.self && (value.self.animalPending || validAvatar(value.self.avatar) === null));
   const choiceUntilStart = () => state?.phase === 'lobby';
   const animalRemaining = () => choiceUntilStart() ? Infinity : Math.max(0, Math.ceil((Number(state?.self.animalChoiceEndsAt) - serverTime()) / 1000)) || 0;
@@ -512,7 +512,7 @@
     if (!shown.length) grid.append(element('p', 'empty', a('empty')));
     card.append(grid);
     const groupCount = animalGroup ? groups[animalGroup].length : available.length;
-    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit = 150; render(true); }));
+    if (groupCount > shown.length) card.append(button(`${a('more')} · ${number(groupCount)} ${a('available')}`, 'secondary animal-more', () => { animalLimit += 150; render(true); }));
     root.append(card);
   }
   function partyArt(finished = false) {

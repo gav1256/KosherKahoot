@@ -65,9 +65,16 @@
       }
       const method = (init.method || 'GET').toUpperCase();
       const result = realFetch(prefix(input), init);
-      // After a change, read the next state straight from the server once.
-      if (method !== 'GET') result.finally(() => { latest = null; });
-      return result;
+      if (method === 'GET') return result;
+      // After a change, use the new state that came with the reply; without one, read
+      // the next state straight from the server once.
+      const auth = token;
+      return result.then(async response => {
+        latest = null;
+        const body = view === 'player' && response.ok ? await response.clone().json().catch(() => null) : null;
+        if (body?.state && auth === token) { latest = { type: 'state', token: auth, status: 200, body: body.state }; latestAt = Date.now(); }
+        return response;
+      }, error => { latest = null; throw error; });
     }
     return realFetch(input, init);
   };
