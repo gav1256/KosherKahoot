@@ -23,6 +23,8 @@
   const realFetch = window.fetch.bind(window);
 
   let socket = null, open = false, latest = null, latestAt = 0, token = '', retry = 500, pinger = null;
+  // A slow reply must not replace a newer state that came over the websocket meanwhile.
+  const newer = message => !(latest?.body?.serverNow > message.body?.serverNow);
   const send = value => { if (open) try { socket.send(JSON.stringify(value)); } catch { /* reconnects */ } };
   function connect() {
     if (socket) return;
@@ -32,7 +34,7 @@
       let message; try { message = JSON.parse(event.data); } catch { return; }
       if (message?.type !== 'state') return;
       if (view === 'player' && message.token !== token) return;
-      latest = message; latestAt = Date.now();
+      if (newer(message)) { latest = message; latestAt = Date.now(); }
     };
     socket.onclose = () => {
       socket = null; open = false; latest = null;
@@ -70,9 +72,10 @@
       // the next state straight from the server once.
       const auth = token;
       return result.then(async response => {
-        latest = null;
         const body = view === 'player' && response.ok ? await response.clone().json().catch(() => null) : null;
-        if (body?.state && auth === token) { latest = { type: 'state', token: auth, status: 200, body: body.state }; latestAt = Date.now(); }
+        const next = body?.state && auth === token ? { type: 'state', token: auth, status: 200, body: body.state } : null;
+        if (!next) latest = null;
+        else if (newer(next)) { latest = next; latestAt = Date.now(); }
         return response;
       }, error => { latest = null; throw error; });
     }

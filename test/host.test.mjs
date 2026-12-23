@@ -13,7 +13,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kk-host-'));
 const { start } = await import('../host/server.mjs');
 
 test('online version runs on Node', async () => {
-  const { server, url } = await start({ port: 0, dataDir });
+  const { server, env, url } = await start({ port: 0, dataDir });
   const H = { 'x-maint-key': 'test-maint-key', 'content-type': 'application/json' };
   const post = (p, body, method = 'POST') => fetch(url + p, { method, headers: H, body: JSON.stringify(body) });
   try {
@@ -40,11 +40,23 @@ test('online version runs on Node', async () => {
     assert.ok(phases.includes('question'), phases.join());
     assert.equal(phases.at(-1), 'reveal', phases.join());
 
+    // A second game with enough rounds to need more than one backup part.
+    assert.equal((await post('/g/hosttest/api/game', { action: 'finish' })).status, 200);
+    assert.equal((await post('/g/hosttest/api/quiz', { title: 'Long', questions: Array.from({ length: 45 }, (_, i) => ({ ...quiz.questions[0], text: `Q${i}` })) }, 'PUT')).status, 200);
+    for (const action of ['lobby', 'start', ...Array.from({ length: 44 }, () => ['reveal', 'leaderboard', 'next']).flat(), 'finish']) assert.equal((await post('/g/hosttest/api/game', { action })).status, 200, action);
+    const results = async base => (await (await fetch(base + '/g/hosttest/api/export', { headers: H })).json());
+    const before = await results(url);
+    assert.deepEqual(before.history.map(h => h.rounds.length), [1, 45]);
+    assert.equal(before.webSessions, undefined);
+    const shown = await (await fetch(url + '/g/hosttest/api/state?view=host', { headers: H })).json();
+    assert.deepEqual(shown.history.map(h => [h.questionCount, h.rounds]), [[1, undefined], [45, undefined]]);
+
     const text = await (await fetch(url + '/api/admin/backup', { headers: H })).text();
     const records = text.trim().split('\n').map(line => JSON.parse(line));
     assert.equal(records[0].format, 'partyquiz-site-backup');
-    assert.equal(records[0].version, 2);
+    assert.equal(records[0].version, 3);
     assert.ok(records.some(r => r.type === 'room' && r.slug === 'hosttest'));
+    assert.ok(records.some(r => r.type === 'room-more' && r.slug === 'hosttest'));
     assert.equal(records.at(-1).type, 'end');
     const file = path.join(dataDir, 'backup.jsonl');
     const restore = (f, dir) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'host/restore.mjs', f], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8', stdio: 'pipe' });
@@ -59,5 +71,14 @@ test('online version runs on Node', async () => {
     const out = restore(file, fresh);
     assert.match(out, /Restored \d+ game/);
     assert.ok(fs.readdirSync(path.join(fresh, 'GameRoom')).includes('hosttest.sqlite'));
+    const again = await start({ port: 0, dataDir: fresh });
+    try { assert.deepEqual(await results(again.url), before); } finally { again.server.close(); }
+
+    // 200 people can join by phone; someone already in may call again.
+    assert.equal((await post('/g/hosttest/api/game', { action: 'lobby' })).status, 200);
+    const room = env.ROOM.get(env.ROOM.idFromName('hosttest'));
+    const call = async (n, callId = `call${n}`) => (await room.fetch('https://room/internal/phone-adopt', { method: 'POST', body: JSON.stringify({ callId, from: `+97250${1000000 + n}` }) })).status;
+    for (let n = 0; n < 200; n++) assert.equal(await call(n), 200);
+    assert.equal(await call(200), 409); assert.equal(await call(5, 'again'), 200);
   } finally { server.close(); }
 });

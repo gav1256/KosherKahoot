@@ -33,6 +33,9 @@ test('a new colour is offered only when the open animals run out', () => {
   assert.deepEqual(offered(1000, 199, 2), [201, 199, 399]);
   assert.deepEqual(offered(1000, 200, 0), [200, 200, 399]);
   assert.deepEqual(offered(300, 200, 5), [100, 200, 299]);
+  // Opened for 40 choosing with 30 left, then 11 pick there: it stays open.
+  const players = [...taken(170), ...Array.from({ length: 11 }, (_, i) => ({ avatar: 300 + i, animalChoiceEndsAt: 1 })), ...taken(0, 29)];
+  assert.ok(offeredAnimals({ theme: 'animals', characterCount: 1000, players }).includes(250));
   assert.deepEqual(offeredAnimals({ theme: 'animals', characterCount: 1000, players: taken(1000) }), []);
 });
 test('every character number up to the limit has its own picture', () => {
@@ -84,12 +87,26 @@ test('finished rounds and past games are saved once, load back the same, and go 
 });
 test('a game saved before the split opens unchanged and is split by the next save', () => {
   const f = fixture(50); f.game.action('lobby'); f.web.join({ name: 'A' }); f.game.action('start'); f.game.action('next'); f.game.action('finish');
-  const kv = memoryKv(); kv.map.set('store', structuredClone(f.store.data));
-  const old = new CloudStore(kv); assert.deepEqual(old.data, f.store.data);
+  const kv = memoryKv(); const whole = structuredClone({ ...f.store.data, history: [f.store.pastGame(0)] });
+  kv.map.set('store', whole);
+  const old = new CloudStore(kv); assert.deepEqual(old.data, whole);
   old.transact(d => { d.settings.joinCode = '12'; });
   assert.equal(kv.map.get('store').history.length, 0);
   assert.deepEqual(new CloudStore(kv).data, old.data);
-  assert.equal(old.data.history[0].rounds.length, 1);
+  assert.equal(old.data.history[0].rounds, undefined); assert.equal(old.data.history[0].roundCount, 1);
+  assert.deepEqual(old.pastGame(0), f.store.pastGame(0)); assert.equal(old.pastGame(0).rounds.length, 1);
+});
+test('a game whose saved parts are missing still opens, and later past games keep their rounds', () => {
+  const kv = memoryKv(), store = new CloudStore(kv), round = n => ({ questionIndex: n, results: [] });
+  store.create(freshData({ history: [0, 1, 2].map(n => ({ id: `g${n}`, title: 'T', players: [], rounds: [round(n)] })) }));
+  store.transact(d => { d.game.rounds.push(round(7), round(8), round(9)); });
+  kv.map.delete('history:000001'); kv.map.delete('round:000001');
+  let open = new CloudStore(kv);
+  assert.deepEqual(open.data.history.map(h => h.id), ['g0', 'g2']); assert.deepEqual(open.data.game.rounds.map(r => r.questionIndex), [7, 9]);
+  open.transact(() => {}); open = new CloudStore(kv);
+  assert.deepEqual([open.pastGame(0), open.pastGame(1)].map(h => h.rounds), [[round(0)], [round(2)]]); assert.deepEqual(open.data.game.rounds.map(r => r.questionIndex), [7, 9]);
+  for (const key of [...kv.map.keys()]) if (key !== 'store') kv.map.delete(key);
+  assert.deepEqual(new CloudStore(kv).data.history, []);
 });
 test('finished phone commands are cleared once there are many; failed ones stay', () => {
   const f = fixture(300), phone = new Telnyx(f.store, f.game, {});

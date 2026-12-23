@@ -6,12 +6,16 @@ import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz } from '../lib/store.mjs';
 const SAMPLE_IDS = ['welcome', 'planet', 'honey', 'music', 'finish'];
 import { Game } from '../lib/game.mjs';
-import { Telnyx, phoneNumbersFrom } from '../lib/telnyx.mjs';
+import { Telnyx, callerIdentity, phoneNumbersFrom } from '../lib/telnyx.mjs';
 const FILLER = Object.freeze({ IL: '+972 3-000-0000', US: '+1 800-000-0000', GB: '+44 20 0000 0000', CA: '+1 416-000-0000' });
 // One filler per real number's country (in the same order), so the screens look the same before and after go-live.
 const fillerNumbers = list => list.map(n => ({ country: n.country, number: FILLER[n.country] ?? '+000 000 0000' }));
 // A call still open this long is charged and stops counting (a lost hang-up).
 const MAX_CALL_MS = 4 * 3600 * 1000;
+// Each caller adds call and command records to the saved game, which must stay under
+// Cloudflare's size limit for one value: 200 callers use about 0.5 MB, 1,000 over 2 MB.
+const MAX_PHONE_PLAYERS = 200;
+const BACKUP_PART = 40;
 import { WebPlayers, bearerToken } from '../lib/web.mjs';
 import { animalPending, characterIds, MAX_CHARACTERS } from '../lib/animals.mjs';
 import { googleTranslate } from './translate.mjs';
@@ -41,7 +45,7 @@ export class GameRoom extends DurableObject {
     const env = this.env, phone = this.isPhoneGame;
     this.game = new Game(this.store, { recover: false });
     // Past games on the host screen: the final scores only (the export has every round).
-    this.game.historyView = () => this.store.data.history.map(({ rounds, ...game }) => game);
+    this.game.historyView = () => this.store.data.history.map(({ rounds, roundCount, ...game }) => ({ ...game, questionCount: rounds?.length ?? roundCount }));
     // The game's plan (characterCount) limits players online, not a fixed web cap.
     this.web = new WebPlayers(this.store, this.game, { maxPlayers: MAX_CHARACTERS });
     const baseLimit = this.web.limit.bind(this.web);
@@ -221,7 +225,7 @@ export class GameRoom extends DurableObject {
 
       if (path === '/internal/summary') return json(200, this.summary());
       // Everything this game keeps, for moving the site to another server (admin backup).
-      if (path === '/internal/backup') return json(200, { kv: [...this.ctx.storage.kv.list()] });
+      if (path === '/internal/backup') return json(200, this.backupPart(url.searchParams.get('after')));
       if (path === '/internal/remove-samples' && method === 'POST') return json(200, this.removeSamples());
       if (path === '/internal/link-submissions' && method === 'POST') return json(200, this.linkSubmissions((await request.json()).items));
       if (path === '/internal/remove-question' && method === 'POST') { const { id } = await request.json(); return json(200, this.removeQuestion(id)); }
@@ -234,6 +238,8 @@ export class GameRoom extends DurableObject {
         const input = await request.json();
         await this.settle();
         requireThat(this.phoneSecondsLeft() !== 0, 'This game has used all its phone minutes.', 402);
+        const caller = callerIdentity(input.from, input.callId).identity, callers = this.store.data.game.players.filter(p => /^(phone|call):/.test(p.identity));
+        requireThat(callers.length < MAX_PHONE_PLAYERS || callers.some(p => p.identity === caller), 'All the phone places in this game are taken.', 409);
         const result = this.telnyx.adopt(input);
         if (!result.duplicate) this.store.transact(d => { (d.cloud.meter ??= {})[input.callId] = Date.now(); });
         this.advance(); this.background(); this.push(); this.schedule();
@@ -299,7 +305,7 @@ export class GameRoom extends DurableObject {
   async hostRoute(request, url, method, path) {
     const { store, game } = this;
     if (method === 'GET' && path === '/api/state') return json(200, this.hostState(url.searchParams.get('view') === 'host' ? 'host' : 'board'));
-    if (method === 'GET' && path === '/api/export') return json(200, { ...store.data, calls: undefined, commands: undefined, events: undefined, webSessions: undefined }, { 'Content-Disposition': `attachment; filename="${this.cloud.slug}-backup.json"` });
+    if (method === 'GET' && path === '/api/export') return new Response(this.exportResults(), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${this.cloud.slug}-backup.json"` } });
     if (method === 'PUT' && path === '/api/quiz') return json(200, { quiz: game.saveQuiz(await readJson(request)) });
     if (method === 'GET' && path === '/api/quiz/file') return this.exportQuiz();
     if (method === 'POST' && path === '/api/quiz/file') {
@@ -342,6 +348,33 @@ export class GameRoom extends DurableObject {
   }
 
   // ----- game set-up and the question submissions page -----
+  // The saved values, a part at a time: a room with many big past games is too much
+  // to hold at once. 'store' comes first, so everything it counts is in a later part.
+  backupPart(after) {
+    const kv = this.ctx.storage.kv, part = [];
+    if (after === null) { const main = kv.get('store'); if (main !== undefined) part.push(['store', main]); }
+    let last = null;
+    for (const [key, value] of kv.list({ ...(after ? { start: after } : {}), limit: BACKUP_PART + 2 })) {
+      if (key === after || key === 'store') continue;
+      if (part.length >= BACKUP_PART) return { kv: part, next: last };
+      part.push([key, value]); last = key;
+    }
+    return { kv: part, next: null };
+  }
+  // The results download: written one past game at a time, for the same reason.
+  exportResults() {
+    const store = this.store, count = store.data.history.length, enc = new TextEncoder();
+    const { calls, commands, events, webSessions, history, ...data } = store.data;
+    let i = -1;
+    return new ReadableStream({
+      pull(controller) {
+        if (i < 0) controller.enqueue(enc.encode(`${JSON.stringify(data).slice(0, -1)},"history":[`));
+        else if (i < count) controller.enqueue(enc.encode(`${i ? ',' : ''}${JSON.stringify(store.pastGame(i))}`));
+        else { controller.enqueue(enc.encode(']}')); controller.close(); }
+        i++;
+      }
+    });
+  }
   init(input) {
     requireThat(!this.store.data, 'This game already exists.', 409);
     const data = freshData({ quiz: input.quiz, history: input.history });

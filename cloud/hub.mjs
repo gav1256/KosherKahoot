@@ -762,7 +762,7 @@ export class Hub extends DurableObject {
   backupStream() {
     const hub = this;
     async function* records() {
-      yield { format: 'partyquiz-site-backup', version: 2, createdAt: Date.now() };
+      yield { format: 'partyquiz-site-backup', version: 3, createdAt: Date.now() };
       for (const [key, value] of hub.ctx.storage.kv.list()) yield { type: 'kv', key, value };
       const counts = {};
       for (const table of ['submissions', 'users', 'orders', 'expenses', 'phone_usage']) {
@@ -781,9 +781,15 @@ export class Hub extends DurableObject {
       }
       const slugs = hub.games().map(g => g.slug);
       for (const slug of slugs) {
-        const response = await hub.room(slug).fetch('https://room/internal/backup');
-        if (!response.ok) throw new Error(`Game ${slug} could not be read (${response.status}), so the backup was stopped.`);
-        yield { type: 'room', slug, kv: (await response.json()).kv };
+        // A game with many past games comes in parts: 'room' starts it, 'room-more' adds to it.
+        let after = null, type = 'room';
+        do {
+          const response = await hub.room(slug).fetch(`https://room/internal/backup${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+          if (!response.ok) throw new Error(`Game ${slug} could not be read (${response.status}), so the backup was stopped.`);
+          const part = await response.json();
+          yield { type, slug, kv: part.kv };
+          after = part.next; type = 'room-more';
+        } while (after);
       }
       yield { type: 'end', rows: counts, rooms: slugs };
     }
