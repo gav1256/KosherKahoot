@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHmac } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,7 +65,7 @@ async function site(t) {
     assert.equal(response.status, 200, await response.clone().text());
     return (await call(`/pay/return?order=${orders().at(-1).id}`)).headers.get('location');
   };
-  return { call, get, newGame, join, callers, web, hub: hub.object, hubCall: hub, orders, open, sales, asked, stripe };
+  return { env, worker, call, get, newGame, join, callers, web, hub: hub.object, hubCall: hub, orders, open, sales, asked, stripe };
 }
 
 test('visitors see and pay in the currency of their country', async t => {
@@ -178,4 +179,31 @@ test('deleting an account settles its card holds first, and lets a late one go',
   await s.hub.markHeld(late, { amount: sale.amount / 100, currency: 'USD', paymentId: 'pi_2' });
   assert.equal(sale.status, 'canceled');
   assert.equal(s.orders().find(o => o.id === late).status, 'released');
+});
+
+test('the card is held but the site could not open the phones: Stripe is asked to tell us again', async t => {
+  const s = await site(t), slug = await s.newGame();
+  s.env.STRIPE_WEBHOOK_SECRET = 'whsec_stand-in';
+  assert.equal((await s.call('/api/buy', { body: { kind: 'phones', slug, phones: 20, currency: 'GBP' } })).status, 200);
+  const order = s.orders()[0], raw = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: order.provider_id, client_reference_id: order.id } } });
+  const time = Math.floor(Date.now() / 1000), signature = createHmac('sha256', 'whsec_stand-in').update(`${time}.${raw}`).digest('hex');
+  const webhook = () => s.worker.fetch(new Request('https://kavpop.test/api/stripe', { method: 'POST', body: raw, headers: { 'stripe-signature': `t=${time},v1=${signature}` } }), s.env);
+  const markHeld = s.hub.markHeld;
+  s.hub.markHeld = async () => { throw new Error('busy'); };
+  assert.ok((await webhook()).status >= 500);
+  s.hub.markHeld = markHeld;
+  // Told twice at once, and the buyer comes back at the same moment: one hold.
+  const answers = await Promise.all([webhook(), webhook(), s.call(`/pay/return?order=${order.id}`)]);
+  assert.deepEqual(answers.map(r => r.status), [200, 200, 302]);
+  assert.deepEqual([s.orders()[0].status, (await s.get('/api/games')).games[0].hold.held], ['held', 10]);
+  assert.equal(s.asked.length, 0);
+});
+
+test('pressing "close and pay" twice at once charges once', async t => {
+  const s = await site(t), slug = await s.newGame();
+  await s.open(slug, 30, 'GBP');
+  await s.join(slug, [...s.web(10), ...s.callers(0, 20)]);
+  const finish = () => s.call(`/api/games/${slug}/finish-phones`, { body: {} });
+  assert.deepEqual((await Promise.all([finish(), finish(), finish()])).map(r => r.status).sort(), [200, 409, 409]);
+  assert.deepEqual([s.asked, s.orders()[0].amount], [[['capture', 1000]], 10]);
 });

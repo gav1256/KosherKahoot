@@ -122,7 +122,8 @@ function paymentsInfo(env, who) {
 // The card is held for phones: opens them (cloud/hub.mjs, markHeld).
 async function openPhones(env, orderId, result) {
   const response = await hub(env, `/orders/${orderId}/held`, {}, { method: 'POST', body: JSON.stringify({ amount: result.amount, currency: result.currency, paymentId: result.paymentId }) });
-  return response.ok && (await response.json()).ok;
+  requireThat(response.ok, 'The phones could not be opened yet. Refresh this page in a moment.', 502);
+  return (await response.json()).ok;
 }
 // Gives what was bought once a payment provider says the money is in.
 async function settle(env, orderId, result, providerId) {

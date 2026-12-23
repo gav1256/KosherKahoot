@@ -43,6 +43,8 @@ export async function createCheckout(env, { orderId, amount, currency, descripti
   const session = await call(env, 'POST', '/v1/checkout/sessions', {
     mode: 'payment',
     client_reference_id: orderId,
+    // Buyers pay in the currency they chose here; without this Stripe may offer another one at 2 to 4% more.
+    adaptive_pricing: { enabled: false },
     customer_email: email || undefined,
     submit_type: hold ? 'book' : 'pay',
     // A hold can only be placed on a card (Apple Pay and Google Pay are cards too).
@@ -92,14 +94,15 @@ export async function readCheckout(env, sessionId) {
 }
 
 // After the game: charge `amount` of the hold and let the rest go, or release it all (0).
-// Safe to repeat. Returns { charged, fee }; charged 0 means nothing was taken.
+// Safe to repeat: a hold can be captured or cancelled only once. No idempotency key, because Stripe would then answer
+// a retry with the first attempt's error for a day. Returns { charged, fee }; charged 0 means nothing was taken.
 export async function finishHold(env, { paymentId, orderId, amount, currency }) {
   const path = `/v1/payment_intents/${encodeURIComponent(paymentId)}`, expand = 'expand[]=latest_charge.balance_transaction';
   let intent;
   try {
     intent = amount > 0
-      ? await call(env, 'POST', `${path}/capture?${expand}`, { amount_to_capture: minor(amount, currency) }, `kavpop-capture-${orderId}`)
-      : await call(env, 'POST', `${path}/cancel`, { cancellation_reason: 'abandoned' }, `kavpop-release-${orderId}`);
+      ? await call(env, 'POST', `${path}/capture?${expand}`, { amount_to_capture: minor(amount, currency) })
+      : await call(env, 'POST', `${path}/cancel`, { cancellation_reason: 'abandoned' });
   } catch (error) {
     // Already charged or released (an answer lost on the way, or done in Stripe itself).
     if (error.stripeCode !== 'payment_intent_unexpected_state') throw error;
