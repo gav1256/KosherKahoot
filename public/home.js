@@ -10,7 +10,7 @@
   page.innerHTML = `${top()}<main class="home">
     <div class="kp-hero" aria-label="KavPop!"><img class="kp-mascot" src="/mascot.webp" alt="">${logo('kp-big')}</div>
     <form class="card code-card" id="join">
-      <h1>${bi('הצטרפות למשחק', 'Join a game')}</h1>
+      <h2>${bi('הצטרפות למשחק', 'Join a game')}</h2>
       <label for="code">${bi('הקוד שעל המסך', 'The code on the screen')}</label>
       <input id="code" class="code-input" inputmode="numeric" autocomplete="off" pattern="[0-9]*" maxlength="8" dir="ltr" value="${esc((params.get('code') ?? '').replace(/\D/g, ''))}" placeholder="123456" required autofocus>
       <div id="jm">${params.get('missing') ? `<div class="msg err">${bi('לא מצאנו משחק עם הקוד הזה', 'No game has this code')}</div>` : ''}</div>
