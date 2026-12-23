@@ -1,6 +1,6 @@
 ---
 title: Organiser un quiz avec des téléphones kasher ou classiques
-description: Oui, un quiz en direct est possible avec des téléphones kasher ou classiques : on appelle, on répond avec les touches 1 à 4, et tout le monde joue ensemble.
+description: Un quiz en direct avec des téléphones kasher ou classiques : si la ligne peut appeler le numéro du jeu, on appelle, on répond avec les touches 1 à 4, et tout le monde joue ensemble.
 slug: quiz-telephone-kasher
 lang: fr
 date: 2026-12-23
@@ -10,9 +10,9 @@ keywords: quiz téléphone kasher, quiz par téléphone, quiz sans smartphone, j
 Pour organiser un quiz en direct avec des téléphones kasher, il suffit que les joueurs appellent. Avec KavPop!, les questions s'affichent sur un grand écran, chaque joueur compose un numéro de téléphone ordinaire et répond avec les touches 1, 2, 3 ou 4. Le joueur n'a besoin ni d'application, ni d'internet, ni de smartphone.
 
 ## Peut-on jouer à un quiz avec un téléphone kasher ?
-Oui, si le téléphone peut passer un appel ordinaire. Un téléphone kasher, un téléphone à clapet et un téléphone fixe fonctionnent de la même façon : le joueur appelle le numéro affiché, tape le code à 6 chiffres suivi de la touche dièse, et reste en ligne. Ensuite, une seule touche suffit pour chaque réponse.
+Cela devrait fonctionner si la ligne peut appeler le numéro du jeu, car il suffit d'un appel ordinaire. Les étapes sont les mêmes qu'avec un téléphone à clapet ou un téléphone fixe : le joueur appelle le numéro affiché, tape le code à 6 chiffres suivi de la touche dièse, et reste en ligne. Ensuite, une seule touche suffit pour chaque réponse.
 
-Certaines lignes kasher bloquent certains numéros. Appelez une fois le numéro du jeu depuis un téléphone kasher avant l'événement, pour vérifier que l'appel passe. Les courtes consignes pendant l'appel sont en anglais.
+Certaines lignes kasher bloquent certains numéros, et nous ne pouvons pas promettre que l'appel passera depuis tous les téléphones kasher. Faites un appel d'essai au numéro du jeu depuis un téléphone kasher avant l'événement. Les courtes consignes pendant l'appel sont en anglais.
 
 ## Comment préparer un quiz par appel ?
 1. Ouvrez une partie sur kavpop.com depuis un ordinateur. C'est le seul endroit où il faut internet.
