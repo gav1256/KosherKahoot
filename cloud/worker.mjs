@@ -441,7 +441,7 @@ async function handle(request, env) {
   if ((match = /^\/api\/submit\/([a-z0-9-]+)\/image$/.exec(path)) && method === 'POST') {
     const check = await hubOf(env).fetch(`https://hub/submit-image-ok/${match[1]}`, { method: 'POST', body: JSON.stringify({ ip }) });
     if (!check.ok) return check;
-    return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024)));
+    return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024), match[1]));
   }
   if ((match = /^\/(?:uploads|play-image)\/([a-f0-9-]+\.(?:png|jpg|webp|gif))$/.exec(path)) && method === 'GET') {
     return hubOf(env).fetch(`https://hub/images/${match[1]}`);
@@ -479,7 +479,7 @@ async function handle(request, env) {
       if (!check.ok) return check;
     }
     if (rest === '/api/upload' && method === 'POST') {
-      return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024)));
+      return json(201, await storeImage(env, await readJson(request, 12 * 1024 * 1024), slug));
     }
     const forwardUrl = new URL(`https://room${rest}`); forwardUrl.search = url.search;
     const headers = new Headers(request.headers);
