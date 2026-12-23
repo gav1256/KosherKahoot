@@ -8,7 +8,7 @@ one shared phone number for every game, and paid plans (Stripe and/or PayPal).
 | Home: enter a game code, play as guest | `/` | everyone |
 | Join link with a code | `/j/<code>` | players |
 | Sign in / new account / site password | `/login` | everyone |
-| My games (make, delete, characters, buy a pass) | `/games` | account, guest, admin |
+| My games (make, delete, characters, open the phones) | `/games` | account, guest, admin |
 | Prices | `/plans` | everyone |
 | Play on a phone | `/g/<game>/join` | players |
 | Send a question | `/g/<game>/submit` | anyone with the link |
@@ -21,11 +21,24 @@ one shared phone number for every game, and paid plans (Stripe and/or PayPal).
 - **Guests:** "Play as a guest" makes a game that is deleted after a day unused.
   Questions are saved and opened as a zip (`quiz.json` + `pictures/`). Old
   `.jsonl` quiz files still open.
-- **Plans** (`cloud/plans.mjs`, editable on the admin page): every game,
-  guests included, takes up to 200 web players for free. Plans are for the phone
-  line: members get 50 callers in every game, one-game passes 50/100/150/200
-  callers for a few days, with a member discount. Games made with the site password (like `rosenthal`) have
+- **Plans** (`cloud/plans.mjs`, every amount editable on the admin page): every
+  game, guests included, takes up to 200 web players for free. What costs money is
+  the phone line. Games made with the site password (like `rosenthal`) have
   everything.
+  - *Launch offer:* until its end date, accounts host games of fewer than 20 players
+    with free calls, up to a daily limit per account and a monthly limit for the site.
+  - *Pay per phone:* the host picks how many phones may call in. The most that can
+    cost is held on their card (Stripe only, `capture_method=manual`). The phones
+    that connected are charged when the host presses "We are done", 12 hours after
+    the last call, or when the 3 days end, whichever is first; the rest is released.
+    There is a minimum, and a ceiling by number of phones. No calls, or a game that
+    stayed inside the launch offer, costs nothing. A card hold lapses after about
+    a week, so the window can't be set above 5 days.
+  - *Membership:* 50 callers in every game and a pool of phone minutes for 30 days,
+    no automatic renewal.
+  - Passes are no longer sold, but the admin can give them, and old ones still work.
+  - The host screen (never the board or the players) says when a free game is full
+    for callers, and mentions membership after a game.
 - **Currencies:** visitors in Israel see shekels, in the UK pounds, everyone else
   dollars (Cloudflare's `cf-ipcountry`), and can switch on the prices page. They pay
   in the currency shown. Each price is set by hand per currency on the admin page. The

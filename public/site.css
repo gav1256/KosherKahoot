@@ -183,6 +183,7 @@ h1 .bi .en{color:var(--k-on-page-muted)}
 .code-input{font-size:54px;font-weight:800;text-align:center;letter-spacing:.18em;padding:10px;margin:4px 0 8px}
 .btn.wide{grid-column:1/-1;font-size:26px;padding:12px}
 .buy{margin:8px 0}
+.buy summary .bi{display:inline-flex;vertical-align:top}.buy .actions+.actions{margin-top:10px}
 .buy summary{cursor:pointer;font-weight:800;font-size:19px}
 .phone-big{font-size:40px;font-weight:800;margin:4px 0}
 .admin-page h3{margin:10px 0 2px;font-size:22px}
@@ -337,3 +338,5 @@ html:not([data-lang2=en]) .kp-about .en{display:none}
 .card.lead{margin-bottom:18px}.card.lead h2{margin-top:0}.card.lead p{margin:8px 0 0}
 .steps{margin:10px 0;padding-inline-start:22px;display:grid;gap:6px}
 .tabs.seg.currency{margin-bottom:14px}
+.plans .price{margin:0 0 6px;font-size:26px;font-weight:800}
+@media (min-width:760px){.plans{grid-template-columns:1fr 1fr}.plans .per-phone{grid-row:span 2}}

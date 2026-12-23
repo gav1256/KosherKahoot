@@ -86,5 +86,5 @@ addresses or phone numbers: `from_user` is a first name the user typed, or a sho
   `""`. Sign-ups (`/api/account/signup`) and paid orders (any provider, through `markPaid`) count for the campaign in
   the tab's landing page, which `site.js` sends with the sign-up and the checkout. Counting starts at deploy.
 - Tracked clicks (`event` / `label`): `join_game` (home, player), `start_game` (signup, guest, create, host-screen,
-  plans-free, blog), `buy` (member, member-signup, pass-<id>, minutes), `plans` (home), `suggest` (send, footer),
+  plans-free, blog), `buy` (member, member-signup, phones, phones-signup, minutes), `plans` (home), `suggest` (send, footer),
   and `call_phone` for any `tel:` link.

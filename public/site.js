@@ -99,7 +99,8 @@ window.Site = (() => {
   const phonesLine = (p, n) => { const price = money(phonesPrice(p, n), p.currency); return bi(`עד ${n} טלפונים: לכל היותר ${price}`, `Up to ${n} phones: ${price} at most`, `ביז ${n} טעלעפאנען: העכסטנס ${price}`, `Jusqu’à ${n} téléphones : ${price} au maximum`); };
   const phonesPicker = (p, value = 30) => { const max = Math.max(...p.passes.map(x => x.players)); return `<label class="phones-pick">${bi('כמה טלפונים יתקשרו?', 'How many phones will call in?')}<input type="range" min="1" max="${max}" value="${value}" data-phones><output class="phones-price">${phonesLine(p, value)}</output></label>`; };
   const bindPhones = (root, price) => root.addEventListener('input', event => { if (event.target.matches('[data-phones]')) event.target.closest('.phones-pick').querySelector('.phones-price').innerHTML = phonesLine(price(), Number(event.target.value)); });
-  const money = (amount, currency = 'ILS') => new Intl.NumberFormat(L.primary === 'fr' ? 'fr-FR' : L.primary === 'en' ? 'en-US' : 'he-IL', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', trailingZeroDisplay: 'stripIfInteger' }).format(amount);
+  // Isolated left to right (U+2066 … U+2069), so "₪25" reads the same inside a Hebrew line and an English one.
+  const money = (amount, currency = 'ILS') => `\u2066${new Intl.NumberFormat(L.primary === 'fr' ? 'fr-FR' : 'en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', trailingZeroDisplay: 'stripIfInteger' }).format(amount)}\u2069`;
   const navLink = (href, he, en, yi, fr) => `<a href="${esc(href)}">${pair(he, en, yi, fr)}</a>`;
   // − / + buttons next to a zoom slider: step it and let the page react as if dragged.
   document.addEventListener('click', event => {
