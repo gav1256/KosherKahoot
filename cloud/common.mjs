@@ -28,8 +28,9 @@ export function qrSvgFor(joinUrl) {
   return qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true });
 }
 // Checks an uploaded picture and saves it in the shared picture store.
+// slug: the game it was uploaded for; the picture is deleted with that game only.
 // Returns its permanent /uploads/<uuid>.<ext> address.
-export async function storeImage(env, input) {
+export async function storeImage(env, input, slug) {
   const ext = Object.hasOwn(extensions, input?.type) ? extensions[input.type] : null;
   requireThat(ext && typeof input.data === 'string' && input.data.length > 0 && input.data.length <= Math.ceil(MAX_IMAGE_BYTES / 3) * 4 && input.data.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(input.data), 'Choose a PNG, JPEG, WebP or GIF image up to 8 MB.');
   const bytes = Buffer.from(input.data, 'base64');
@@ -38,7 +39,7 @@ export async function storeImage(env, input) {
   requireThat(matches, 'Image contents do not match the selected type.');
   const name = `${crypto.randomUUID()}.${ext}`;
   const hub = env.HUB.get(env.HUB.idFromName('hub'));
-  const response = await hub.fetch(`https://hub/images/${name}`, { method: 'PUT', body: bytes, headers: { 'Content-Type': input.type } });
+  const response = await hub.fetch(`https://hub/images/${name}?game=${encodeURIComponent(slug)}`, { method: 'PUT', body: bytes, headers: { 'Content-Type': input.type } });
   requireThat(response.ok, 'Could not save the image.', 500);
   return { url: `/uploads/${name}` };
 }
