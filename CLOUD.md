@@ -81,6 +81,18 @@ The game is then at `https://kosherkahoot.<your-subdomain>.workers.dev`.
 npx wrangler@4 secret put HUB_TOKEN
 ```
 
+### Customer list
+
+`GET /api/hub/v1/customers` gives the same dashboard one record per account, encrypted (format: [HUB.md](HUB.md)).
+It answers 404 until its own key is set. Deploy first and check that https://kavpop.com/privacy shows "Customer
+records and use of AI", then make the key in Kav Hub (Customers > Connect and import) and set it:
+
+```sh
+npx wrangler@4 secret put HUB_CUSTOMER_KEY
+```
+
+To turn the list off again: `npx wrangler@4 secret delete HUB_CUSTOMER_KEY`.
+
 ## Two-step sign-in
 
 Admin (site password): after the password comes a 6-digit code from an authenticator app.

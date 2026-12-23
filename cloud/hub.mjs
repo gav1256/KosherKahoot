@@ -8,6 +8,7 @@ import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, orders
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
 import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
 import { cleanBusiness, cleanEntry, taxYear, taxCsv, taxPdf, deadlines, checklist, QUESTIONS, CATEGORIES, BUSINESSES, rateFor } from './tax.mjs';
+import { customerRecord, pageOf } from './customers.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 import { cleanLanding, hasCampaign } from './traffic.mjs';
 import { googleTranslate } from './translate.mjs';
@@ -691,6 +692,19 @@ export class Hub extends DurableObject {
     const submissions = [...notes, ...pending].map(feedSubmission).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     return hubFeed({ months: rows, submissions });
   }
+  // One page of the private customer list (cloud/customers.mjs), in id order, so a page never shifts when accounts
+  // come and go. Admin accounts are left out. Only the columns the list needs are read.
+  customerPage({ limit, after }) {
+    const users = [...this.sql.exec(`SELECT id, email, name, created_at, member_until FROM users WHERE is_admin = 0 AND id > ? ORDER BY id LIMIT ?`, after, limit + 1)];
+    const more = users.length > limit;
+    if (more) users.pop();
+    const orders = new Map(users.map(u => [u.id, []])), games = new Map(users.map(u => [u.id, []])), s = this.finance();
+    if (users.length) {
+      for (const o of this.sql.exec(`SELECT user_id, kind, players, amount, currency, paid_at, refunded, refunded_at FROM orders WHERE status IN ('paid', 'paid-not-given', 'refunded') AND user_id >= ? AND user_id <= ?`, users[0].id, users.at(-1).id)) orders.get(o.user_id)?.push(o);
+      for (const g of this.games()) games.get(g.owner)?.push(g);
+    }
+    return { currency: 'ILS', customers: users.map(u => customerRecord(u, { orders: orders.get(u.id), games: games.get(u.id), s })), next: more ? users.at(-1).id : null };
+  }
   addFeedback(input, ip) {
     requireThat(this.limit(`feedback:${ip}`, 10, 3600000), 'Too many messages from here in one hour. Please try again later.', 429);
     const f = cleanFeedback(input);
@@ -879,6 +893,12 @@ export class Hub extends DurableObject {
       if ((m = /^\/orders\/([a-f0-9-]{36})\/provider$/.exec(path)) && method === 'POST') { const { providerId, provider } = await request.json(); this.sql.exec(`UPDATE orders SET provider_id = ?, provider = ?, status = 'sent' WHERE id = ? AND status = 'new'`, providerId, /^[a-z0-9_-]{1,32}$/.test(provider ?? '') ? provider : 'paypal', m[1]); return json(200, { ok: true }); }
       // Internal only: the Worker answers /api/hub/v1 with this after checking the hub token.
       if (path === '/hub-feed' && method === 'GET') return json(200, this.hubFeed(Number(url.searchParams.get('months') || 24)));
+      // Internal only: the Worker answers /api/hub/v1/customers with this, sealed, after checking the signature.
+      if (path === '/hub-customers' && method === 'GET') {
+        const page = pageOf(url.searchParams);
+        requireThat(page, 'Bad limit or after.');
+        return json(200, this.customerPage(page));
+      }
       // Internal only: the Worker passes the sender's address for the hourly limit.
       if (path === '/feedback' && method === 'POST') { const { input, ip } = await request.json(); return json(201, this.addFeedback(input, ip)); }
       if ((m = /^\/orders\/([a-f0-9-]{36})\/paid$/.exec(path)) && method === 'POST') return json(200, await this.markPaid(m[1], await request.json()));
