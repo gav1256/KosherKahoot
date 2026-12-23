@@ -12,6 +12,7 @@ import { customerRecord, pageOf } from './customers.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
 import { cleanLanding, hasCampaign } from './traffic.mjs';
 import { googleTranslate } from './translate.mjs';
+import { sendCode, CODE_MINUTES } from './mail.mjs';
 import { newSecret, totpStep, totpUri, newBackupCodes, useBackupCode, isDigitCode, cleanCode, callCode, savedPhone } from './twostep.mjs';
 import { phoneNumbersFrom, formatPhone } from '../lib/telnyx.mjs';
 
@@ -20,6 +21,9 @@ const GUEST_HOURS = 24;
 const CODE_HOURS = 24;
 const FREE_GAME_LIMIT = 10;
 const CHECK_MS = 10 * 60000; // how long a two-step sign-in waits for the call and the code
+const EMAIL_CHECK_MS = CODE_MINUTES * 60000; // how long an emailed code works
+const EMAIL_KEEP_MS = 24 * 3600000; // how long an unfinished email check is kept, to count the emails sent
+const EMAILS_AN_HOUR = 5, EMAILS_A_DAY = 10; // code emails to one address; with 5 tries a code, also a limit on guessing
 
 const CHUNK = 1024 * 1024;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -100,6 +104,11 @@ export class Hub extends DurableObject {
     for (const column of ['two_step_phone TEXT', 'two_step_codes TEXT', 'session_version INTEGER NOT NULL DEFAULT 0']) try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${column}`); } catch { /* already there */ }
     // 1 = one of the owner's own accounts: left out of the customer list (cloud/customers.mjs).
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN not_customer INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
+    // When the person typed the code sent to their email address (NULL = never confirmed).
+    try { this.sql.exec(`ALTER TABLE users ADD COLUMN email_confirmed_at INTEGER`); } catch { /* already there */ }
+    // Emailed codes waiting to be typed. kind 'signup': the account to make (name, pass), which does not exist until
+    // then; 'confirm': an existing account (user_id). Deleted after a day, so not part of the backup.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS email_checks (id TEXT PRIMARY KEY, kind TEXT NOT NULL, email TEXT NOT NULL, user_id TEXT, name TEXT, pass TEXT, code TEXT NOT NULL, language TEXT, sends INTEGER NOT NULL DEFAULT 1, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`);
     // Sign-ins (and phone set-ups) waiting for a call. Short-lived, so not part of the backup.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS call_checks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, phone TEXT NOT NULL, code TEXT, calls INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
@@ -125,7 +134,7 @@ export class Hub extends DurableObject {
   ownerOf(game) { return game.owner ?? 'admin'; }
   user(id) {
     const row = id ? [...this.sql.exec(`SELECT * FROM users WHERE id = ?`, id)][0] : null;
-    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoSeconds: row.promo_seconds ?? null, twoStep: Boolean(row.two_step_phone), sessionVersion: row.session_version ?? 0 } : null;
+    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoSeconds: row.promo_seconds ?? null, twoStep: Boolean(row.two_step_phone), emailConfirmed: Boolean(row.email_confirmed_at), sessionVersion: row.session_version ?? 0 } : null;
   }
   // Free (launch-offer) phone seconds used by everyone this month.
   promoUsed(month = monthOf(Date.now())) { return this.ctx.storage.kv.get(`promoUsed:${month}`) ?? 0; }
@@ -332,15 +341,87 @@ export class Hub extends DurableObject {
   }
 
   // ----- accounts -----
-  async signup({ email, password, name, ip }) {
+  // The account is made once the code sent to its address is typed (finishEmailCheck). If our email is down or not
+  // set up, it is made right away and stays unconfirmed, so a mail problem never stops sign-ups.
+  async signup({ email, password, name, language, ip }) {
     requireThat(this.limit(`signup:${ip}`, 10, 3600000), 'Too many new accounts from here. Try again later.', 429);
     email = String(email ?? '').trim().toLowerCase();
     requireThat(EMAIL.test(email), 'Enter a valid email address.');
     requireThat(typeof password === 'string' && password.length >= 6 && password.length <= 200, 'The password needs at least 6 characters.');
+    this.requireFreeEmail(email);
+    const account = { email, name: String(name ?? '').trim().slice(0, 60), pass: await hashPassword(password) };
+    const check = this.env.CODE_MAIL ? await this.startEmailCheck({ kind: 'signup', ...account, language }) : null;
+    return check ? { check } : { user: this.addUser(account) };
+  }
+  requireFreeEmail(email) {
     requireThat(![...this.sql.exec(`SELECT id FROM users WHERE email = ?`, email)].length, 'There is already an account with this email. Sign in instead.', 409);
+  }
+  addUser({ email, name, pass }, confirmedAt = null) {
+    this.requireFreeEmail(email);
     const id = `u${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`;
-    this.sql.exec(`INSERT INTO users (id, email, name, pass, created_at) VALUES (?, ?, ?, ?, ?)`, id, email, String(name ?? '').trim().slice(0, 60), await hashPassword(password), Date.now());
+    this.sql.exec(`INSERT INTO users (id, email, name, pass, created_at, email_confirmed_at) VALUES (?, ?, ?, ?, ?, ?)`, id, email, name, pass, Date.now(), confirmedAt);
     return this.user(id);
+  }
+
+  // ----- confirming the email address: a code sent to it (cloud/mail.mjs) -----
+  // Sends a code and returns { id, email }, or null when our email is down.
+  async startEmailCheck({ kind, email, userId = null, name = null, pass = null, language }) {
+    this.sql.exec(`DELETE FROM email_checks WHERE created_at < ?`, Date.now() - EMAIL_KEEP_MS);
+    this.requireEmailsLeft(email);
+    const id = crypto.randomUUID(), code = callCode();
+    language = ['he', 'en', 'yi', 'fr'].includes(language) ? language : 'en';
+    // Saved before sending, so that requests at the same moment are all counted.
+    this.sql.exec(`INSERT INTO email_checks (id, kind, email, user_id, name, pass, code, language, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, kind, email, userId, name, pass, code, language, Date.now());
+    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 3600000);
+    const result = await sendCode(this.env, email, code, language);
+    if (result === 'sent') return { id, email };
+    this.sql.exec(`DELETE FROM email_checks WHERE id = ?`, id);
+    requireThat(result !== 'refused', 'We could not send an email to this address. Check it and try again.', 422);
+    return null;
+  }
+  requireEmailsLeft(email) {
+    const sent = ms => [...this.sql.exec(`SELECT COALESCE(SUM(sends), 0) AS n FROM email_checks WHERE email = ? AND created_at >= ?`, email, Date.now() - ms)][0].n;
+    requireThat(sent(3600000) < EMAILS_AN_HOUR && sent(EMAIL_KEEP_MS) < EMAILS_A_DAY, 'Too many emails to this address. Try again later.', 429);
+  }
+  emailCheck(id) {
+    const row = [...this.sql.exec(`SELECT * FROM email_checks WHERE id = ? AND created_at >= ?`, String(id ?? ''), Date.now() - EMAIL_CHECK_MS)][0];
+    requireThat(row, 'This took too long. Start again.', 410);
+    return row;
+  }
+  // The same code again, so an earlier email that arrives late still works.
+  async resendEmailCode(id, ip) {
+    requireThat(this.limit(`resend:${ip}`, 20, 3600000), 'Too many emails from here. Try again later.', 429);
+    const row = this.emailCheck(id);
+    this.requireEmailsLeft(row.email);
+    this.sql.exec(`UPDATE email_checks SET sends = sends + 1 WHERE id = ?`, row.id);
+    const result = await sendCode(this.env, row.email, row.code, row.language);
+    requireThat(result !== 'refused', 'We could not send an email to this address. Check it and try again.', 422);
+    requireThat(result === 'sent', 'We could not send the email right now. Try again later.', 503);
+    return { ok: true };
+  }
+  // Checks a typed code. A sign-up becomes an account; an existing account is marked as confirmed.
+  finishEmailCheck(id, kind, typed, uid) {
+    const row = this.emailCheck(id);
+    requireThat(row.kind === kind && (kind === 'signup' || (uid && row.user_id === uid)), 'This took too long. Start again.', 410);
+    requireThat(row.tries < 5, 'Too many wrong codes. Start again.', 429);
+    this.sql.exec(`UPDATE email_checks SET tries = tries + 1 WHERE id = ?`, row.id);
+    requireThat(sameText(cleanCode(typed), row.code), 'That code is not right.', 403);
+    let user;
+    if (kind === 'signup') user = this.addUser(row, Date.now());
+    else {
+      this.sql.exec(`UPDATE users SET email_confirmed_at = ? WHERE id = ? AND email = ?`, Date.now(), uid, row.email);
+      user = this.user(uid);
+    }
+    this.sql.exec(`DELETE FROM email_checks WHERE email = ?`, row.email);
+    return user;
+  }
+  async confirmEmailStart(uid, { language }) {
+    const user = this.user(uid);
+    requireThat(user, 'Sign in first.', 401);
+    requireThat(!user.emailConfirmed, 'This email address is already confirmed.', 409);
+    const check = await this.startEmailCheck({ kind: 'confirm', email: user.email, userId: uid, language });
+    requireThat(check, 'We could not send the email right now. Try again later.', 503);
+    return { check: check.id, email: check.email };
   }
   async signin({ email, password, ip }) {
     requireThat(this.limit(`signin:${ip}`, 15, 600000), 'Too many tries. Wait 10 minutes and try again.', 429);
@@ -484,7 +565,7 @@ export class Hub extends DurableObject {
     return { ok: true, codes };
   }
   listUsers() {
-    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), twoStep: Boolean(r.two_step_phone), notCustomer: Boolean(r.not_customer), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
+    return [...this.sql.exec(`SELECT * FROM users ORDER BY created_at DESC LIMIT 1000`)].map(r => ({ id: r.id, email: r.email, name: r.name, memberUntil: r.member_until, isAdmin: Boolean(r.is_admin), twoStep: Boolean(r.two_step_phone), emailConfirmed: Boolean(r.email_confirmed_at), notCustomer: Boolean(r.not_customer), createdAt: r.created_at, phoneMinutes: Math.floor((r.phone_seconds ?? 0) / 60), games: this.games().filter(g => g.owner === r.id).length }));
   }
   async updateUser(id, input) {
     const user = this.user(id);
@@ -523,6 +604,7 @@ export class Hub extends DurableObject {
     // Asked again each time: a game can be made in another tab while these are being deleted (createGame checks too).
     for (let game; (game = this.games().find(g => g.owner === id));) await this.deleteGame(game.slug);
     this.sql.exec(`DELETE FROM call_checks WHERE user_id = ?`, id);
+    this.sql.exec(`DELETE FROM email_checks WHERE email = ?`, user.email);
     // The month's sign-up count stays right without the account (hubFeed).
     const month = `deletedSignups:${monthOf(user.createdAt)}`;
     this.ctx.storage.kv.put(month, (this.ctx.storage.kv.get(month) ?? 0) + 1);
@@ -722,7 +804,7 @@ export class Hub extends DurableObject {
   // come and go. Admin accounts and
   // the owner's own (not_customer) are left out. Only the columns the list needs are read.
   customerPage({ limit, after }) {
-    const users = [...this.sql.exec(`SELECT id, email, name, created_at, member_until FROM users WHERE is_admin = 0 AND not_customer = 0 AND id > ? ORDER BY id LIMIT ?`, after, limit + 1)];
+    const users = [...this.sql.exec(`SELECT id, email, email_confirmed_at, name, created_at, member_until FROM users WHERE is_admin = 0 AND not_customer = 0 AND id > ? ORDER BY id LIMIT ?`, after, limit + 1)];
     const more = users.length > limit;
     if (more) users.pop();
     const orders = new Map(users.map(u => [u.id, []])), games = new Map(users.map(u => [u.id, []])), s = this.finance();
@@ -775,12 +857,14 @@ export class Hub extends DurableObject {
     this.saveGames(games.filter(g => g.slug !== slug));
     return { ok: true };
   }
-  // Every hour: remove guest games nobody has used for a day.
+  // Every hour while there is something to clean: guest games nobody has used for a day, and old email codes.
   async alarm() {
     const now = Date.now();
     for (const game of this.games().filter(g => g.owner === 'guest' && g.guestUntil < now)) await this.deleteGame(game.slug).catch(() => {});
     for (const [key, entry] of this.ctx.storage.kv.list({ prefix: 'code:' })) if (now - entry.at > CODE_HOURS * 3600000) this.ctx.storage.kv.delete(key);
-    if (this.games().some(g => g.owner === 'guest')) await this.ctx.storage.setAlarm(now + 3600000);
+    this.sql.exec(`DELETE FROM email_checks WHERE created_at < ?`, now - EMAIL_KEEP_MS);
+    const checks = [...this.sql.exec(`SELECT COUNT(*) AS n FROM email_checks`)][0].n;
+    if (checks || this.games().some(g => g.owner === 'guest')) await this.ctx.storage.setAlarm(now + 3600000);
   }
 
   // The whole site in one file (games, accounts, orders, sent questions, pictures and
@@ -885,7 +969,11 @@ export class Hub extends DurableObject {
         requireThat(this.limit(`upload:${ip}`, who.uid || who.admin ? 200 : 40, 3600000), 'Too many pictures from here in one hour. Please try again later.', 429);
         return json(200, { ok: true });
       }
-      if (path === '/users/signup' && method === 'POST') return json(201, { user: await this.signup(await request.json()) });
+      if (path === '/users/signup' && method === 'POST') return json(201, await this.signup(await request.json()));
+      if (path === '/users/signup/verify' && method === 'POST') { const { check, code } = await request.json(); return json(201, { user: this.finishEmailCheck(check, 'signup', code) }); }
+      if (path === '/email/resend' && method === 'POST') { const { check, ip } = await request.json(); return json(200, await this.resendEmailCode(check, ip)); }
+      if (path === '/email/start' && method === 'POST') return json(200, await this.confirmEmailStart(who.uid, await request.json()));
+      if (path === '/email/confirm' && method === 'POST') { const { check, code } = await request.json(); this.finishEmailCheck(check, 'confirm', code, who.uid); return json(200, { ok: true }); }
       if (path === '/users/signin' && method === 'POST') return json(200, await this.signin(await request.json()));
       if (path === '/users/verify' && method === 'POST') { const { check, code } = await request.json(); return json(200, { user: this.user(this.finishCheck(check, 'signin', code).user_id) }); }
       if (path === '/two-step' && method === 'GET') return json(200, this.twoStepStatus(who.uid));

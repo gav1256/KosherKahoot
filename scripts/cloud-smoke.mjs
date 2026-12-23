@@ -1,5 +1,6 @@
 // End-to-end check of the online version against `wrangler dev` (see CLOUD.md):
-//   BASE=http://localhost:8787 MAINT_KEY=<from .dev.vars> TELNYX_TEST_KEY_FILE=<ed25519 private key PEM matching TELNYX_PUBLIC_KEY> node scripts/cloud-smoke.mjs
+//   BASE=http://localhost:8787 MAINT_KEY=<from .dev.vars> TELNYX_TEST_KEY_FILE=<ed25519 private key PEM matching TELNYX_PUBLIC_KEY> DEV_LOG=<file with the output of wrangler dev> node scripts/cloud-smoke.mjs
+// wrangler dev does not send email: it prints each message, and DEV_LOG is where the sign-up codes are read from.
 import { readFileSync } from 'node:fs';
 const RUN = Date.now();
 import { createPrivateKey, sign } from 'node:crypto';
@@ -26,18 +27,30 @@ async function telnyx(event_type, payload, id = crypto.randomUUID()) {
   return { status: r.status, body: await r.json().catch(() => null) };
 }
 
+// Signs up and types the emailed code, if one was asked for.
+async function signUp(who, email, password, name) {
+  const r = await who('/api/account/signup', { email, password, name });
+  if (r.body?.step !== 'email') return r;
+  let code;
+  for (let i = 0; i < 20 && !code; i++) {
+    await new Promise(done => setTimeout(done, 250));
+    code = readFileSync(process.env.DEV_LOG, 'utf8').split(`To: ${email}\n`)[1]?.match(/Subject: (\d{6}) /)?.[1];
+  }
+  return who('/api/account/signup/verify', { check: r.body.check, code });
+}
+
 const admin = client(), alice = client(), bob = client(), guest = client(), player = client();
 const A = { 'x-maint-key': process.env.MAINT_KEY };
 let r = await admin('/api/games', undefined, 'GET', A);
 ok(r.body.games?.some(g => g.slug === 'rosenthal' && g.owner === 'admin' && g.players === 200 && g.phone), 'admin sees rosenthal with 200 players and phone', r.body);
 
-r = await alice('/api/account/signup', { email: `alice${RUN}@example.com`, password: 'secret12', name: 'Alice' });
+r = await signUp(alice, `alice${RUN}@example.com`, 'secret12', 'Alice');
 ok(r.status === 200, 'alice signs up', r.body);
 r = await alice('/api/account/signup', { email: `alice${RUN}@example.com`, password: 'secret12' });
 ok(r.status === 409, 'duplicate email refused');
 r = await bob('/api/account/signin', { email: `alice${RUN}@example.com`, password: 'wrong' });
 ok(r.status === 403, 'wrong password refused');
-await bob('/api/account/signup', { email: `bob${RUN}@example.com`, password: 'secret34' });
+await signUp(bob, `bob${RUN}@example.com`, 'secret34');
 r = await alice('/api/me');
 ok(r.body.user?.email === `alice${RUN}@example.com` && !r.body.admin, '/api/me shows alice', r.body);
 
