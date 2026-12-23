@@ -7,19 +7,19 @@ date: 2026-12-23
 pair: kosher-phone-quiz
 keywords: quiz téléphone kasher, quiz par téléphone, quiz sans smartphone, jeu de questions par appel
 ---
-Pour organiser un quiz en direct avec des téléphones kasher, il suffit que les joueurs appellent. Avec KavPop!, les questions s'affichent sur un grand écran, chaque joueur compose un numéro de téléphone ordinaire et répond avec les touches 1, 2, 3 ou 4. Sur son téléphone, il n'a besoin ni d'application, ni d'internet, ni de smartphone.
+Pour organiser un quiz en direct avec des téléphones kasher, il suffit que les joueurs appellent. Avec KavPop!, les questions s'affichent sur un grand écran, chaque joueur compose un numéro de téléphone ordinaire et répond avec les touches 1, 2, 3 ou 4. Le joueur n'a besoin ni d'application, ni d'internet, ni de smartphone.
 
 ## Peut-on jouer à un quiz avec un téléphone kasher ?
-Oui, si le téléphone peut passer un appel ordinaire. Un téléphone kasher, un téléphone à clapet et un téléphone fixe fonctionnent de la même façon : le joueur appelle le numéro affiché, tape le code à 6 chiffres suivi de la touche dièse, et reste en ligne. Ensuite, chaque réponse est une simple touche.
+Oui, si le téléphone peut passer un appel ordinaire. Un téléphone kasher, un téléphone à clapet et un téléphone fixe fonctionnent de la même façon : le joueur appelle le numéro affiché, tape le code à 6 chiffres suivi de la touche dièse, et reste en ligne. Ensuite, une seule touche suffit pour chaque réponse.
 
-Certaines lignes kasher bloquent des numéros. Appelez une fois le numéro du jeu depuis un téléphone kasher avant l'événement, pour vérifier que l'appel passe. Les courtes consignes pendant l'appel sont en anglais.
+Certaines lignes kasher bloquent certains numéros. Appelez une fois le numéro du jeu depuis un téléphone kasher avant l'événement, pour vérifier que l'appel passe. Les courtes consignes pendant l'appel sont en anglais.
 
 ## Comment préparer un quiz par appel ?
 1. Ouvrez une partie sur kavpop.com depuis un ordinateur. C'est le seul endroit où il faut internet.
 2. Écrivez vos questions, avec quatre réponses au maximum, ou ouvrez un fichier enregistré.
 3. Branchez l'ordinateur à un projecteur ou à une télévision. L'écran affiche le numéro de téléphone et le code.
 4. Les joueurs appellent, et chacun choisit un animal grâce à son numéro à l'écran.
-5. Lancez la première question. On répond avec les touches 1 à 4 avant la fin du temps, et le classement montre qui est en tête.
+5. Lancez la première question. On répond avec les touches 1 à 4 avant la fin du temps imparti, et le classement montre qui est en tête.
 
 ## Entend-on les questions au téléphone ?
 Non. Les questions sont sur le grand écran, et le téléphone reste silencieux pendant la réflexion. Lisez chaque question et ses réponses à voix haute, pour que tout le monde puisse jouer, même ceux qui voient mal l'écran.
@@ -37,4 +37,4 @@ KavPop! est un jeu indépendant, sans lien avec Kahoot. Avec Kahoot, chaque joue
 - Synagogues et soirées communautaires
 
 ## Combien ça coûte ?
-Vous pouvez ouvrir une petite partie gratuitement pour essayer. Le prix des joueurs par téléphone dépend de la taille de la partie, et les tarifs à jour sont sur la [page des tarifs](/plans).
+Vous pouvez ouvrir une petite partie gratuitement pour essayer. La partie gratuite est pour les joueurs dans un navigateur ; participer par appel est payant. Le prix pour les joueurs par téléphone dépend de la taille de la partie, et les tarifs à jour sont sur la [page des tarifs](/plans).
