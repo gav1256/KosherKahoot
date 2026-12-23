@@ -87,6 +87,24 @@ node scripts/indexnow.mjs
 npx wrangler@4 secret put HUB_TOKEN
 ```
 
+### Customer list
+
+`GET /api/hub/v1/customers` gives the same dashboard one record per account, encrypted (format: [HUB.md](HUB.md)).
+It answers 404 until its own key is set. Deploy first and check that https://kavpop.com/privacy shows "Customer
+records and use of AI", then make the key in Kav Hub (Customers > Connect and import) and set it:
+
+```sh
+npx wrangler@4 secret put HUB_CUSTOMER_KEY
+```
+
+To turn the list off again: `npx wrangler@4 secret delete HUB_CUSTOMER_KEY`.
+
+## Deleting an account
+
+People delete their own account at the bottom of My games (it asks for the password). For someone who writes in, use
+Admin > Accounts > Delete account. Both delete the account, its games, questions and pictures for good. Its orders stay
+for the accounts and tax, without the name or email address. Accounts marked admin cannot be deleted.
+
 ## Two-step sign-in
 
 Admin (site password): after the password comes a 6-digit code from an authenticator app.

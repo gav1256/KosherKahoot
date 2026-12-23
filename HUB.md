@@ -63,6 +63,26 @@ addresses or phone numbers: `from_user` is a first name the user typed, or a sho
 
 `kind` is one of `suggestion`, `bug`, `question`, `feedback`, or a program's own kind such as `quiz question`.
 
+## Customer list
+
+`GET /api/hub/v1/customers?limit=200&after=<cursor>`: one record per account, separate from the monthly figures, which
+still carry no names or email addresses. Code: `cloud/customers.mjs` (pure parts) and `customerPage` in `cloud/hub.mjs`.
+
+- Its own secret, `HUB_CUSTOMER_KEY` (not `HUB_TOKEN`), is never sent. With no key, or one under 43 characters: 404.
+- Request headers: `Authorization: HubHmac <signature>`, `X-Hub-Time` (unix seconds, within 300 seconds of now) and
+  `X-Hub-Nonce` (16 to 64 of `A-Z a-z 0-9 _ -`). The signature is base64url HMAC-SHA-256 of
+  `"GET\n" + path and query as received + "\n" + time + "\n" + nonce`, with the key HKDF-SHA-256(`HUB_CUSTOMER_KEY`,
+  salt `kav-hub`, info `customers-auth-v1`). Anything else: 401.
+- Answer: `{ "hub": 1, "sealed": "v1.<iv>.<ciphertext>" }`, AES-256-GCM with the key from info `customers-seal-v1` and
+  additional data `"kav-hub-customers-v1\nkavpop\n" + time + "\n" + nonce`. Inside: `{ currency, customers, next }`.
+- `limit` is 1 to 200, `after` is the `next` of the page before. Order is by account id.
+- KavPop! sends: `id`, `name`, `email`, `created_at`, `plan` (`Membership`, `Game pass` or `Free`), `status` (`active` or
+  `free`), `orders`, `paid_total`, `refunded_total`, `first_paid_at`, `last_paid_at`, `usage.games` and `events` (`signup`,
+  `payment`, `refund`). Amounts are in shekels, converted as on the money page. `marketing_ok` and `marketing_at` are
+  `null`: nobody was asked.
+- Left out: accounts marked admin, the owner's own accounts (Admin > Accounts > My own account: not a customer), phone numbers, passwords and codes, `source` and landing pages, and what KavPop! does
+  not have (`language`, `country`, `last_active_at`) or does not do (`renews_at`: nothing renews by itself).
+
 ## Adding a program
 
 1. Give the program `GET /api/hub/v1` in this format, with its own `HUB_TOKEN`.

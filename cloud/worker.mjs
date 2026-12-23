@@ -14,6 +14,7 @@
 //   /api/stats             page-view and click beacons for the cookieless site statistics (cloud/stats.mjs)
 import { AppError, requireThat } from '../lib/store.mjs';
 import { json, readJson, errorResponse, storeImage } from './common.mjs';
+import { customerKeyReady, checkRequest, sealAnswer } from './customers.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText, hmac } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
 import { createCheckout, readCheckout, stripeReady, stripeMode, verifyWebhook } from './stripe.mjs';
@@ -248,6 +249,11 @@ async function handle(request, env) {
     const { codes, user } = await response.json();
     return json(200, { ok: true, codes }, await userCookie(env, user, isSecure(url)));
   }
+  // Deletes the signed-in account and its games for good; asks for the password again.
+  if (path === '/api/account/delete' && method === 'POST') {
+    const response = await hub(env, '/account/delete', await whoIs(request, env), { method: 'POST', body: JSON.stringify(await readJson(request, 1024)) });
+    return response.ok ? json(200, { ok: true }, { 'Set-Cookie': cookie(USER, '', 0, isSecure(url)) }) : response;
+  }
   if (path === '/api/logout' && method === 'POST') {
     const headers = new Headers({ 'Content-Type': 'application/json' });
     for (const name of [ADMIN, USER]) headers.append('Set-Cookie', cookie(name, '', 0, isSecure(url)));
@@ -345,6 +351,7 @@ async function handle(request, env) {
     }
     if (path === '/api/admin/users' && method === 'GET') return hub(env, '/users', who);
     if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}`, who, { method: 'POST', body: JSON.stringify(await readJson(request, 2048)) });
+    if ((match = /^\/api\/admin\/users\/(u[a-f0-9]{20})\/delete$/.exec(path)) && method === 'POST') return hub(env, `/users/${match[1]}/delete`, who, { method: 'POST' });
     if (path === '/api/admin/pricing' && method === 'GET') return hub(env, '/pricing', who);
     if (path === '/api/admin/pricing' && method === 'PUT') return hub(env, '/pricing', who, { method: 'PUT', body: JSON.stringify(await readJson(request, 8192)) });
     if (path === '/api/admin/orders' && method === 'GET') return hub(env, '/orders', who);
@@ -389,6 +396,18 @@ async function handle(request, env) {
     const body = await feed.json();
     try { body.traffic = (await (await statsOf(env).fetch('https://stats/traffic')).json()).traffic; } catch (error) { console.error('stats', error?.message || error); }
     return json(200, body);
+  }
+  // The private customer list, one record per account (HUB.md, "Customer list"). It has its own key: requests are
+  // signed with HUB_CUSTOMER_KEY and the answer is encrypted with it. With no key set the address is off. Nothing
+  // about the request or the answer is logged here.
+  if (path === '/api/hub/v1/customers' && method === 'GET') {
+    const key = env.HUB_CUSTOMER_KEY;
+    requireThat(customerKeyReady(key), 'Page not found.', 404);
+    const asked = await checkRequest(key, { target: request.url.slice(origin.length), headers: request.headers });
+    requireThat(asked, 'Not allowed.', 401);
+    const page = await hubOf(env).fetch(`https://hub/hub-customers${url.search}`);
+    if (!page.ok) return page;
+    return json(200, await sealAnswer(key, asked, await page.json()), { 'Cache-Control': 'no-store' });
   }
   // A suggestion, bug report or question from anyone on the site.
   if (path === '/api/feedback' && method === 'POST') {
