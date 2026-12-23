@@ -255,7 +255,7 @@ export class GameRoom extends DurableObject {
         await this.settle();
         requireThat(this.phoneSecondsLeft() !== 0, 'This game has used all its phone minutes.', 402);
         const caller = callerIdentity(input.from, input.callId).identity, callers = this.store.data.game.players.filter(p => /^(phone|call):/.test(p.identity));
-        requireThat(callers.length < MAX_PHONE_PLAYERS || callers.some(p => p.identity === caller), 'All the phone places in this game are taken.', 409);
+        requireThat(callers.length < MAX_PHONE_PLAYERS || callers.some(p => p.identity === caller), 'All the phone places in this game are taken.', 429);
         const result = this.telnyx.adopt(input);
         if (!result.duplicate) this.store.transact(d => { (d.cloud.meter ??= {})[input.callId] = Date.now(); });
         this.advance(); this.background(); this.push(); this.schedule();

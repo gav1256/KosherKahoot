@@ -79,6 +79,6 @@ test('online version runs on Node', async () => {
     const room = env.ROOM.get(env.ROOM.idFromName('hosttest'));
     const call = async (n, callId = `call${n}`) => (await room.fetch('https://room/internal/phone-adopt', { method: 'POST', body: JSON.stringify({ callId, from: `+97250${1000000 + n}` }) })).status;
     for (let n = 0; n < 200; n++) assert.equal(await call(n), 200);
-    assert.equal(await call(200), 409); assert.equal(await call(5, 'again'), 200);
+    assert.equal(await call(200), 429); assert.equal(await call(5, 'again'), 200);
   } finally { server.close(); }
 });
