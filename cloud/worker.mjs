@@ -37,6 +37,8 @@ async function countStat(env, path, body) {
   try { if (env.STATS) await statsOf(env).fetch(`https://stats${path}`, { method: 'POST', body: JSON.stringify(body) }); }
   catch (error) { console.error('stats', error?.message || error); }
 }
+// A new account counts for the campaign that brought the visit (the tab's landing page, from public/stats.js).
+const countSignup = (env, input) => countStat(env, '/signup', { landing: input.landing && typeof input.landing === 'object' ? input.landing : null });
 function hub(env, path, who, init = {}) {
   const headers = new Headers(init.headers);
   headers.set('x-kk-who', JSON.stringify(who ?? {}));
@@ -100,6 +102,8 @@ function asset(request, env, file) {
   return env.ASSETS.fetch(new Request(url, { headers: request.headers }));
 }
 function redirect(location, headers = {}) { return new Response(null, { status: 302, headers: { Location: location, ...headers } }); }
+// The signed-in person, for the site's own pages. confirmEmail: offer to confirm the address (My games).
+const publicUser = (env, user) => user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now(), confirmEmail: Boolean(env.CODE_MAIL) && !user.emailConfirmed };
 const isSecure = url => url.protocol === 'https:';
 
 // Ways to pay: Stripe (cards, Apple Pay, Google Pay) first, PayPal next. A way in test
@@ -225,15 +229,29 @@ async function handle(request, env) {
   }
   if ((path === '/api/account/signup' || path === '/api/account/signin') && method === 'POST') {
     const input = await readJson(request, 4096);
-    const response = await hub(env, path.endsWith('signup') ? '/users/signup' : '/users/signin', {}, { method: 'POST', body: JSON.stringify({ email: input.email, password: input.password, name: input.name, ip }) });
+    const response = await hub(env, path.endsWith('signup') ? '/users/signup' : '/users/signin', {}, { method: 'POST', body: JSON.stringify({ email: input.email, password: input.password, name: input.name, language: input.language, ip }) });
     if (!response.ok) return response;
     const { user, check } = await response.json();
     // Two-step sign-in: no session yet, the visitor calls and types the code (/api/account/verify).
-    if (check) return json(200, { step: 'call', check: check.id, numbers: check.numbers });
-    // A new account counts for the campaign that brought the visit (the tab's landing page, from public/stats.js).
-    if (path.endsWith('signup')) await countStat(env, '/signup', { landing: input.landing && typeof input.landing === 'object' ? input.landing : null });
+    if (check?.numbers) return json(200, { step: 'call', check: check.id, numbers: check.numbers });
+    // A sign-up: no account yet, the visitor types the code sent to the address (/api/account/signup/verify).
+    if (check) return json(200, { step: 'email', check: check.id, email: check.email });
+    if (path.endsWith('signup')) await countSignup(env, input);
     return json(200, { ok: true, user: { email: user.email, name: user.name } }, await userCookie(env, user, isSecure(url)));
   }
+  // The code emailed at sign-up: the account is made now.
+  if (path === '/api/account/signup/verify' && method === 'POST') {
+    const input = await readJson(request, 4096);
+    const response = await hub(env, '/users/signup/verify', {}, { method: 'POST', body: JSON.stringify({ check: input.check, code: input.code }) });
+    if (!response.ok) return response;
+    const { user } = await response.json();
+    await countSignup(env, input);
+    return json(200, { ok: true, user: { email: user.email, name: user.name } }, await userCookie(env, user, isSecure(url)));
+  }
+  // The same code again, for a sign-up or an existing account.
+  if (path === '/api/account/email/resend' && method === 'POST') return hub(env, '/email/resend', {}, { method: 'POST', body: JSON.stringify({ check: (await readJson(request, 1024)).check, ip }) });
+  // An existing account confirms its address: start sends the code, confirm checks it.
+  if ((match = /^\/api\/account\/email\/(start|confirm)$/.exec(path)) && method === 'POST') return hub(env, `/email/${match[1]}`, await whoIs(request, env), { method: 'POST', body: JSON.stringify(await readJson(request, 1024)) });
   if (path === '/api/account/verify' && method === 'POST') {
     const input = await readJson(request, 1024);
     const response = await hub(env, '/users/verify', {}, { method: 'POST', body: JSON.stringify({ check: input.check, code: input.code }) });
@@ -266,9 +284,9 @@ async function handle(request, env) {
     // A guest whose game was already cleaned up starts fresh.
     if (who.guest && !(await hub(env, `/games/${who.guest}/access`, who).then(r => r.ok ? r.json() : {}).then(a => a.host).catch(() => false))) {
       delete who.guest;
-      return new Response(JSON.stringify({ admin: Boolean(who.admin), guest: null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, ...paymentsInfo(env, who) }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie(GUEST, '', 0, isSecure(url)) } });
+      return new Response(JSON.stringify({ admin: Boolean(who.admin), guest: null, user: publicUser(env, user), ...paymentsInfo(env, who) }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie(GUEST, '', 0, isSecure(url)) } });
     }
-    return json(200, { admin: Boolean(who.admin), guest: who.guest ?? null, user: user && { email: user.email, name: user.name, memberUntil: user.memberUntil, member: user.memberUntil > Date.now() }, ...paymentsInfo(env, who) });
+    return json(200, { admin: Boolean(who.admin), guest: who.guest ?? null, user: publicUser(env, user), ...paymentsInfo(env, who) });
   }
   if (path === '/api/guest' && method === 'POST') {
     // Play without an account: a temporary game that lasts a day.
