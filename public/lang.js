@@ -6,7 +6,7 @@
 // French]); a missing Yiddish line is looked up by the Hebrew in YI, a missing French
 // line by the English in FR. Yiddish and French: please have a native speaker review.
 window.KPLang = (() => {
-  const MAIN_KEY = 'partyline.player.language', SECOND_KEY = 'kavpop.language.second';
+  const MAIN_KEY = 'partyline.player.language', SECOND_KEY = 'kavpop.language.second', CHOSEN_KEY = 'kavpop.language.chosen';
   const LANGS = ['he', 'en', 'yi', 'fr'];
   // Each language's own name, and its name in English (for the small line).
   const NAMES = { he: ['עברית', 'Hebrew'], en: ['English', 'English'], yi: ['ייִדיש', 'Yiddish'], fr: ['Français', 'French'] };
@@ -16,17 +16,20 @@ window.KPLang = (() => {
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* optional */ } },
   };
-  // The home page has one address per language (/, /en, /yi, /fr): its language is the main one.
-  const HOME_PATHS = { he: '/', en: '/en', yi: '/yi', fr: '/fr' };
-  const homeLang = document.documentElement.dataset.homeLang;
+  // The home page has one address per language (/he, /en, /yi, /fr): its language is the main one.
+  const HOME_PATHS = { he: '/he', en: '/en', yi: '/yi', fr: '/fr' };
+  // The plain address (/) has none: the server puts the visitor's country's page there and marks it data-home-auto.
+  const page = document.documentElement.dataset, homeLang = page.homeLang, homeAuto = page.homeAuto !== undefined;
   const savedMain = store.get(MAIN_KEY), savedSecond = store.get(SECOND_KEY);
-  // Someone who chose another main language and opens the Hebrew home page goes to theirs.
-  // (Search engines keep no choice, so they read the Hebrew page.)
-  if (homeLang === 'he' && LANGS.includes(savedMain) && savedMain !== 'he') {
-    location.replace(`${HOME_PATHS[savedMain]}${location.search}${location.hash}`);
-  }
-  let primary = LANGS.includes(homeLang) ? homeLang : LANGS.includes(savedMain) ? savedMain : 'he';
-  if (homeLang && homeLang !== savedMain) store.set(MAIN_KEY, homeLang);
+  // Hebrew used to be saved for everyone who opened the home page, so on its own it is not a choice.
+  const choice = LANGS.includes(savedMain) && (savedMain !== 'he' || store.get(CHOSEN_KEY) || savedSecond) ? savedMain : null;
+  // Someone who chose another language and opens the plain address goes to their page.
+  // (Search engines keep no choice. They reach every language at its own address.)
+  if (homeAuto && choice && choice !== homeLang) location.replace(`${HOME_PATHS[choice]}${location.search}${location.hash}`);
+  // With no choice, the language of the visitor's country: Hebrew in Israel, English elsewhere (cloud/worker.mjs).
+  const byCountry = LANGS.includes(page.defaultLang) ? page.defaultLang : 'he';
+  let primary = LANGS.includes(homeLang) ? homeLang : choice || byCountry;
+  if (homeLang && !homeAuto) { store.set(MAIN_KEY, homeLang); store.set(CHOSEN_KEY, '1'); }
   // Second language: what was chosen; with nothing chosen, English under Hebrew, else none.
   let secondary = savedSecond === 'none' ? null : LANGS.includes(savedSecond) ? savedSecond : primary === 'he' && !savedSecond ? 'en' : null;
   if (secondary === primary) secondary = null;
@@ -221,7 +224,7 @@ window.KPLang = (() => {
   }
   function setPrimary(lang) {
     if (!LANGS.includes(lang)) return;
-    store.set(MAIN_KEY, lang);
+    store.set(MAIN_KEY, lang); store.set(CHOSEN_KEY, '1');
     if (secondary === lang) store.set(SECOND_KEY, 'none');
     else if (!store.get(SECOND_KEY)) store.set(SECOND_KEY, secondary || 'none');
   }

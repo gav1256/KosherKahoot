@@ -8,6 +8,13 @@ export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export function json(status, body, headers = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
 }
+// The language a visitor sees until they choose one, by country (Cloudflare's two letters): Hebrew in
+// Israel, and in the Palestinian areas where Israeli connections are sometimes placed; English everywhere
+// else. No country at all (a local run) keeps Hebrew.
+export function languageFor(country) {
+  const c = String(country ?? '').trim().toUpperCase();
+  return !c || c === 'IL' || c === 'PS' ? 'he' : 'en';
+}
 export function errorResponse(error) {
   const known = error instanceof AppError;
   if (!known) console.error(error?.stack || String(error));

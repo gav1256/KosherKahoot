@@ -1,5 +1,5 @@
 // Builds the home page in each language from content/home/pages.mjs:
-// public/home.html (Hebrew, served at /), public/home-en.html (/en),
+// public/home.html (Hebrew, /he), public/home-en.html (/en),
 // public/home-yi.html (/yi), public/home-fr.html (/fr).
 //   node scripts/build-home.mjs      (build-blog.mjs runs this too)
 // The game part of the page is drawn by home.js; this writes what search engines

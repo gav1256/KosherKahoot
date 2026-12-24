@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHome, homeAlternates } from './build-home.mjs';
+import { HOME_PAGES } from '../content/home/pages.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = 'https://kavpop.com';
@@ -96,11 +97,13 @@ ${alternates.map(a => `  <link rel="alternate" hreflang="${a.lang}" href="${a.ur
   <link rel="stylesheet" href="/blog.css">
 </head>`;
 }
-function header(lang) {
+// A post leads to the home page in its own language; the blog's list, in all of them, to the visitor's (/).
+const homePath = lang => HOME_PAGES[lang]?.path ?? '/';
+function header(lang, home = homePath(lang)) {
   const t = UI[lang];
-  return `<header class="top"><a class="brand kp-brand" href="/" aria-label="KavPop!"><img class="kp-icon" src="/favicon.svg" alt=""><span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span></a><nav><a href="/blog/">${t.blog}</a><a href="/plans">${t.prices}</a><a href="/">${t.home}</a></nav></header>`;
+  return `<header class="top"><a class="brand kp-brand" href="${home}" aria-label="KavPop!"><img class="kp-icon" src="/favicon.svg" alt=""><span class="kp-logo kp-small"><span class="kp-he" lang="he">קו <b>פופ<i>!</i></b></span><span class="kp-en" lang="en"><bdi>Kav<b>Pop<i>!</i></b></bdi></span></span></a><nav><a href="/blog/">${t.blog}</a><a href="/plans">${t.prices}</a><a href="${home}">${t.home}</a></nav></header>`;
 }
-const cta = lang => `<p class="blog-cta"><a class="btn" href="/" data-track="start_game" data-track-label="blog">${UI[lang].play}</a></p>`;
+const cta = lang => `<p class="blog-cta"><a class="btn" href="${homePath(lang)}" data-track="start_game" data-track-label="blog">${UI[lang].play}</a></p>`;
 
 export function build({ drafts = false } = {}) {
   const dir = join(ROOT, 'content/blog');
@@ -138,7 +141,7 @@ ${more.length ? `  <nav class="card blog-more"><h2>${UI[p.lang].more}</h2><ul>${
   const group = (lang, title) => { const list = posts.filter(p => p.lang === lang); return list.length ? `<section><h2 class="blog-lang" lang="${lang}">${title}</h2><ul class="blog-list">${list.map(card).join('')}</ul></section>` : ''; };
   writeFileSync(join(out, 'index.html'), `${head({ lang: 'he', title: 'הבלוג של קו פופ! · KavPop! Blog', description: 'רעיונות, מדריכים וטיפים לחידונים באירועים, בכיתה ובמשפחה. Ideas and guides for party quizzes at events, in class and at home.', url: `${SITE}/blog/`, ld: { '@context': 'https://schema.org', '@type': 'Blog', name: 'KavPop! Blog', url: `${SITE}/blog/`, inLanguage: ['he', 'en'] } })}
 <body>
-${header('he')}
+${header('he', '/')}
 <main class="blog">
   <h1 class="blog-title"><span lang="he">הבלוג</span> <span class="en" lang="en">Blog</span></h1>
   ${group('he', 'עברית')}${group('yi', 'יידיש')}${group('en', 'English')}${group('fr', 'Français')}

@@ -1,7 +1,8 @@
 // The home page text in each language, for visitors and search engines.
 // `node scripts/build-home.mjs` (also run by build-blog.mjs) turns this into
-// public/home.html (Hebrew, at /), public/home-en.html (/en), home-yi.html (/yi)
-// and home-fr.html (/fr). Each page has its own title, description and FAQ in its
+// public/home.html (Hebrew, /he), public/home-en.html (/en), home-yi.html (/yi)
+// and home-fr.html (/fr). The bare address, /, shows the Hebrew page in Israel and the
+// English one everywhere else (cloud/worker.mjs), so each language needs its own address. Each page has its own title, description and FAQ in its
 // language, and points to the others with hreflang, so Google shows each searcher
 // the version in their language.
 // Only facts that are true on the site. Yiddish and French: please have a native
@@ -9,7 +10,7 @@
 
 export const HOME_PAGES = {
   he: {
-    path: '/', dir: 'rtl', name: 'עברית', ogLocale: 'he_IL',
+    path: '/he', dir: 'rtl', name: 'עברית', ogLocale: 'he_IL',
     title: 'קו פופ! · KavPop! – חידון מסיבה בטלפון ובסמארטפון',
     description: 'קו פופ! – חידון מסיבה בעברית לכל קבוצה: משתתפים מצטרפים מהטלפון החכם או בשיחת טלפון רגילה (גם בלי סמארטפון ובלי אינטרנט), בוחרים חיה מתוך 200 ומתחרים בזמן אמת. עד 200 משתתפים.',
     aboutTitle: 'חידון מסיבה בטלפון ובסמארטפון',

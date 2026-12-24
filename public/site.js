@@ -81,7 +81,7 @@ window.Site = (() => {
     const one = (lang, cls) => { const t = AGREE[lang]; return `<span${cls} lang="${lang}" dir="${L.dir(lang)}">${esc(t[kind])} <a href="/terms">${esc(t.terms)}</a>${esc(t.and)}<a href="/privacy">${esc(t.privacy)}</a>.</span>`; };
     return `<p class="hint agree">${one(L.primary, '')}${L.secondary ? ` ${one(L.secondary, ' class="en"')}` : ''}</p>`;
   };
-  if (['/', '/home', '/en', '/yi', '/fr', '/games', '/games/', '/plans', '/plans/', '/login', '/terms', '/privacy', '/suggest'].includes(location.pathname)) {
+  if (['/', '/home', '/he', '/en', '/yi', '/fr', '/games', '/games/', '/plans', '/plans/', '/login', '/terms', '/privacy', '/suggest'].includes(location.pathname)) {
     document.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('.site-foot')) document.body.insertAdjacentHTML('beforeend', footer()); });
   }
   // Prices come in the visitor's own currency (by country); the switch on the prices page
