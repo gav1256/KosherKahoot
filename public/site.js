@@ -81,7 +81,7 @@ window.Site = (() => {
     const one = (lang, cls) => { const t = AGREE[lang]; return `<span${cls} lang="${lang}" dir="${L.dir(lang)}">${esc(t[kind])} <a href="/terms">${esc(t.terms)}</a>${esc(t.and)}<a href="/privacy">${esc(t.privacy)}</a>.</span>`; };
     return `<p class="hint agree">${one(L.primary, '')}${L.secondary ? ` ${one(L.secondary, ' class="en"')}` : ''}</p>`;
   };
-  if (['/', '/home', '/en', '/yi', '/fr', '/games', '/games/', '/plans', '/plans/', '/login', '/terms', '/privacy', '/suggest'].includes(location.pathname)) {
+  if (['/', '/home', '/he', '/en', '/yi', '/fr', '/games', '/games/', '/plans', '/plans/', '/login', '/terms', '/privacy', '/suggest'].includes(location.pathname)) {
     document.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('.site-foot')) document.body.insertAdjacentHTML('beforeend', footer()); });
   }
   const money = (amount, currency = 'ILS') => new Intl.NumberFormat(L.primary === 'fr' ? 'fr-FR' : L.primary === 'en' ? 'en-IL' : 'he-IL', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
