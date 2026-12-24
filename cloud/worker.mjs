@@ -1,5 +1,5 @@
 // Cloudflare entry point: pages, sign-in, payments and routing to the games.
-//   /                      home: enter a game code, play as a guest, sign in, your games
+//   /                      home, in the language of the visitor's country (/he, /en, /yi, /fr: in that one): enter a game code, play as a guest, sign in, your games
 //   /j/<code>              join link with a game code
 //   /login                 sign in, create an account, or the site password
 //   /games                 your games (make, rename, delete, buy a pass)
@@ -13,7 +13,7 @@
 //   /api/stripe            Stripe payment webhooks (signed)
 //   /api/stats             page-view and click beacons for the cookieless site statistics (cloud/stats.mjs)
 import { AppError, requireThat } from '../lib/store.mjs';
-import { json, readJson, errorResponse, storeImage } from './common.mjs';
+import { json, readJson, errorResponse, storeImage, languageFor } from './common.mjs';
 import { customerKeyReady, checkRequest, sealAnswer } from './customers.mjs';
 import { signValue, readSigned, readCookie, cookie, sameText, hmac } from './auth.mjs';
 import { createOrder, captureOrder, paypalReady, paypalMode } from './paypal.mjs';
@@ -97,9 +97,18 @@ function secureHeaders(response) {
   }
   return r;
 }
-function asset(request, env, file) {
+// One of the site's pages, marked with the language of the visitor's country (public/lang.js uses it until they
+// choose one). home: the plain address, whose page is only that country's default.
+async function asset(request, env, file, home = false) {
   const url = new URL(request.url); url.pathname = `/${file}`; url.search = '';
-  return env.ASSETS.fetch(new Request(url, { headers: request.headers }));
+  // The same file differs by country, so the file's own version tag can't say "not changed".
+  const sent = new Headers(request.headers); for (const h of ['if-none-match', 'if-modified-since', 'range']) sent.delete(h);
+  const response = await env.ASSETS.fetch(new Request(url, { headers: sent }));
+  if (!response.ok) return response;
+  const headers = new Headers(response.headers); for (const h of ['etag', 'last-modified', 'content-length']) headers.delete(h);
+  headers.set('Cache-Control', 'private, no-cache');
+  const mark = `data-default-lang="${languageFor(request.headers.get('cf-ipcountry'))}"${home ? ' data-home-auto' : ''}`;
+  return new Response((await response.text()).replace('<html ', `<html ${mark} `), { headers });
 }
 function redirect(location, headers = {}) { return new Response(null, { status: 302, headers: { Location: location, ...headers } }); }
 // The signed-in person, for the site's own pages. confirmEmail: offer to confirm the address (My games).
@@ -176,9 +185,9 @@ async function handle(request, env) {
   let match;
 
   // ----- pages -----
-  if (path === '/' || path === '/home') return asset(request, env, 'home.html');
-  // The home page in English, Yiddish and French (one address each, for search engines).
-  if ((match = path.match(/^\/(en|yi|fr)(\/?)$/))) return match[2] ? new Response(null, { status: 301, headers: { Location: `/${match[1]}${url.search}` } }) : asset(request, env, `home-${match[1]}.html`);
+  if (path === '/' || path === '/home') return asset(request, env, languageFor(request.headers.get('cf-ipcountry')) === 'he' ? 'home.html' : 'home-en.html', true);
+  // The home page in each language (one address each, the same from every country, for search engines).
+  if ((match = path.match(/^\/(he|en|yi|fr)(\/?)$/))) return match[2] ? new Response(null, { status: 301, headers: { Location: `/${match[1]}${url.search}` } }) : asset(request, env, match[1] === 'he' ? 'home.html' : `home-${match[1]}.html`);
   if (path === '/games' || path === '/games/') return asset(request, env, 'games.html');
   if (path === '/plans' || path === '/plans/') return asset(request, env, 'plans.html');
   if (path === '/login') return asset(request, env, 'login.html');

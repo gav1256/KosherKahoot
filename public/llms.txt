@@ -13,7 +13,7 @@ KavPop! is operated by Kav LLC, a Wyoming (USA) limited liability company. Conta
 - Good for family parties, bar and bat mitzvahs, schools, synagogues and community events, company events and holidays.
 
 ## Pages
-- [Home: join or host a game](https://kavpop.com/)
+- [Home: join or host a game](https://kavpop.com/en) ([Hebrew](https://kavpop.com/he), [Yiddish](https://kavpop.com/yi), [French](https://kavpop.com/fr))
 - [Prices](https://kavpop.com/plans)
 - [Blog: quiz guides and ideas](https://kavpop.com/blog/)
 - [How to run a quiz on kosher phones or call-in phones](https://kavpop.com/blog/quiz-on-kosher-phones) ([Hebrew](https://kavpop.com/blog/chidon-betelefon-kasher), [Yiddish](https://kavpop.com/blog/chidon-kosher-telefon-yiddish), [French](https://kavpop.com/blog/quiz-telephone-kasher))

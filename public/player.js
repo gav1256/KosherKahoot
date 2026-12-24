@@ -88,7 +88,7 @@
     remove(key) { try { localStorage.removeItem(key); } catch { /* Memory session still works. */ } }
   };
   // Until the player picks a language, the game's first language is used.
-  let picked = ['he', 'en', 'yi', 'fr'].includes(storage.get(LANGUAGE_KEY)), language = picked ? storage.get(LANGUAGE_KEY) : 'he';
+  let picked = ['he', 'en', 'yi', 'fr'].includes(storage.get(LANGUAGE_KEY)), language = picked ? storage.get(LANGUAGE_KEY) : window.KPLang?.primary ?? 'he';
   let gameLanguages = ['he', 'en'];
   function useGameLanguages(list) {
     if (!Array.isArray(list) || list.length < 1 || list.length > 2) return;
@@ -671,7 +671,7 @@
     if (hint) hint.textContent = t(state.phase !== 'question' ? 'next' : answerPending ? 'sending' : locked?.key === roundKey(state) ? locked.confirmed ? 'locked' : 'answerUncertain' : remaining() === 0 ? 'closed' : 'choose');
   }
   languageButton.addEventListener('change', () => {
-    language = LANGUAGE_ORDER.includes(languageButton.value) ? languageButton.value : 'he'; picked = true; storage.set(LANGUAGE_KEY, language); render(true);
+    language = LANGUAGE_ORDER.includes(languageButton.value) ? languageButton.value : 'he'; picked = true; storage.set(LANGUAGE_KEY, language); storage.set('kavpop.language.chosen', '1'); render(true);
   });
   window.addEventListener('online', () => poll());
   window.addEventListener('offline', () => { connected = false; errorKey = 'network'; render(); });
