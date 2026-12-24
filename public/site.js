@@ -84,7 +84,26 @@ window.Site = (() => {
   if (['/', '/home', '/he', '/en', '/yi', '/fr', '/games', '/games/', '/plans', '/plans/', '/login', '/terms', '/privacy', '/suggest'].includes(location.pathname)) {
     document.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('.site-foot')) document.body.insertAdjacentHTML('beforeend', footer()); });
   }
-  const money = (amount, currency = 'ILS') => new Intl.NumberFormat(L.primary === 'fr' ? 'fr-FR' : L.primary === 'en' ? 'en-IL' : 'he-IL', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
+  // Prices come in the visitor's own currency (by country); the switch on the prices page
+  // and next to the passes picks another, remembered in this browser.
+  const CURRENCY_KEY = 'kp-currency', SIGNS = { ILS: '₪', USD: '$', GBP: '£' };
+  const pricing = () => { let c = null; try { c = localStorage.getItem(CURRENCY_KEY); } catch { /* storage blocked */ } return api(`/api/pricing${c ? `?currency=${encodeURIComponent(c)}` : ''}`); };
+  const setCurrency = c => { try { localStorage.setItem(CURRENCY_KEY, c); } catch { /* storage blocked */ } };
+  const currencySwitch = (currencies, current) => currencies?.length > 1 ? `<div class="tabs seg currency" role="group" aria-label="${esc(plain('מטבע', 'Currency'))}">${currencies.map(c => `<button type="button" data-currency="${esc(c)}" class="${c === current ? 'on' : ''}" aria-pressed="${c === current}"><span dir="ltr">${esc(`${SIGNS[c] ?? ''} ${c}`.trim())}</span></button>`).join('')}</div>` : '';
+  // The same sum as phonesPrice in cloud/plans.mjs, to show the price while choosing; the server sets the real one.
+  const phonesPrice = (p, count, included = 0) => {
+    const phones = Math.max(0, count - included);
+    if (!phones) return 0;
+    const cap = [...p.passes].sort((a, b) => a.players - b.players).find(x => x.players >= phones && x.price > 0)?.price ?? Infinity;
+    return Math.round(Math.min(cap, Math.max(p.phone.min, phones * p.phone.each)) * 100) / 100;
+  };
+  // included: callers a membership or pass already covers, not paid for again.
+  // "How many phones?": a slider with the most the host would pay. bindPhones() keeps the price in step.
+  const phonesLine = (p, n, included = 0) => { const price = money(phonesPrice(p, n, included), p.currency); return bi(`עד ${n} טלפונים: לכל היותר ${price}`, `Up to ${n} phones: ${price} at most`, `ביז ${n} טעלעפאנען: העכסטנס ${price}`, `Jusqu’à ${n} téléphones : ${price} au maximum`); };
+  const phonesPicker = (p, value = 30, included = 0) => { const max = Math.max(...p.passes.map(x => x.players)); value = Math.min(max, value + included); return `<label class="phones-pick">${bi('כמה טלפונים יתקשרו?', 'How many phones will call in?')}<input type="range" min="${included + 1}" max="${max}" value="${value}" data-phones="${included}"><output class="phones-price">${phonesLine(p, value, included)}</output></label>`; };
+  const bindPhones = (root, price) => root.addEventListener('input', event => { if (event.target.matches('[data-phones]')) event.target.closest('.phones-pick').querySelector('.phones-price').innerHTML = phonesLine(price(), Number(event.target.value), Number(event.target.dataset.phones)); });
+  // Isolated left to right (U+2066 … U+2069), so "₪25" reads the same inside a Hebrew line and an English one.
+  const money = (amount, currency = 'ILS') => `\u2066${new Intl.NumberFormat(L.primary === 'fr' ? 'fr-FR' : 'en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', trailingZeroDisplay: 'stripIfInteger' }).format(amount)}\u2069`;
   const navLink = (href, he, en, yi, fr) => `<a href="${esc(href)}">${pair(he, en, yi, fr)}</a>`;
   // − / + buttons next to a zoom slider: step it and let the page react as if dragged.
   document.addEventListener('click', event => {
@@ -113,10 +132,11 @@ window.Site = (() => {
   }
   async function buy(item) {
     const m = await me();
-    const provider = await choosePay(m.pay ?? []);
+    // Only Stripe can hold an amount and charge for the phones that joined.
+    const provider = await choosePay((m.pay ?? []).filter(w => item.kind !== 'phones' || w.id === 'stripe'));
     if (provider === null) return;
     const { url } = await api('/api/buy', provider ? { ...item, provider } : item);
     location.href = url;
   }
-  return { esc, bi, pair, plain, tx, L, api, top, agree, logo, navLink, me, money, buy, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
+  return { esc, bi, pair, plain, tx, L, api, top, agree, logo, navLink, me, money, phonesPrice, phonesPicker, bindPhones, pricing, setCurrency, currencySwitch, buy, BRAND, heOrYi, enOrFr, enLang, yiddish, french };
 })();

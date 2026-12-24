@@ -37,4 +37,4 @@ KavPop! est un jeu indépendant, sans lien avec Kahoot. Avec Kahoot, chaque joue
 - Synagogues et soirées communautaires
 
 ## Combien ça coûte ?
-Vous pouvez ouvrir une petite partie gratuitement pour essayer dans un navigateur. Pendant l'offre de lancement, un compte gratuit reçoit aussi un peu de temps d'appel offert, pour essayer la participation par téléphone. Au-delà, participer par appel est payant, et le prix dépend de la taille de la partie. L'offre et les tarifs à jour sont sur la [page des tarifs](/plans).
+Vous pouvez ouvrir une petite partie gratuitement pour essayer. Dans les petites parties, participer par appel est gratuit aussi, pendant l'offre de lancement. Dans les plus grandes, vous ne payez que les téléphones qui ont rejoint, et les tarifs à jour sont sur la [page des tarifs](/plans).

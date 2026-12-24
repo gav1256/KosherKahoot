@@ -92,8 +92,9 @@ try {
   store.db.exec('COMMIT');
 } catch (error) { store.db.exec('ROLLBACK'); throw error; }
 
-// Guest games still get cleaned up after a day.
-if ((store.kv.get('games') ?? []).some(g => g.owner === 'guest')) store.meta('alarm', Date.now() + 3600000);
+// Guest games still get cleaned up after a day, and cards on hold still get charged or released.
+const held = store.db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'held'`).get().n;
+if (held || (store.kv.get('games') ?? []).some(g => g.owner === 'guest' || g.hold)) store.meta('alarm', Date.now() + 3600000);
 
 console.log(`Restored ${restoredRooms} game(s), ${counts.users ?? 0} account(s), ${counts.submissions ?? 0} sent question(s), ${counts.orders ?? 0} order(s), ${pictures.size} picture(s).`);
 process.exit(0);

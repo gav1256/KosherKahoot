@@ -191,7 +191,7 @@ small{font-size:16px}
 .answer-field:has(input[type=radio]:checked){border-color:var(--k-good);background:var(--k-card)}
 .answer-field .answer-key{flex-shrink:0;width:28px;height:30px;font-size:15px}
 .answer-field input[type=text]{width:100%;min-width:0;border:0;outline:0;font-size:16px;background:none;padding:4px 0}
-.answer-field input[type=radio]{accent-color:var(--k-good);width:16px;height:16px;margin:0 2px;flex-shrink:0}
+.answer-field input[type=radio],.answer-field input[type=checkbox]{accent-color:var(--k-good);width:16px;height:16px;margin:0 2px;flex-shrink:0}
 .form-row{display:flex;gap:16px}
 .form-row>.field{flex:1}
 .help-text{font-size:14px;color:var(--muted);line-height:1.8;margin-top:6px}
@@ -529,7 +529,7 @@ h1{font-size:36px}
 .paired-answer-fields{gap:8px}
 .bilingual-answer-field{align-items:flex-start;gap:6px;padding:8px;direction:ltr}
 .bilingual-answer-field .answer-key{margin-top:10px}
-.bilingual-answer-field input[type=radio]{margin-top:13px}
+.bilingual-answer-field input[type=radio],.bilingual-answer-field input[type=checkbox]{margin-top:13px}
 .answer-language-inputs{flex:1;min-width:0}
 .answer-language-inputs input[type=text]{display:block;border-bottom:1px solid var(--k-line);border-radius:0;margin-bottom:5px;padding-block:5px}
 .answer-language-inputs input[type=text]:focus-visible{outline:2px solid var(--purple);outline-offset:1px;border-radius:3px}
@@ -649,18 +649,18 @@ html[dir=rtl] .podium-name,html[dir=rtl] .podium-score{direction:rtl}
 .board-leader:first-child .reaction-caption-sad{color:var(--k-muted)}
 .human-podium{width:146px;margin-bottom:5px}
 .medal-character{position:relative;width:100%;height:174px}
-.podium-medal{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);display:grid;place-items:center;width:32px;height:32px;border:2px solid var(--k-sun-tint);border-radius:50%;color:var(--k-orange);font-size:23px;font-weight:850;box-shadow:0 2px 0 color-mix(in srgb,var(--k-strong) 13%,transparent);line-height:1;isolation:isolate}
-.podium-medal:before{content:"";position:absolute;width:16px;height:17px;background:var(--k-accent);top:-13px;left:6px;clip-path:polygon(0 0,50% 5px,100% 0,100% 100%,0 100%);z-index:-1}
-.medal-gold{background:var(--k-sun)}
-.medal-silver{background:var(--k-tint);color:var(--k-muted);border-color:var(--k-card)}
-.medal-bronze{background:var(--k-orange);color:var(--k-orange);border-color:var(--k-sun-tint)}
+.podium-medal{display:grid;place-items:center;width:60px;height:60px;margin:0 auto 4px;border:4px solid var(--k-sun-tint);border-radius:50%;color:var(--k-orange);font-size:38px;font-weight:900;line-height:1;box-shadow:0 4px 0 color-mix(in srgb,var(--k-strong) 25%,transparent)}
+.podium-medal.medal-gold{background:var(--k-sun);color:var(--k-orange)}
+.podium-medal.medal-silver{background:var(--k-tint);color:var(--k-ink);border-color:var(--k-card)}
+.podium-medal.medal-bronze{background:var(--k-orange);color:var(--k-orange);border-color:var(--k-sun-tint)}
+.podium-menorah{display:block;width:190px;max-width:100%;margin:4px auto 8px;line-height:0;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--k-sun) 33%,transparent))}.podium-character .podium-menorah>svg.party-menorah{display:block;width:100%;height:auto;aspect-ratio:180/104;fill:none;stroke:none;stroke-width:0}.podium-menorah .menorah-frame{stroke:var(--k-sun)}
 .human-podium .party-character .character-body{animation:character-podium-bounce 2.3s ease-in-out infinite;animation-delay:var(--character-delay,0s)}
 .human-podium .party-character .character-arm-left{animation:character-wave-left 2.3s ease-in-out infinite}
 .human-podium .party-character .character-arm-right{animation:character-wave-right 2.3s ease-in-out infinite}
 .human-podium .party-character .character-mouth-happy{opacity:1;animation:none}
 .human-podium .party-character .character-mouth-neutral,.human-podium .party-character .character-mouth-sad{opacity:0;animation:none}
 @keyframes character-podium-bounce{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-6px) rotate(2deg)}}
-@media(max-width:760px){.leader-character{width:48px;height:57px;margin-block:-3px}.board-leader .reaction-caption{font-size:12px}.lobby-character{width:64px;height:76px}.board-player-chip{min-width:90px;padding:7px 8px}.human-podium{width:110px}.medal-character{height:131px}.podium-medal{width:26px;height:26px;font-size:19px}.podium-medal:before{left:4px}.board-leader{gap:7px}.board-leader .name{font-size:22px}}
+@media(max-width:760px){.leader-character{width:48px;height:57px;margin-block:-3px}.board-leader .reaction-caption{font-size:12px}.lobby-character{width:64px;height:76px}.board-player-chip{min-width:90px;padding:7px 8px}.human-podium{width:110px}.medal-character{height:131px}.podium-medal{width:46px;height:46px;font-size:29px;border-width:3px}.podium-menorah{width:130px}.board-leader{gap:7px}.board-leader .name{font-size:22px}}
 @media(prefers-reduced-motion:reduce){.human-podium .party-character *{animation:none!important}.human-podium .character-body,.human-podium .character-head,.human-podium .character-arm-left,.human-podium .character-arm-right{transform:none!important}.party-fire>svg{animation:none!important}}
 
 .animal-settings-card{padding:16px 18px;margin-bottom:15px;border-top:4px solid var(--orange)}
@@ -765,7 +765,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .question-item.selected{background:var(--k-tint);border-color:var(--k-line)}
 .question-item span:first-child{color:var(--k-accent)}
 .answer-field:has(input[type=radio]:checked){background:var(--k-card);border-color:var(--k-line)}
-.answer-field input[type=radio]{accent-color:var(--royal)}
+.answer-field input[type=radio],.answer-field input[type=checkbox]{accent-color:var(--royal)}
 .input{background:var(--k-card)}
 .image-drop{background:var(--k-card);border-color:var(--k-line)}
 .image-drop>svg{color:var(--k-accent)}
@@ -1213,4 +1213,6 @@ html,body{max-width:100%;overflow-x:hidden}
 
 /* Answer boxes: labels and answers are centred, each in its own language's direction, clear of the rounded border (gav, Dec 2026). */
 .answer-language-label,.answer-language-inputs input[type=text]{text-align:center}
-.answer-language-inputs input[type=text]{padding-inline:14px}
+/* A quiet line for the host under the game controls (free calls full, membership) */
+.host-offer{margin:10px 0 0;padding:9px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.5}
+.host-offer a{font-weight:650;text-underline-offset:3px;white-space:nowrap}

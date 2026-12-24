@@ -138,3 +138,30 @@ test('Phone: the save file stays bounded over a long party', t => {
   f.event('call.hangup', { call_control_id: call(1) }); f.game.action('finish'); f.game.action('lobby');
   assert.equal(Object.keys(f.store.data.calls).length, 0); assert.equal(f.store.data.commands.length, 0);
 });
+
+test('Phone: the plan limits callers, not web players; a caller who is in can call back', async t => {
+  const f = fixture(t); f.game.action('lobby');
+  f.store.transact(d => { d.cloud = { callers: 2 }; });
+  f.web.join({ name: 'Dana' }, 'one');
+  for (let i = 0; i < 3; i++) f.connect(call(i), phone(i));
+  assert.equal(f.store.data.game.players.length, 3);
+  assert.equal(f.store.data.calls[call(2)].joined, false);
+  await f.bridge.flush?.();
+  assert.match(JSON.stringify([f.store.data.commands, f.requests]), /all 2 phone places in this game are taken/);
+  f.event('call.hangup', { call_control_id: call(0) });
+  assert.equal(f.connect('again', phone(0)).joined, true);
+  f.web.join({ name: 'Eli' }, 'two');
+  assert.equal(f.store.data.game.players.length, 4);
+});
+
+test('Phone: free call-in stops before the game reaches the free size', async t => {
+  const f = fixture(t); f.game.action('lobby');
+  f.store.transact(d => { d.cloud = { callers: 19, callersUnder: 4 }; });
+  f.web.join({ name: 'Dana' }, 'one'); f.web.join({ name: 'Eli' }, 'two');
+  assert.equal(f.connect(call(0), phone(0)).joined, true);
+  assert.equal(f.connect(call(1), phone(1)).joined, false);
+  await f.bridge.flush?.();
+  assert.match(JSON.stringify([f.store.data.commands, f.requests]), /free only in games with under 4 players/);
+  f.web.join({ name: 'Fay' }, 'three');
+  assert.equal(f.store.data.game.players.length, 4);
+});

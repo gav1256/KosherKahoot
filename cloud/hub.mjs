@@ -4,9 +4,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AppError, requireThat, validateQuiz, cleanText, sampleQuiz, cleanLanguages } from '../lib/store.mjs';
 import { json, errorResponse, qrSvgFor, MAX_IMAGE_BYTES } from './common.mjs';
-import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee } from './finance.mjs';
+import { DEFAULT_FINANCE, cleanFinance, monthReport, monthOf, lastMonths, ordersCsv, orderFee, orderInIls } from './finance.mjs';
+import { finishHold } from './stripe.mjs';
 import { feedMonth, feedSubmission, hubFeed, cleanFeedback, customerCounts } from './hubfeed.mjs';
-import { DEFAULT_PRICING, cleanPricing, entitlement, effectiveTheme, passPrice, splitUsage, MAX_PLAYERS, forSale } from './plans.mjs';
+import { DEFAULT_PRICING, cleanPricing, callersIncluded, entitlement, effectiveTheme, splitUsage, MAX_CALLERS, BASE_CURRENCY, pricingIn, phoneRates, phonesPrice } from './plans.mjs';
 import { cleanBusiness, cleanEntry, taxYear, taxCsv, taxPdf, deadlines, checklist, QUESTIONS, CATEGORIES, BUSINESSES, rateFor } from './tax.mjs';
 import { customerRecord, pageOf } from './customers.mjs';
 import { hashPassword, checkPassword, sameText } from './auth.mjs';
@@ -86,6 +87,11 @@ function orderLanding(input) {
   return hasCampaign(landing) ? JSON.stringify(landing) : null;
 }
 
+// Orders for phones whose hold has arrived: open, charged, let go, or lost at Stripe.
+const HOLD_DONE = ['held', 'paid', 'released', 'hold-lost', 'refunded'];
+// The game as it was before its hold ran out or was being charged.
+const whileOpen = game => ({ ...game, hold: { ...game.hold, settling: false, until: Infinity } });
+const today = () => new Date().toISOString().slice(0, 10);
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -99,6 +105,8 @@ export class Hub extends DurableObject {
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN phone_seconds INTEGER NOT NULL DEFAULT 0`); } catch { /* already there */ }
     // Launch-offer phone time left (NULL = not used yet, the full grant).
     try { this.sql.exec(`ALTER TABLE users ADD COLUMN promo_seconds INTEGER`); } catch { /* already there */ }
+    // Launch-offer phone time used on one day (UTC). promo_seconds, above, is from the older once-only offer.
+    for (const column of ['promo_day TEXT', 'promo_day_seconds INTEGER NOT NULL DEFAULT 0']) try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${column}`); } catch { /* already there */ }
     // Two-step sign-in: the phone to call from (digits with country code; NULL = off), backup code hashes, and a
     // number that signs out older sessions when it goes up.
     for (const column of ['two_step_phone TEXT', 'two_step_codes TEXT', 'session_version INTEGER NOT NULL DEFAULT 0']) try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${column}`); } catch { /* already there */ }
@@ -112,7 +120,7 @@ export class Hub extends DurableObject {
     // Sign-ins (and phone set-ups) waiting for a call. Short-lived, so not part of the backup.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS call_checks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, phone TEXT NOT NULL, code TEXT, calls INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, slug TEXT, pass_id TEXT, players INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER, note TEXT)`);
-    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER', 'provider TEXT']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
+    for (const column of ['fee REAL', 'refunded REAL NOT NULL DEFAULT 0', 'refunded_at INTEGER', 'provider TEXT', 'hold TEXT']) try { this.sql.exec(`ALTER TABLE orders ADD COLUMN ${column}`); } catch { /* already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', amount REAL NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL)`);
     // kind: expense, income or payment (tax paid); day: YYYY-MM-DD; biz: kavpop, callkav or shared; tax_year: for payments.
     for (const column of ["kind TEXT NOT NULL DEFAULT 'expense'", 'day TEXT', "biz TEXT NOT NULL DEFAULT 'kavpop'", 'tax_year INTEGER']) try { this.sql.exec(`ALTER TABLE expenses ADD COLUMN ${column}`); } catch { /* already there */ }
@@ -125,6 +133,7 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS activity (month TEXT NOT NULL, slug TEXT NOT NULL, lobbies INTEGER NOT NULL, PRIMARY KEY (month, slug))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
     this.attempts = new Map();
+    this.settling = new Set();
   }
   finance() { return cleanFinance(this.ctx.storage.kv.get('finance') ?? DEFAULT_FINANCE); }
   business() { return cleanBusiness(this.ctx.storage.kv.get('business') ?? {}); }
@@ -134,7 +143,7 @@ export class Hub extends DurableObject {
   ownerOf(game) { return game.owner ?? 'admin'; }
   user(id) {
     const row = id ? [...this.sql.exec(`SELECT * FROM users WHERE id = ?`, id)][0] : null;
-    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoSeconds: row.promo_seconds ?? null, twoStep: Boolean(row.two_step_phone), emailConfirmed: Boolean(row.email_confirmed_at), sessionVersion: row.session_version ?? 0 } : null;
+    return row ? { id: row.id, email: row.email, name: row.name, memberUntil: row.member_until, isAdmin: Boolean(row.is_admin), createdAt: row.created_at, phoneSeconds: row.phone_seconds ?? 0, promoUsedToday: row.promo_day === today() ? row.promo_day_seconds : 0, twoStep: Boolean(row.two_step_phone), emailConfirmed: Boolean(row.email_confirmed_at), sessionVersion: row.session_version ?? 0 } : null;
   }
   // Free (launch-offer) phone seconds used by everyone this month.
   promoUsed(month = monthOf(Date.now())) { return this.ctx.storage.kv.get(`promoUsed:${month}`) ?? 0; }
@@ -152,7 +161,7 @@ export class Hub extends DurableObject {
   }
   async pushEntitlement(game) {
     const e = this.entitlementOf(game);
-    await this.room(game.slug).fetch('https://room/internal/entitlement', { method: 'POST', body: JSON.stringify({ players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' }) }).catch(() => {});
+    await this.room(game.slug).fetch('https://room/internal/entitlement', { method: 'POST', body: JSON.stringify({ players: e.players, callers: e.callers, under: e.under ?? null, plan: e.reason, hold: e.reason === 'phones' ? game.hold.order : null, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' }) }).catch(() => {});
     return e;
   }
   room(slug) { return this.env.ROOM.get(this.env.ROOM.idFromName(slug)); }
@@ -213,7 +222,7 @@ export class Hub extends DurableObject {
     }
     this.saveGames([...this.games(), record]);
     await this.pushEntitlement(record);
-    if (owner === 'guest' && !(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 3600000);
+    if (owner === 'guest') await this.scheduleAlarm();
     return { slug };
   }
   async ensureDefault(origin) {
@@ -227,7 +236,9 @@ export class Hub extends DurableObject {
       const response = await this.room(game.slug).fetch('https://room/internal/summary');
       const summary = response.ok ? await response.json() : {};
       const e = this.entitlementOf(game);
-      return { ...game, owner: this.ownerOf(game), ownerEmail: who.admin && game.owner && game.owner !== 'guest' && game.owner !== 'admin' ? this.user(game.owner)?.email : undefined, theme: game.theme ?? 'auto', players: e.players, phone: e.phone, phoneMinutes: e.phone && e.phoneSeconds !== null ? Math.floor(e.phoneSeconds / 60) : null, phoneMinutesUsed: Math.round((game.phoneUsedSeconds ?? 0) / 60), plan: e.reason, passUntil: e.until, code: game.code, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', playing: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, pending: pending[game.slug] ?? 0 };
+      const { hold, ...info } = game, used = hold ? await this.phonesUsed(game.slug, hold.order).catch(() => ({ phones: 0, players: 0 })) : null;
+      const open = hold && { callers: hold.callers, until: hold.until, held: hold.amount, currency: hold.currency, settling: Boolean(hold.settling), ...(hold.charge ?? this.holdCharge(game, used)) };
+      return { ...info, hold: open ?? null, owner: this.ownerOf(game), ownerEmail: who.admin && game.owner && game.owner !== 'guest' && game.owner !== 'admin' ? this.user(game.owner)?.email : undefined, theme: game.theme ?? 'auto', players: e.players, callers: e.callers, under: e.under ?? null, included: hold ? undefined : callersIncluded(e), phone: e.phone, phoneMinutes: e.phone && e.phoneSeconds !== null ? Math.floor(e.phoneSeconds / 60) : null, phoneMinutesUsed: Math.round((game.phoneUsedSeconds ?? 0) / 60), plan: e.reason, passUntil: e.until, code: game.code, questionCount: summary.questionCount ?? 0, phase: summary.phase ?? 'idle', playing: summary.players ?? 0, gamesPlayed: summary.gamesPlayed ?? 0, samples: summary.samples ?? 0, pending: pending[game.slug] ?? 0 };
     }));
   }
 
@@ -330,7 +341,7 @@ export class Hub extends DurableObject {
     if (game.owner === 'guest') game.guestUntil = Date.now() + GUEST_HOURS * 3600000;
     this.saveGames(games);
     const e = this.entitlementOf(game);
-    return { code, players: e.players, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' };
+    return { code, players: e.players, callers: e.callers, under: e.under ?? null, plan: e.reason, hold: e.reason === 'phones' ? game.hold.order : null, phone: e.phone, phoneSeconds: e.phoneSeconds, theme: effectiveTheme(game.theme), themeChoice: game.theme ?? 'auto' };
   }
   findCode(code) {
     const entry = this.ctx.storage.kv.get(`code:${code}`);
@@ -601,6 +612,8 @@ export class Hub extends DurableObject {
     const user = this.user(id);
     requireThat(user, 'Account not found.', 404);
     requireThat(!user.isAdmin, 'Admin accounts cannot be deleted here.', 409);
+    // Cards on hold are charged or released before anything goes, so if Stripe doesn't answer the account is still whole.
+    for (const game of this.games().filter(g => g.owner === id && g.hold)) await this.settleHold(game.slug);
     // Asked again each time: a game can be made in another tab while these are being deleted (createGame checks too).
     for (let game; (game = this.games().find(g => g.owner === id));) await this.deleteGame(game.slug);
     this.sql.exec(`DELETE FROM call_checks WHERE user_id = ?`, id);
@@ -616,7 +629,7 @@ export class Hub extends DurableObject {
   async grantPass(slug, players, days, minutes) {
     const games = this.games(), game = games.find(g => g.slug === slug);
     requireThat(game, 'This game does not exist.', 404);
-    requireThat(Number.isInteger(players) && players >= 1 && players <= MAX_PLAYERS, `Players must be 1 to ${MAX_PLAYERS}.`);
+    requireThat(Number.isInteger(players) && players >= 1 && players <= MAX_CALLERS, `Players must be 1 to ${MAX_CALLERS}.`);
     requireThat(Number.isInteger(days) && days >= 0 && days <= 366, 'Days must be 0 to 366.');
     minutes ??= this.pricing().passes.find(p => p.players === players)?.minutes ?? players * 20;
     requireThat(Number.isInteger(minutes) && minutes >= 0 && minutes <= 1000000, 'Minutes must be a whole number from 0 to 1,000,000.');
@@ -628,37 +641,149 @@ export class Hub extends DurableObject {
   }
 
   // ----- orders (Stripe or PayPal) -----
-  createOrder({ uid, kind, slug, passId, landing }) {
-    const user = this.user(uid), pricing = this.pricing();
+  createOrder({ uid, kind, slug, phones, landing, currency = BASE_CURRENCY }) {
+    const user = this.user(uid), pricing = pricingIn(this.pricing(), currency);
     requireThat(user, 'Sign in first.', 401);
+    requireThat(pricing, 'Prices are not available in this currency.');
     requireThat(this.limit(`order:${uid}`, 20, 3600000), 'Too many purchases started. Try again later.', 429);
-    if (kind === 'member') { slug = null; passId = null; }
-    requireThat((slug == null || typeof slug === 'string') && (passId == null || typeof passId === 'string'), 'Unknown purchase.');
-    let amount, players = null, description;
-    const sale = forSale(pricing);
-    requireThat(kind !== 'member' || sale.member, 'Games up to the free limit are free right now: no membership needed.', 409);
+    if (kind === 'member') slug = null;
+    requireThat(kind === 'member' || typeof slug === 'string', 'Unknown purchase.');
+    let amount, players = null, description, hold = null;
     if (kind === 'member') { amount = pricing.member.price; description = `Membership, ${pricing.member.days} days, ${pricing.member.minutes} phone minutes`; }
     else if (kind === 'minutes') {
-      passId = null;
       const game = this.game(slug);
       requireThat(game && this.ownerOf(game) === uid, 'You can only buy minutes for your own game.', 403);
-      requireThat(this.entitlementOf(game).phone, 'This game has no phone line yet. Buy a pass or membership first.', 409);
-      requireThat(!sale.minutesFor || sale.minutesFor.includes(this.entitlementOf(game).reason), 'Extra minutes are sold only for games with a pass right now.', 409);
+      requireThat(this.entitlementOf(game).phone, 'This game has no phone line yet. Choose how many phones first.', 409);
+      requireThat(['phones', 'pass', 'member'].includes(this.entitlementOf(game).reason), 'Extra minutes are for games that pay for phones.', 409);
       amount = pricing.extra.price; players = pricing.extra.minutes;
       description = `${pricing.extra.minutes} extra phone minutes for one game`;
     } else {
-      requireThat(kind === 'pass', 'Unknown purchase.');
-      const game = this.game(slug), pass = pricing.passes.find(p => p.id === passId);
-      requireThat(game && this.ownerOf(game) === uid, 'You can only buy a pass for your own game.', 403);
-      requireThat(pass, 'Unknown pass.');
-      requireThat(sale.passIds.includes(pass.id), 'Games this size are free right now.', 409);
-      amount = passPrice(pricing, pass, user.memberUntil > Date.now()); players = pass.players;
-      description = `Game pass: up to ${pass.players} players and ${pass.minutes} phone minutes for ${pricing.passDays} days`;
+      requireThat(kind === 'phones', 'Unknown purchase.');
+      const game = this.game(slug);
+      requireThat(game && this.ownerOf(game) === uid, 'You can only open phones for your own game.', 403);
+      requireThat(Number.isInteger(phones) && phones >= 1 && phones <= MAX_CALLERS, `Phones must be a whole number from 1 to ${MAX_CALLERS}.`);
+      requireThat(!game.hold, 'This game already has phones open. Finish and pay for them first.', 409);
+      const e = this.entitlementOf(game);
+      // Callers the membership or pass already covers are not paid for again.
+      const included = callersIncluded(e), extra = phones - included;
+      requireThat(extra > 0, 'This game can already take that many callers.', 409);
+      // The rates of this moment go with the order: changing prices later does not change what this host pays.
+      const rates = phoneRates(pricing);
+      amount = phonesPrice(rates, extra); players = phones;
+      // under: the launch offer as it was when the host decided; free calls stay free if it ends before the charge.
+      hold = { rates, seconds: extra * pricing.phone.minutes * 60, days: pricing.phone.days, included, under: e.under ?? null };
+      description = `Hold for up to ${phones} phones${included ? ` (${included} are already included)` : ''}. After the game you pay only for the phones that joined.`;
     }
     requireThat(amount > 0, 'This item has no price yet. Ask the site admin.', 409);
     const id = crypto.randomUUID();
-    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at, landing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`, id, uid, kind, slug ?? null, passId ?? null, players, amount, pricing.currency, Date.now(), orderLanding(landing));
-    return { id, amount, currency: pricing.currency, description, email: user.email };
+    this.sql.exec(`INSERT INTO orders (id, user_id, kind, slug, pass_id, players, amount, currency, status, created_at, landing, hold) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'new', ?, ?, ?)`, id, uid, kind, slug, players, amount, pricing.currency, Date.now(), orderLanding(landing), hold && JSON.stringify(hold));
+    return { id, hold: Boolean(hold), amount, currency: pricing.currency, description, email: user.email };
+  }
+  // ----- paying per phone: a hold on the card, charged after the game -----
+  // The card is held: open the phones. Order status: sent -> held -> paid (charged) or released.
+  async markHeld(id, { amount, currency, paymentId }) {
+    const row = this.order(id);
+    requireThat(row && row.kind === 'phones', 'Order not found.', 404);
+    // The return page and Stripe's webhook both report it.
+    if (HOLD_DONE.includes(row.status)) return { ok: true, already: true, slug: row.slug };
+    requireThat(Math.abs(Number(amount) - row.amount) < 0.01 && currency === row.currency && typeof paymentId === 'string', 'The held amount does not match the order.', 409);
+    const { days, ...terms } = JSON.parse(row.hold), games = this.games(), game = games.find(g => g.slug === row.slug);
+    if (!game || game.hold) {
+      // The game was deleted, or a second checkout was open for it: let this card go.
+      await finishHold(this.env, { paymentId, orderId: id, amount: 0, currency });
+      this.sql.exec(`UPDATE orders SET status = 'released' WHERE id = ?`, id);
+      return { ok: false, released: true, slug: row.slug };
+    }
+    game.hold = { ...terms, order: id, paymentId, currency, amount: row.amount, callers: row.players, until: Date.now() + days * 86400000 };
+    // Kept with the order too, so a hold can always be found and settled (settleDueHolds).
+    this.sql.exec(`UPDATE orders SET status = 'held', hold = ? WHERE id = ?`, JSON.stringify(game.hold), id);
+    delete game.lastCharge;
+    this.saveGames(games);
+    await this.scheduleAlarm();
+    await this.pushEntitlement(game);
+    return { ok: true, slug: row.slug };
+  }
+  // What the phones that joined so far come to. Phones a membership or pass covers are not charged, whether it was
+  // there before the hold or bought during it. A small game is free when the launch offer was on as the hold was made,
+  // unless its calls went past the account's free minutes for the day (freeOver, set in phoneUsage).
+  holdCharge(game, used) {
+    const hold = game.hold, phones = Math.min(hold.callers, used.phones), included = Math.min(phones, this.holdIncluded(game));
+    const free = Boolean(hold.under) && !hold.freeOver && used.players < hold.under;
+    return { phones, included, free, amount: free ? 0 : Math.min(hold.amount, phonesPrice(hold.rates, phones - included)) };
+  }
+  holdIncluded(game) { return Math.max(game.hold.included ?? 0, callersIncluded(this.entitlementOf({ ...game, hold: null }))); }
+  // close: 'plan' ends the counting; 'calls' also hangs up on everyone still on the line.
+  phonesUsed(slug, order, close = '') { return this.room(slug).fetch(`https://room/internal/phones?hold=${order}&close=${close}`, { method: close ? 'POST' : 'GET' }).then(r => { if (!r.ok) throw new AppError('The game did not answer. Please try again.', 502); return r.json(); }); }
+  // Closes the phones, charges for the ones that joined and lets the rest of the hold go.
+  async settleHold(slug) {
+    const find = () => { const games = this.games(), game = games.find(g => g.slug === slug); return { games, game }; };
+    let { games, game } = find();
+    requireThat(game?.hold, 'No phones are open in this game.', 409);
+    requireThat(!this.settling.has(slug), 'Already on it. Refresh in a moment.', 409);
+    this.settling.add(slug);
+    try {
+      const order = game.hold.order;
+      if (!game.hold.charge) {
+        // No new callers from here on, so the count is final. The calls end here, unless a membership took them over.
+        game.hold.carries ??= this.entitlementOf(whileOpen(game)).reason === 'phones';
+        game.hold.settling = true;
+        this.saveGames(games);
+        await this.pushEntitlement(game);
+        const used = await this.phonesUsed(slug, order, game.hold.carries ? 'calls' : 'plan');
+        // Read again: the calls that just ended reported their minutes.
+        ({ games, game } = find());
+        const charge = this.holdCharge(game, used);
+        // Saved before Stripe is asked: a retry must ask for the same amount.
+        game.hold.charge = charge;
+        this.saveGames(games);
+      }
+      const { paymentId, currency, charge } = game.hold;
+      const result = await finishHold(this.env, { paymentId, orderId: order, amount: charge.amount, currency });
+      const row = this.order(order), paid = result.charged > 0;
+      // Nothing came in although phones were used: the hold ran out or was released in Stripe.
+      const status = paid ? 'paid' : charge.amount > 0 ? 'hold-lost' : 'released';
+      this.sql.exec(`UPDATE orders SET status = ?, amount = ?, players = ?, paid_at = ?, fee = ?, note = ? WHERE id = ?`, status, paid ? result.charged : row.amount, charge.phones, paid ? Date.now() : null, paid && Number.isFinite(result.fee) ? result.fee : null, `Held ${row.amount} ${currency} for ${row.players} phones`, order);
+      ({ games, game } = find());
+      if (game) {
+        // Paid phones do not use up the account's free minutes.
+        if (!charge.free) this.returnPromo(game);
+        game.lastCharge = { phones: charge.phones, amount: result.charged, currency, at: Date.now() };
+        delete game.hold;
+        this.saveGames(games);
+        await this.pushEntitlement(game);
+      }
+      if (paid) await this.countPaid(this.order(order));
+      return { ok: true, phones: charge.phones, amount: result.charged, currency };
+    } finally { this.settling.delete(slug); }
+  }
+  // Charge by itself 12 hours after the last call, or when the phones' days are over.
+  async settleDueHolds(now = Date.now()) {
+    await this.findLostHolds();
+    for (const { slug, hold } of this.games().filter(g => g.hold)) {
+      try {
+        const used = hold.charge || hold.settling || hold.until <= now ? null : await this.phonesUsed(slug, hold.order);
+        if (!used || used.phones > 0 && now - used.lastAt > 12 * 3600000) await this.settleHold(slug);
+      } catch (error) { console.error('hold', slug, error?.message || error); /* tried again within the hour */ }
+    }
+  }
+  // An order says a card is held, but its game does not know (the games list was saved over, or came from a backup):
+  // put the hold back so it is charged as usual, or let the card go when the game is gone or has another hold.
+  async findLostHolds() {
+    for (const row of [...this.sql.exec(`SELECT * FROM orders WHERE status = 'held'`)]) {
+      const games = this.games(), game = games.find(g => g.slug === row.slug), hold = JSON.parse(row.hold ?? '{}');
+      if (game?.hold?.order === row.id || this.settling.has(row.slug)) continue;
+      try {
+        requireThat(hold.paymentId, 'This hold has no payment number.', 409);
+        if (game && !game.hold) { game.hold = hold; this.saveGames(games); await this.pushEntitlement(game); continue; }
+        const { charged, fee } = await finishHold(this.env, { paymentId: hold.paymentId, orderId: row.id, amount: 0, currency: row.currency });
+        this.sql.exec(`UPDATE orders SET status = ?, amount = ?, paid_at = ?, fee = ?, note = 'The game was gone' WHERE id = ? AND status = 'held'`, charged ? 'paid' : 'released', charged || row.amount, charged ? Date.now() : null, charged && Number.isFinite(fee) ? fee : null, row.id);
+      } catch (error) { console.error('lost hold', row.id, error?.message || error); }
+    }
+  }
+  // One alarm an hour while there are guest games or email codes to clean up, or cards on hold.
+  async scheduleAlarm() {
+    const waiting = () => [...this.sql.exec(`SELECT 1 FROM orders WHERE status = 'held' UNION ALL SELECT 1 FROM email_checks LIMIT 1`)].length > 0;
+    if ((this.games().some(g => g.owner === 'guest' || g.hold) || waiting()) && !(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 3600000);
   }
   // Bought extra minutes belong to one game and do not run out with a pass.
   // (For a 'minutes' order the orders.players column holds the minutes.)
@@ -676,19 +801,29 @@ export class Hub extends DurableObject {
     const games = this.games(), game = games.find(g => g.slug === slug);
     requireThat(game, 'This game does not exist.', 404);
     const owner = this.ownerOf(game), user = owner === 'admin' || owner === 'guest' ? null : this.user(owner);
-    const split = splitUsage(this.entitlementOf(game), game, user, seconds);
+    // While a hold is being settled, the last calls still come off its minutes.
+    const source = game.hold?.settling && game.hold.carries ? whileOpen(game) : game;
+    if (game.hold) game.hold.included = this.holdIncluded(game);
+    const split = splitUsage(this.entitlementOf(source), game, user, seconds);
     if (split.pass && game.pass) game.pass.seconds = Math.max(0, (game.pass.seconds ?? 0) - split.pass);
+    if (split.hold && game.hold) game.hold.seconds = Math.max(0, game.hold.seconds - split.hold);
     if (split.extra) game.extraSeconds = Math.max(0, (game.extraSeconds ?? 0) - split.extra);
     game.phoneUsedSeconds = (game.phoneUsedSeconds ?? 0) + seconds;
     this.sql.exec(`INSERT INTO phone_usage (month, seconds) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET seconds = seconds + excluded.seconds`, monthOf(Date.now()), seconds);
+    // A small game on a card hold is free too, so it uses the same free minutes. Past the day's minutes it is paid.
+    const heldFree = split.hold && user && game.hold?.under && !game.hold.freeOver ? split.hold : 0, promo = split.promo + heldFree;
+    if (heldFree) {
+      (game.hold.promo ??= {})[today()] = (game.hold.promo[today()] ?? 0) + heldFree;
+      if (user.promoUsedToday + heldFree > this.pricing().promo.dayMinutes * 60) game.hold.freeOver = true;
+    }
     this.saveGames(games);
-    if (split.promo && user) {
+    if (promo && user) {
       const pricing = this.pricing(), month = monthOf(Date.now()), before = this.promoUsed(month);
-      this.sql.exec(`UPDATE users SET promo_seconds = MAX(0, COALESCE(promo_seconds, ?) - ?) WHERE id = ?`, pricing.promo.minutes * 60, split.promo, user.id);
-      this.ctx.storage.kv.put(`promoUsed:${month}`, before + split.promo);
+      this.sql.exec(`UPDATE users SET promo_day_seconds = CASE WHEN promo_day = ? THEN promo_day_seconds ELSE 0 END + ?, promo_day = ? WHERE id = ?`, today(), promo, today(), user.id);
+      this.ctx.storage.kv.put(`promoUsed:${month}`, before + promo);
       for (const other of games.filter(g => g.owner === user.id && g.slug !== slug)) await this.pushEntitlement(other);
       // The month's free minutes just ran out: turn the phone off on every free game.
-      if (before < pricing.promo.monthlyCap * 60 && before + split.promo >= pricing.promo.monthlyCap * 60) for (const other of games.filter(g => g.slug !== slug)) if (this.entitlementOf(other).reason === 'free') await this.pushEntitlement(other);
+      if (before < pricing.promo.monthlyCap * 60 && before + promo >= pricing.promo.monthlyCap * 60) for (const other of games.filter(g => g.slug !== slug)) if (this.entitlementOf(other).reason === 'free') await this.pushEntitlement(other);
     }
     if (split.member && user) {
       this.sql.exec(`UPDATE users SET phone_seconds = MAX(0, phone_seconds - ?) WHERE id = ?`, split.member, user.id);
@@ -697,10 +832,19 @@ export class Hub extends DurableObject {
     }
     return { phoneSeconds: this.entitlementOf(game).phoneSeconds };
   }
+  // Gives back the free minutes a hold used, once its phones are paid for.
+  returnPromo(game) {
+    for (const [day, seconds] of Object.entries(game.hold?.promo ?? {})) {
+      this.ctx.storage.kv.put(`promoUsed:${day.slice(0, 7)}`, Math.max(0, this.promoUsed(day.slice(0, 7)) - seconds));
+      this.sql.exec(`UPDATE users SET promo_day_seconds = MAX(0, promo_day_seconds - ?) WHERE id = ? AND promo_day = ?`, seconds, this.ownerOf(game), day);
+    }
+  }
   order(id) { return [...this.sql.exec(`SELECT * FROM orders WHERE id = ?`, id)][0] ?? null; }
   async markPaid(id, { amount, currency, providerId, fee }) {
     const row = this.order(id);
     requireThat(row, 'Order not found.', 404);
+    // Phones are opened by a hold and charged by settleHold, never here.
+    if (row.kind === 'phones' && HOLD_DONE.includes(row.status)) return { ok: true, already: true, kind: row.kind, slug: row.slug };
     // 'giving': the return page and Stripe's webhook can arrive together; give only once.
     if (row.status === 'paid' || row.status === 'giving') return { ok: true, already: true, kind: row.kind, slug: row.slug };
     if (row.status === 'paid-not-given') return { ok: false, needsAdmin: true, kind: row.kind, slug: row.slug };
@@ -710,6 +854,7 @@ export class Hub extends DurableObject {
     try {
       if (row.kind === 'member') await this.updateUser(row.user_id, { addPhoneMinutes: pricing.member.minutes, memberDays: pricing.member.days });
       else if (row.kind === 'minutes') await this.addMinutes(row.slug, row.players);
+      else if (row.kind === 'phones') throw new Error('Stripe took the whole amount instead of holding it.');
       else await this.grantPass(row.slug, row.players, pricing.passDays, pricing.passes.find(p => p.id === row.pass_id)?.minutes);
     } catch (error) {
       // Money taken but nothing to give (the game was deleted): the admin sorts it out.
@@ -726,7 +871,7 @@ export class Hub extends DurableObject {
     if (!row.landing || !this.env.STATS) return;
     try {
       const stats = this.env.STATS.get(this.env.STATS.idFromName('stats'));
-      await stats.fetch('https://stats/paid', { method: 'POST', body: JSON.stringify({ landing: JSON.parse(row.landing), amount: row.amount }) });
+      await stats.fetch('https://stats/paid', { method: 'POST', body: JSON.stringify({ landing: JSON.parse(row.landing), amount: orderInIls(row, this.finance()).amount }) });
     } catch (error) { console.error('stats', error?.message || error); }
   }
   // ----- money: monthly reports, expenses, refunds -----
@@ -734,6 +879,8 @@ export class Hub extends DurableObject {
     const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
     return [...this.sql.exec(`SELECT o.*, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.status IN ('paid', 'paid-not-given', 'refunded') AND o.paid_at >= ? AND o.paid_at < ? ORDER BY o.paid_at DESC`, from, to)];
   }
+  // Cards on hold now, and holds that ran out before they could be charged.
+  holds() { return [...this.sql.exec(`SELECT o.id, o.slug, o.players, o.amount, o.currency, o.status, o.created_at, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.status IN ('held', 'hold-lost') ORDER BY o.created_at DESC LIMIT 50`)]; }
   report(month) {
     const expenses = [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' AND biz != 'callkav'`, month)];
     const phoneSeconds = [...this.sql.exec(`SELECT seconds FROM phone_usage WHERE month = ?`, month)][0]?.seconds ?? 0;
@@ -742,7 +889,7 @@ export class Hub extends DurableObject {
   money(month) {
     requireThat(/^\d{4}-\d{2}$/.test(month), 'Pick a month.');
     const months = lastMonths(12, Date.parse(`${month}-15T00:00:00Z`)).map(m => this.report(m));
-    return { month, settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' AND biz != 'callkav' ORDER BY created_at DESC`, month)] };
+    return { month, holds: this.holds(), settings: this.finance(), months, report: months.at(-1), orders: this.paidOrders(month).map(o => { const f = orderFee(o, this.finance()); return { ...o, feeCounted: f.fee, feeEstimated: f.estimated }; }), expenses: [...this.sql.exec(`SELECT * FROM expenses WHERE month = ? AND kind = 'expense' AND biz != 'callkav' ORDER BY created_at DESC`, month)] };
   }
   // ----- the tax pack: one tax year for the accountant -----
   taxData(year) {
@@ -789,7 +936,7 @@ export class Hub extends DurableObject {
     const firstPaid = new Map([...this.sql.exec(`SELECT user_id, MIN(paid_at) AS at FROM orders WHERE user_id IS NOT NULL AND paid_at IS NOT NULL AND status IN ('paid', 'paid-not-given', 'refunded') AND NOT (status = 'refunded' AND refunded >= amount) GROUP BY user_id`)].map(r => [r.user_id, monthOf(r.at)]));
     const rows = months.map(month => {
       const [y, mo] = month.split('-').map(Number), from = Date.UTC(y, mo - 1, 1), to = Date.UTC(y, mo, 1);
-      const orders = this.paidOrders(month).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
+      const orders = this.paidOrders(month).map(o => orderInIls(o, s)).map(o => ({ ...o, feeCounted: orderFee(o, s).fee }));
       const activity = [...this.sql.exec(`SELECT COUNT(*) AS games, COALESCE(SUM(lobbies), 0) AS lobbies FROM activity WHERE month = ?`, month)][0] ?? {};
       const signups = ([...this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?`, from, to)][0]?.n ?? 0) + (this.ctx.storage.kv.get(`deletedSignups:${month}`) ?? 0);
       return feedMonth(this.report(month), { orders, activity, signups, customers: customerCounts(orders, firstPaid, month) });
@@ -845,6 +992,8 @@ export class Hub extends DurableObject {
   async deleteGame(slug) {
     requireThat(this.game(slug), 'This game does not exist.', 404);
     requireThat(slug !== DEFAULT_GAME.slug, 'The first game cannot be deleted here.', 409);
+    // Phones that joined are paid for before the count goes with the game.
+    if (this.game(slug).hold) { await this.settleHold(slug); return this.deleteGame(slug); }
     await this.assignOldPictures();
     const response = await this.room(slug).fetch('https://room/internal/destroy', { method: 'POST' });
     requireThat(response.ok, 'The game could not be deleted. Please try again.', 502);
@@ -857,14 +1006,14 @@ export class Hub extends DurableObject {
     this.saveGames(games.filter(g => g.slug !== slug));
     return { ok: true };
   }
-  // Every hour while there is something to clean: guest games nobody has used for a day, and old email codes.
+  // Every hour while there is something to do: guest games nobody has used for a day, old email codes, and cards whose game is over.
   async alarm() {
     const now = Date.now();
     for (const game of this.games().filter(g => g.owner === 'guest' && g.guestUntil < now)) await this.deleteGame(game.slug).catch(() => {});
     for (const [key, entry] of this.ctx.storage.kv.list({ prefix: 'code:' })) if (now - entry.at > CODE_HOURS * 3600000) this.ctx.storage.kv.delete(key);
     this.sql.exec(`DELETE FROM email_checks WHERE created_at < ?`, now - EMAIL_KEEP_MS);
-    const checks = [...this.sql.exec(`SELECT COUNT(*) AS n FROM email_checks`)][0].n;
-    if (checks || this.games().some(g => g.owner === 'guest')) await this.ctx.storage.setAlarm(now + 3600000);
+    await this.settleDueHolds(now);
+    await this.scheduleAlarm();
   }
 
   // The whole site in one file (games, accounts, orders, sent questions, pictures and
@@ -952,6 +1101,10 @@ export class Hub extends DurableObject {
         requireThat(this.canHost(this.game(m[1]), who), 'Only the owner can delete this game.', 403);
         return json(200, await this.deleteGame(m[1]));
       }
+      if ((m = /^\/games\/([a-z0-9-]+)\/finish-phones$/.exec(path)) && method === 'POST') {
+        requireThat(this.canHost(this.game(m[1]), who), 'Only the owner can do this.', 403);
+        return json(200, await this.settleHold(m[1]));
+      }
       if ((m = /^\/games\/([a-z0-9-]+)\/pass$/.exec(path)) && method === 'POST') {
         requireThat(who.admin, 'Admin only.', 403);
         const input = await request.json();
@@ -994,13 +1147,16 @@ export class Hub extends DurableObject {
         return json(200, await this.deleteAccount(who.uid));
       }
       if (path === '/backup' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return new Response(this.backupStream(), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } }); }
-      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), forSale: forSale(this.pricing()), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
+      if (path === '/pricing' && method === 'GET') return json(200, { pricing: this.pricing(), ...(who.admin ? { promoUsedMinutes: Math.round(this.promoUsed() / 60) } : {}) });
       if (path === '/pricing' && method === 'PUT') {
         requireThat(who.admin, 'Admin only.', 403);
-        this.ctx.storage.kv.put('pricing', cleanPricing(await request.json()));
+        // A page opened before the other currencies existed sends none: keep the saved ones.
+        this.ctx.storage.kv.put('pricing', cleanPricing({ phone: this.pricing().phone, prices: this.pricing().prices, ...(await request.json()) }));
         for (const game of this.games()) await this.pushEntitlement(game);
         return json(200, { pricing: this.pricing() });
       }
+      // Internal only: the Worker calls this after reading the hold from Stripe.
+      if ((m = /^\/orders\/([a-f0-9-]{36})\/held$/.exec(path)) && method === 'POST') return json(200, await this.markHeld(m[1], await request.json()));
       if (path === '/orders' && method === 'POST') return json(201, this.createOrder({ ...(await request.json()), uid: who.uid }));
       if (path === '/money' && method === 'GET') { requireThat(who.admin, 'Admin only.', 403); return json(200, this.money(url.searchParams.get('month') || monthOf(Date.now()))); }
       if (path === '/money/csv' && method === 'GET') {
@@ -1083,7 +1239,8 @@ export class Hub extends DurableObject {
         this.ctx.storage.kv.put('games', games);
         await this.room(game.slug).fetch('https://room/internal/update', { method: 'POST', body: JSON.stringify({ title, titleHe }) });
         await this.pushEntitlement(game);
-        return json(200, { game });
+        const { hold, ...info } = game; // the card hold stays on the server
+        return json(200, { game: info });
       }
       if ((match = /^\/submit-image-ok\/([a-z0-9-]+)$/.exec(path)) && method === 'POST') {
         const { ip } = await request.json();

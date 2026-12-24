@@ -77,6 +77,11 @@ test('a record adds up paid orders and refunds in shekels', () => {
   // Membership over: a game's live pass counts, then free.
   const later = { ...user, member_until: 1 };
   assert.equal(customerRecord(later, { games: [{ pass: { until: now + 1 } }], s, now }).plan, 'Game pass');
+  assert.equal(customerRecord(later, { games: [{ hold: { until: now + 1 } }], s, now }).plan, 'Game pass');
+  const phones = customerRecord(later, { orders: [{ kind: 'phones', amount: 12, currency: 'USD', paid_at: at(4) }, { kind: 'member', amount: 24, currency: 'GBP', refunded: 24, refunded_at: at(6), paid_at: at(5) }], s, now });
+  const pounds = Math.round(24 * s.usdPerGbp * s.ilsPerUsd * 100) / 100;
+  assert.deepEqual([phones.paid_total, phones.refunded_total], [Math.round((12 * s.ilsPerUsd + pounds) * 100) / 100, pounds]);
+  assert.equal(phones.events[2].text, `Phones, ${Math.round(12 * s.ilsPerUsd * 100) / 100} ILS`);
   assert.deepEqual([customerRecord(later, { games: [{ pass: null }], s, now })].map(x => [x.plan, x.status, x.first_paid_at]), [['Free', 'free', null]]);
   const many = Array.from({ length: 30 }, (_, i) => ({ ...orders[0], paid_at: at(1) + i }));
   assert.equal(customerRecord(user, { orders: many, s, now }).events.length, 20);

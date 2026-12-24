@@ -77,7 +77,7 @@ still carry no names or email addresses. Code: `cloud/customers.mjs` (pure parts
   additional data `"kav-hub-customers-v1\nkavpop\n" + time + "\n" + nonce`. Inside: `{ currency, customers, next }`.
 - `limit` is 1 to 200, `after` is the `next` of the page before. Order is by account id.
 - KavPop! sends: `id`, `name`, `email`, `email_confirmed` (`true` only if the person typed a code sent to that address,
-  else `false`), `created_at`, `plan` (`Membership`, `Game pass` or `Free`), `status` (`active` or
+  else `false`), `created_at`, `plan` (`Membership`, `Game pass`, also while phones are open on a card hold, or `Free`), `status` (`active` or
   `free`), `orders`, `paid_total`, `refunded_total`, `first_paid_at`, `last_paid_at`, `usage.games` and `events` (`signup`,
   `payment`, `refund`). Amounts are in shekels, converted as on the money page. `marketing_ok` and `marketing_at` are
   `null`: nobody was asked.
@@ -107,5 +107,5 @@ still carry no names or email addresses. Code: `cloud/customers.mjs` (pure parts
   `""`. Sign-ups (`/api/account/signup`) and paid orders (any provider, through `markPaid`) count for the campaign in
   the tab's landing page, which `site.js` sends with the sign-up and the checkout. Counting starts at deploy.
 - Tracked clicks (`event` / `label`): `join_game` (home, player), `start_game` (signup, guest, create, host-screen,
-  plans-free, blog), `buy` (member, member-signup, pass-<id>, minutes), `plans` (home), `suggest` (send, footer),
+  plans-free, blog), `buy` (member, member-signup, phones, phones-signup, minutes), `plans` (home), `suggest` (send, footer),
   and `call_phone` for any `tel:` link.

@@ -63,7 +63,7 @@ export function customerRecord(user, { orders = [], games = [], s, now = Date.no
   const paid = orders.map(o => ({ ...o, ils: round(toIls(Number(o.amount) || 0, o.currency, s)), back: round(toIls(Number(o.refunded) || 0, o.currency, s)) }));
   const sum = key => round(paid.reduce((total, o) => total + o[key], 0));
   const paidAt = paid.map(o => Number(o.paid_at)).filter(t => t > 0).sort((a, b) => a - b);
-  const plan = user.member_until > now ? 'Membership' : games.some(g => g.pass?.until > now) ? 'Game pass' : 'Free';
+  const plan = user.member_until > now ? 'Membership' : games.some(g => g.pass?.until > now || g.hold?.until > now) ? 'Game pass' : 'Free';
   const product = o => PRODUCT_NAMES[productKey(o)] ?? 'Order';
   const events = [
     { at: user.created_at, kind: 'signup', text: 'Account created' },
